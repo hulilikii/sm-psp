@@ -248,8 +248,11 @@ static void Audio_Init(void) {
     Die("sceKernelCreateSema failed");
     
 #if PSP_AUDIO_ENABLED
-  PspLog("audio: MSU PCM %s",
-         PspMsu_Init(g_app_dir) ? "enabled" : "not enabled; using SPC");
+  /* Not inside PspLog(): with PSP_LOG=0 that macro discards its arguments, so
+   * the init would never run. */
+  const bool msu_ok = PspMsu_Init(g_app_dir);
+  PspLog("audio: MSU PCM %s", msu_ok ? "enabled" : "not enabled; using SPC");
+  (void)msu_ok;
 #endif
 
 #if PSP_AUDIO_ME
