@@ -276,10 +276,12 @@ static inline uint8 *RomPtr_84orRAM(uint16_t addr) {
 //  - Closed blue doors are not PLMs: the room's level data holds the cap as a block of type 0xC with BTS 0x40..0x43 (0x40 left,
 //    0x41 right, as PlmInstr_MoveUpAndMakeBlueDoorFacing* writes them) followed by continuation blocks: type 0xD below it for the
 //    left / right caps (0xD0FF, 0xD0FE, 0xD0FD: sub_84D7EF), type 0x5 to its right for the up / down ones. At most 4 blocks.
-int PspGlow_DoorBoxes(PspGlowBox *out, int max) {
+int PspGlow_DoorBoxes(PspGlowBox *out, uint8_t *lights, int max) {
   const int w = room_width_in_blocks, h = room_height_in_blocks, cx = layer1_x_pos, cy = layer1_y_pos;
   int n = 0;
   if (w <= 0 || w > 0x100 || h <= 0 || h > 0x100)
+    return 0;
+  if (area_index == 6)  // Ceres Station: its door caps do not glow
     return 0;
   for (int i = 0; i < 40 && n < max; i++) {
     const uint16 hdr = plm_header_ptr[i];
@@ -312,6 +314,7 @@ int PspGlow_DoorBoxes(PspGlowBox *out, int max) {
       gy = by + (int8)(off >> 8);
       p++;
     }
+    lights[n] = setup == (fnPlmSetup_Door_Colored & 0xFFFF);  // red, green, yellow: their coloured pixels, boosted; blue: the block as it is
     out[n++] = (PspGlowBox){(int16_t)(x0 * 16 - cx), (int16_t)(y0 * 16 - cy), (int16_t)(x1 * 16 - cx), (int16_t)(y1 * 16 - cy)};
   }
   const int bx0 = cx >> 4, bx1 = (cx + 255) >> 4, by0 = cy >> 4, by1 = (cy + 223) >> 4;
@@ -331,6 +334,7 @@ int PspGlow_DoorBoxes(PspGlowBox *out, int max) {
         while (ey - by < 4 && ey < h && (level_data[ey * w + bx] >> 12) == 0xD)
           ey++;
       }
+      lights[n] = 0;
       out[n++] = (PspGlowBox){(int16_t)(bx * 16 - cx), (int16_t)(by * 16 - cy), (int16_t)(ex * 16 - cx), (int16_t)(ey * 16 - cy)};
     }
   }
@@ -341,6 +345,19 @@ int PspGlow_DoorBoxes(PspGlowBox *out, int max) {
 // init routine (their hit box). lights[i] is the entry's mode (1 GLOW_LIGHTS, 0 GLOW_ALL).
 #define GLOW_LIGHTS 1
 #define GLOW_ALL 0
+// The whitelist's mode for the gate triggers (psp_glow_list.h, GLOW_GATES), -1 if it has none.
+static int PspGlow_GateTriggerMode(void) {
+  int mode = -1;
+#define GLOW_PLM(fn, m)
+#define GLOW_ENEMY(fn, m)
+#define GLOW_GATES(m) mode = (m);
+#include "src/psp/psp_glow_list.h"
+#undef GLOW_PLM
+#undef GLOW_ENEMY
+#undef GLOW_GATES
+  return mode;
+}
+
 int PspGlow_ListBoxes(PspGlowBox *out, uint8_t *lights, int max) {
   const int w = room_width_in_blocks, h = room_height_in_blocks, cx = layer1_x_pos, cy = layer1_y_pos;
   int n = 0;
@@ -354,9 +371,11 @@ int PspGlow_ListBoxes(PspGlowBox *out, uint8_t *lights, int max) {
     int mode = -1;
 #define GLOW_PLM(fn, m) if (setup == (uint16)((fn) & 0xFFFF)) mode = (m); else
 #define GLOW_ENEMY(fn, m)
+#define GLOW_GATES(m)
 #include "src/psp/psp_glow_list.h"
 #undef GLOW_PLM
 #undef GLOW_ENEMY
+#undef GLOW_GATES
     {}
     if (mode < 0)
       continue;
@@ -387,6 +406,22 @@ int PspGlow_ListBoxes(PspGlowBox *out, uint8_t *lights, int max) {
     out[n] = (PspGlowBox){(int16_t)(x0 * 16 - cx), (int16_t)(y0 * 16 - cy), (int16_t)(x1 * 16 - cx), (int16_t)(y1 * 16 - cy)};
     lights[n++] = (uint8_t)mode;
   }
+  const int gate_mode = PspGlow_GateTriggerMode();
+  if (gate_mode >= 0) {  // gate triggers: shootable level blocks (type 0xC) with BTS 0x46..0x4D (left/right blue, red, green, yellow): the switch's lamp
+    const int bx0 = cx >> 4, bx1 = (cx + 255) >> 4, by0 = cy >> 4, by1 = (cy + 223) >> 4;
+    for (int by = by0; by <= by1 && by < h && n < max; by++) {
+      for (int bx = bx0; bx <= bx1 && bx < w && n < max; bx++) {
+        const int idx = by * w + bx;
+        if ((level_data[idx] >> 12) != 0xC)
+          continue;
+        const uint8 bts = BTS[idx];
+        if (bts < 0x46 || bts > 0x4D)
+          continue;
+        out[n] = (PspGlowBox){(int16_t)(bx * 16 - cx), (int16_t)(by * 16 - cy), (int16_t)(bx * 16 + 16 - cx), (int16_t)(by * 16 + 16 - cy)};
+        lights[n++] = (uint8_t)gate_mode;
+      }
+    }
+  }
   const int ne = num_enemies_in_room < 32 ? num_enemies_in_room : 32;
   for (int i = 0; i < ne && n < max; i++) {
     const EnemyData *e = &enemy_data[i];
@@ -397,9 +432,11 @@ int PspGlow_ListBoxes(PspGlowBox *out, uint8_t *lights, int max) {
     int mode = -1;
 #define GLOW_PLM(fn, m)
 #define GLOW_ENEMY(fn, m) if (init == (uint32)(fn)) mode = (m); else
+#define GLOW_GATES(m)
 #include "src/psp/psp_glow_list.h"
 #undef GLOW_PLM
 #undef GLOW_ENEMY
+#undef GLOW_GATES
     {}
     if (mode < 0)
       continue;

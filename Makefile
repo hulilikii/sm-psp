@@ -9,7 +9,7 @@ SRCS += src/psp/psp_renderer.c
 SRCS += src/psp/psp_input.c
 
 # Logging and profiling. PSP_LOG_FLUSH_FRAMES is how often the buffered log is written to the memory stick; 0 flushes every line (survives a crash, but every write stalls the frame).
-PSP_LOG ?= 1
+PSP_LOG ?= 0
 PSP_LOG_FLUSH_FRAMES ?= 1800
 # PSP_GE_STRIPS=1 draws large 2D rectangles as 64-pixel-wide vertical strips (a PPSSPP docs suggestion). no gain, slightly more CPU, so it is off by default.
 PSP_GE_STRIPS ?= 0
@@ -36,6 +36,11 @@ PSP_GE_SMOOTH_TINT ?= 0
 # draws the same gradient (the game's intensity and reach) as one smooth GE ramp instead (blue; red and ebbing like an alarm beacon after
 # Ridley, PSP_GE_HAZE_PULSE = frames per cycle), dithered, PSP_GE_HAZE_GLOW percent of it also through the glow chain (needs PSP_GE_GLOW=1).
 # PSP_GE_GLOW_SAT (0..255): how coloured a palette entry must be to glow as a light (src/psp/psp_glow_list.h, GLOW_LIGHTS).
+# PSP_GE_DITHER (0..100): strength of the GE's ordered dither on the haze light, percent of one 5-bit step (0 = off; lower = less visible
+# pattern, more banding). PSP_GE_GLOW_DITHER=1 also dithers the glow add: off by default, as the GE dithers every pixel it draws, so it
+# left a visible dithered box around the emitters.
+# PSP_GE_FOG=1: the fog rooms (FX type fog) and Bomb Torizo's haze get a GE-drawn two-layer cloud overlay (PSP_GE_FOG_ALPHA percent at its
+# densest) instead of the game's BG3 clouds, which are hidden there (a presentation change only; software-PPU frames then show no fog).
 # Frames drawn by the software PPU show no haze with it. PSP_GE_HAZE_LIGHT_GAIN: percent of the default strength.
 PSP_GE_GLOW ?= 0
 PSP_GE_GLOW_THRESH ?= 144
@@ -46,7 +51,11 @@ PSP_GE_HAZE_LIGHT_GAIN ?= 100
 PSP_GE_HAZE_GLOW ?= 35
 PSP_GE_GLOW_CORE ?= 35
 PSP_GE_GLOW_SAT ?= 72
-PSP_GE_HAZE_PULSE ?= 36
+PSP_GE_HAZE_PULSE ?= 72
+PSP_GE_DITHER ?= 50
+PSP_GE_GLOW_DITHER ?= 0
+PSP_GE_FOG ?= 0
+PSP_GE_FOG_ALPHA ?= 45
 PSP_VTX_POOL ?= 0
 # PSP_TRIPLE=1: three frame buffers. Below 60 fps the vblank wait is skipped, so the next frame must not draw into the buffer still on screen. 0: libgu double buffering.
 PSP_TRIPLE ?= 1
@@ -78,18 +87,18 @@ PSP_DOOR_GE ?= 0
 # new room) with the default eased, diagonal door motion; game logic is held for the slide. Works with PSP_ASYNC=0, 1 and 2 and
 # with PSP_GE_GLOW (no glow while the game is in a door state) and uses the two
 # layer image slots (no extra eDRAM). Falls back to the normal transition when a snapshot cannot be taken. 0 = unchanged.
-PSP_DOOR_SNAP ?= 0
+PSP_DOOR_SNAP ?= 1
 # PSP_LAYER_IMG: BG2/BG3 layers split into many scroll runs are drawn from a cached 8 bit image (one strip per run).
 # 0: tile quads. 1: Gate 5l (32x32 / 64x32 maps). 2: also 32x64 maps (Gate 5m). 3: also skip the image scan when no VRAM page of the map or tiles was written (Gate 5m).
 PSP_LAYER_IMG ?= 3
 # PSP_TILE_GEN=1: EnsureTile skips the hash of a tile whose VRAM page generation is unchanged since its last hash. 0: hash every tile as before.
 PSP_TILE_GEN ?= 0
 # PSP_ASYNC=1 or 2: a GE frame is queued by Present() and completed (GE wait, vblank pacing, flip) at the next EndDraw, so the game logic overlaps GE drawing. Costs display latency when the frame was already vsync-bound. 1: scene list and compose list (own 256 KB list) queued back to back. 2: scene and compose commands in ONE list (no second list, no extra RAM). Both check a completion marker before each flip. 0: wait for the GE in the same frame.
-PSP_ASYNC ?= 0
+PSP_ASYNC ?= 2
 # PSP_VERIFY_GAP: while the GE draws without the software PPU, the first frames of each GE feature are still drawn by both and compared (a 25-65 ms frame each, 24 for the Mode 7 block path). At most one such frame per this many frames; 0 = every other frame as before. Coverage is unchanged, it just takes longer.
 PSP_VERIFY_GAP ?= 12
 # PSP_VERIFY: 1 (default) = the verification passes above and the periodic audit run as before. 0 = play build: no frame is drawn by both PPUs or compared, so no ~90-120 ms verification frames and async frames are never forced synchronous. Static fallback reasons still apply; use a PSP_VERIFY=1 build to test new GE paths.
-PSP_VERIFY ?= 1
+PSP_VERIFY ?= 0
 # PSP_M7_REUSE=1 (Gate 5t): a mode 7 image row whose matrix/flags are unchanged since it was built and whose plane (VRAM pages 0-63) was not written keeps its pixels (exact; log builds re-render every 16th reusing frame and compare). 0: every row is rendered every frame.
 PSP_M7_REUSE ?= 1
 # PSP_SWIZZLE (Gate 5u) is a bit mask: 1 = swizzle the BG/OBJ tile atlases, 2 = swizzle the mode 7 tile atlas. 0 = linear (default until A/B timed on hardware).
@@ -133,7 +142,7 @@ CFLAGS := -O2 -G0 -fno-strict-aliasing -Ibuild/generated -I.
 CFLAGS += -DSYSTEM_VOLUME_MIXER_AVAILABLE=0
 CFLAGS += -DSM_PSP_LOG=$(PSP_LOG) -DSM_PSP_LOG_FLUSH_FRAMES=$(PSP_LOG_FLUSH_FRAMES)
 CFLAGS += -DSM_PSP_GE_STRIPS=$(PSP_GE_STRIPS) -DSM_PSP_SW_PATH=$(PSP_SW_PATH) -DSM_PSP_GE_WIN=$(PSP_GE_WIN)
-CFLAGS += -DSM_PSP_GE_GLOW=$(PSP_GE_GLOW) -DSM_PSP_GE_GLOW_THRESH=$(PSP_GE_GLOW_THRESH) -DSM_PSP_GE_GLOW_GAIN=$(PSP_GE_GLOW_GAIN) -DSM_PSP_GE_GLOW_SRC=$(PSP_GE_GLOW_SRC) -DSM_PSP_GE_HAZE_LIGHT=$(PSP_GE_HAZE_LIGHT) -DSM_PSP_GE_HAZE_LIGHT_GAIN=$(PSP_GE_HAZE_LIGHT_GAIN) -DSM_PSP_GE_HAZE_GLOW=$(PSP_GE_HAZE_GLOW) -DSM_PSP_GE_GLOW_CORE=$(PSP_GE_GLOW_CORE) -DSM_PSP_GE_GLOW_SAT=$(PSP_GE_GLOW_SAT) -DSM_PSP_GE_HAZE_PULSE_FRAMES=$(PSP_GE_HAZE_PULSE)
+CFLAGS += -DSM_PSP_GE_GLOW=$(PSP_GE_GLOW) -DSM_PSP_GE_GLOW_THRESH=$(PSP_GE_GLOW_THRESH) -DSM_PSP_GE_GLOW_GAIN=$(PSP_GE_GLOW_GAIN) -DSM_PSP_GE_GLOW_SRC=$(PSP_GE_GLOW_SRC) -DSM_PSP_GE_HAZE_LIGHT=$(PSP_GE_HAZE_LIGHT) -DSM_PSP_GE_HAZE_LIGHT_GAIN=$(PSP_GE_HAZE_LIGHT_GAIN) -DSM_PSP_GE_HAZE_GLOW=$(PSP_GE_HAZE_GLOW) -DSM_PSP_GE_GLOW_CORE=$(PSP_GE_GLOW_CORE) -DSM_PSP_GE_GLOW_SAT=$(PSP_GE_GLOW_SAT) -DSM_PSP_GE_HAZE_PULSE_FRAMES=$(PSP_GE_HAZE_PULSE) -DSM_PSP_GE_DITHER=$(PSP_GE_DITHER) -DSM_PSP_GE_GLOW_DITHER=$(PSP_GE_GLOW_DITHER) -DSM_PSP_GE_FOG=$(PSP_GE_FOG) -DSM_PSP_GE_FOG_ALPHA=$(PSP_GE_FOG_ALPHA)
 CFLAGS += -DSM_PSP_GE_SMOOTH_TINT=$(PSP_GE_SMOOTH_TINT)
 CFLAGS += -DSM_PSP_VTX_POOL=$(PSP_VTX_POOL)
 CFLAGS += -DSM_PSP_TRIPLE=$(PSP_TRIPLE)
@@ -193,7 +202,7 @@ PSP_ASSET_FILES += $(PSP_EBOOT_SND0)
 endif
 
 # Objects don't track CFLAGS, so a stamp file forces a rebuild when these change.
-BUILD_STAMP := build/flags_log$(PSP_LOG)_flush$(PSP_LOG_FLUSH_FRAMES)_strips$(PSP_GE_STRIPS)_sw$(PSP_SW_PATH)_win$(PSP_GE_WIN)_smooth$(PSP_GE_SMOOTH_TINT)_glow$(PSP_GE_GLOW)t$(PSP_GE_GLOW_THRESH)g$(PSP_GE_GLOW_GAIN)s$(PSP_GE_GLOW_SRC)_hz$(PSP_GE_HAZE_LIGHT)g$(PSP_GE_HAZE_LIGHT_GAIN)w$(PSP_GE_HAZE_GLOW)c$(PSP_GE_GLOW_CORE)a$(PSP_GE_GLOW_SAT)p$(PSP_GE_HAZE_PULSE)_vp$(PSP_VTX_POOL)_tb$(PSP_TRIPLE)_pr$(PSP_PROBES)_vd$(PSP_VRAM_DIRTY)_cr$(PSP_CAP_REUSE)_v16$(PSP_VTX16)_st$(PSP_STATS)_cw$(PSP_CAP_WIN)_bn$(PSP_BENCH)_li$(PSP_LAYER_IMG)_tg$(PSP_TILE_GEN)_as$(PSP_ASYNC)_vg$(PSP_VERIFY_GAP)_m7r$(PSP_M7_REUSE)_swz$(PSP_SWIZZLE)_pr$(PSP_M7_PROBE)_r4$(PSP_M7_ROW4)_blk$(PSP_M7_BLK)_door$(PSP_DOOR_GE)_snap$(PSP_DOOR_SNAP)_aud$(PSP_AUDIO)_me$(PSP_AUDIO_ME)_melog$(ME_LOG_ON).stamp
+BUILD_STAMP := build/flags_log$(PSP_LOG)_flush$(PSP_LOG_FLUSH_FRAMES)_strips$(PSP_GE_STRIPS)_sw$(PSP_SW_PATH)_win$(PSP_GE_WIN)_smooth$(PSP_GE_SMOOTH_TINT)_glow$(PSP_GE_GLOW)t$(PSP_GE_GLOW_THRESH)g$(PSP_GE_GLOW_GAIN)s$(PSP_GE_GLOW_SRC)_hz$(PSP_GE_HAZE_LIGHT)g$(PSP_GE_HAZE_LIGHT_GAIN)w$(PSP_GE_HAZE_GLOW)c$(PSP_GE_GLOW_CORE)a$(PSP_GE_GLOW_SAT)p$(PSP_GE_HAZE_PULSE)d$(PSP_GE_DITHER)gd$(PSP_GE_GLOW_DITHER)f$(PSP_GE_FOG)fa$(PSP_GE_FOG_ALPHA)_vp$(PSP_VTX_POOL)_tb$(PSP_TRIPLE)_pr$(PSP_PROBES)_vd$(PSP_VRAM_DIRTY)_cr$(PSP_CAP_REUSE)_v16$(PSP_VTX16)_st$(PSP_STATS)_cw$(PSP_CAP_WIN)_bn$(PSP_BENCH)_li$(PSP_LAYER_IMG)_tg$(PSP_TILE_GEN)_as$(PSP_ASYNC)_vg$(PSP_VERIFY_GAP)_m7r$(PSP_M7_REUSE)_swz$(PSP_SWIZZLE)_pr$(PSP_M7_PROBE)_r4$(PSP_M7_ROW4)_blk$(PSP_M7_BLK)_door$(PSP_DOOR_GE)_snap$(PSP_DOOR_SNAP)_aud$(PSP_AUDIO)_me$(PSP_AUDIO_ME)_melog$(ME_LOG_ON).stamp
 $(BUILD_STAMP):
 	@mkdir -p build
 	@rm -f build/flags_*.stamp

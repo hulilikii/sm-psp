@@ -2313,7 +2313,11 @@ void FxTypeFunc_C(void) {  // 0x88DB08
 
 void HdmaobjPreInstr_FogBG3Scroll(uint16 k) {  // 0x88DB36
   gameplay_BG3SC = 92;
+#if SM_PSP_GE_FOG
+  fx_layer_blending_config_c = 44;  // 2Ch: BG3 disabled. The renderer draws the fog (PSP_GE_FOG); the scroll below and every timer are the game's
+#else
   fx_layer_blending_config_c = fx_layer_blending_config_b;
+#endif
   if (!time_is_frozen_flag) {
     int v1 = (uint8)k >> 1;
     bg3_ypos = layer1_y_pos + (int8)HIBYTE(hdma_object_A[v1]);
@@ -2321,6 +2325,9 @@ void HdmaobjPreInstr_FogBG3Scroll(uint16 k) {  // 0x88DB36
     bg3_xpos = layer1_x_pos + (int8)HIBYTE(hdma_object_B[v1]);
     hdma_object_B[v1] += 80;
   }
+#if SM_PSP_GE_FOG
+  PspRenderer_SetFog(1, (int)bg3_xpos, (int)bg3_ypos);
+#endif
 }
 
 void FxTypeFunc_26_TourianEntranceStatue(void) {  // 0x88DB8A
@@ -2429,6 +2436,9 @@ void SpawnBombTorizoHaze(void) {  // 0x88DD32
 
 void HdmaobjPreInstr_BombTorizoHazeColorMathBgColor(uint16 k) {  // 0x88DD43
   fx_layer_blending_config_c = 44;
+#if SM_PSP_GE_FOG
+  PspRenderer_SetFog(2, (int)layer1_x_pos, (int)layer1_y_pos);  // the haze is active: the renderer's fog as well (it changes no game state)
+#endif
 }
 
 void FxTypeFunc_2C_Haze(void) {  // 0x88DDC7

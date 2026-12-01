@@ -5340,8 +5340,8 @@ enum { kMsgPassGlyphs, kMsgPassIcons, kMsgPassMeasure,
        kMsgPassCountGlyphs,  /* *nv += vertices kMsgPassGlyphs would write (same predicate, nothing written) */
        kMsgPassCountIcons,   /* *nv += icon draws kMsgPassIcons would make */
        kMsgMaxLines = 12, kMsgMaxW = 320, kMsgIconH = 16, kMsgIconPad = 2, kMsgDimAlpha = 0xa0 };
-static const float kMsgTitleScale = 0.5f, kMsgBodyScale = 0.25f,
-                   kMsgTextScale = 0.5f, kMsgOptionScale = 0.5f,
+static const float kMsgTitleScale = 0.4f, kMsgBodyScale = 0.25f,
+                   kMsgTextScale = 0.4f, kMsgOptionScale = 0.4f,
                    kMsgTitleGap = 6.0f, kMsgOptGap = 12.0f;
 
 static uint8_t g_msg_id, g_msg_sel, g_msg_fade;
@@ -5654,11 +5654,24 @@ static void DrawNativeMessage(void) {
   }
 }
 
-#if SM_PSP_GE_GLOW || SM_PSP_GE_HAZE_LIGHT
-/* The GE's ordered dither (4 x 4, -4..3 on the 8-bit scale: one step of a 5-bit channel) for the additive passes that draw smooth
- * gradients into the 16-bit frame buffer: without it the 5-bit steps show as bands. */
+#ifndef SM_PSP_GE_DITHER
+#define SM_PSP_GE_DITHER 50 /* percent of one 5-bit step */
+#endif
+#ifndef SM_PSP_GE_GLOW_DITHER
+#define SM_PSP_GE_GLOW_DITHER 0
+#endif
+#if SM_PSP_GE_DITHER < 0 || SM_PSP_GE_DITHER > 100
+#error "SM_PSP_GE_DITHER must be 0..100"
+#endif
+#if SM_PSP_GE_HAZE_LIGHT || (SM_PSP_GE_GLOW && SM_PSP_GE_GLOW_DITHER)
+/* The GE's ordered dither (4 x 4; -4..3 on the 8-bit scale is one step of a 5-bit channel, scaled by SM_PSP_GE_DITHER percent, toward
+ * zero) for the additive passes that draw smooth gradients into the 16-bit frame buffer: without it the 5-bit steps show as bands.
+ * The GE dithers every pixel a draw writes, also where it adds nothing, so a dithered draw must cover only what it lights and a smaller
+ * amplitude disturbs the picture less (the glow add is not dithered unless PSP_GE_GLOW_DITHER=1: its rectangle showed). */
+#define DITH(v) ((v) * SM_PSP_GE_DITHER / 100)
 static void GeDitherOn(void) {
-  static const int kDither[16] __attribute__((aligned(16))) = {-4, 0, -3, 1, 2, -2, 3, -1, -3, 1, -4, 0, 3, -1, 2, -2};
+  static const int kDither[16] __attribute__((aligned(16))) = {DITH(-4), DITH(0),  DITH(-3), DITH(1),  DITH(2),  DITH(-2), DITH(3),  DITH(-1),
+                                                               DITH(-3), DITH(1),  DITH(-4), DITH(0),  DITH(3),  DITH(-1), DITH(2),  DITH(-2)};
   sceGuSetDither((const ScePspIMatrix4 *)kDither);
   sceGuEnable(GU_DITHER);
 }
@@ -5726,10 +5739,8 @@ static void HazeDrawMesh(float scale, float tw, float th, float ox, float oy, bo
   const float p = (float)(g_haze_level > 15 ? 15 : g_haze_level);
   float rows[4];
   int nrow = 0;
-  rows[nrow++] = (float)srow0;
-  const float r_zero = 14.0f * (15.0f - p) + 7.0f;  /* where the ramp leaves zero */
-  if (r_zero > rows[nrow - 1])
-    rows[nrow++] = r_zero;
+  const float r_zero = 14.0f * (15.0f - p) + 7.0f;  /* where the ramp leaves zero: nothing is drawn (or dithered) above it */
+  rows[nrow++] = r_zero > (float)srow0 ? r_zero : (float)srow0;
   if (217.0f > rows[nrow - 1])  /* the ramp's top: entry 15's centre */
     rows[nrow++] = 217.0f;
   rows[nrow++] = (float)kSrcRows;
@@ -5765,15 +5776,162 @@ static void ComposeHazeLight(int srow0) {
 }
 #endif
 
+#if SM_PSP_GE_FOG
+/* Fog (PSP_GE_FOG). The game's fog rooms (FX type Ch) show BG3's clouds half-blended behind the picture; with PSP_GE_FOG the game hides
+ * BG3 there (sm_88.c: layer blending configuration 2Ch, nothing else changes) and the GE draws this instead: two layers of a tiling
+ * cloud texture (made once at start-up, 128 x 128 4444, alpha = cloud density) alpha-blended over the picture, scrolling with the
+ * game's own BG3 scroll (so it drifts as the clouds did) and at a second speed and scale for depth. Bomb Torizo's haze also gets it.
+ * The texture is read from main memory; its cells are drawn as separate, mirrored quads (no wrap mode, no seams). */
+#ifndef SM_PSP_GE_FOG_ALPHA
+#define SM_PSP_GE_FOG_ALPHA 45 /* percent: opacity of the densest cloud, per layer */
+#endif
+#if SM_PSP_GE_FOG_ALPHA < 0 || SM_PSP_GE_FOG_ALPHA > 100
+#error "SM_PSP_GE_FOG_ALPHA must be 0..100"
+#endif
+enum { kFogN = 128, kFogLayers = 2, kFogMaxCells = 12, kFogCalls = 48 };
+static uint16_t g_fog_tex[kFogN * kFogN] __attribute__((aligned(16)));
+static bool g_fog_ok;
+static unsigned g_fog_kind;
+static int g_fog_x, g_fog_y;
+
+void PspRenderer_SetFog(unsigned kind, int x, int y) {
+  g_fog_kind = kind;
+  g_fog_x = x;
+  g_fog_y = y;
+}
+
+void PspRenderer_ClearFog(void) { g_fog_kind = 0; }
+
+/* Gameplay, and the door scrolls and fade-ins around it (states 7..0Bh): not the pause screens, menus or cutscenes. */
+static inline bool FogOn(void) {
+  const unsigned gs = GameRam16(0x998);
+  return g_fog_ok && g_ge_ok && g_fog_kind != 0 && gs >= 7 && gs <= 11;
+}
+
+static float FogLat(int x, int y, int period, uint32_t seed) {
+  uint32_t h = (uint32_t)(x & (period - 1)) * 374761393u + (uint32_t)(y & (period - 1)) * 668265263u + seed * 2246822519u;
+  h = (h ^ (h >> 13)) * 1274126177u;
+  h ^= h >> 16;
+  return (float)(h & 0xffffu) * (1.0f / 65535.0f);
+}
+
+/* Value noise on a lattice that wraps every `period` cells, so the texture tiles. fx, fy >= 0. */
+static float FogNoise(float fx, float fy, int period, uint32_t seed) {
+  const int x0 = (int)fx, y0 = (int)fy;
+  float tx = fx - (float)x0, ty = fy - (float)y0;
+  tx = tx * tx * (3.0f - 2.0f * tx);
+  ty = ty * ty * (3.0f - 2.0f * ty);
+  const float a = FogLat(x0, y0, period, seed), b = FogLat(x0 + 1, y0, period, seed);
+  const float c = FogLat(x0, y0 + 1, period, seed), d = FogLat(x0 + 1, y0 + 1, period, seed);
+  const float top = a + (b - a) * tx, bot = c + (d - c) * tx;
+  return top + (bot - top) * ty;
+}
+
+static void FogInit(void) {
+  for (int j = 0; j < kFogN; j++) {
+    for (int i = 0; i < kFogN; i++) {
+      float v = 0.0f;
+      for (int o = 0; o < 4; o++) {
+        const int period = 4 << o;
+        const float s = (float)period * (1.0f / (float)kFogN);
+        v += FogNoise((float)i * s, (float)j * s, period, 17u + (uint32_t)o) * (o == 0 ? 1.0f : o == 1 ? 0.5f : o == 2 ? 0.25f : 0.125f);
+      }
+      float t = (v * (1.0f / 1.875f) - 0.35f) * (1.0f / 0.45f);  /* clouds where the noise is high, clear sky between */
+      t = t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t;
+      const unsigned a4 = (unsigned)(t * t * (3.0f - 2.0f * t) * 15.0f + 0.5f);
+      g_fog_tex[j * kFogN + i] = (uint16_t)(a4 << 12 | 0x0fffu);  /* 4444: white, alpha = density */
+    }
+  }
+  sceKernelDcacheWritebackRange(g_fog_tex, sizeof(g_fog_tex));
+  g_fog_ok = true;
+}
+
+static inline int FogRound(float v) { return (int)(v + (v < 0.0f ? -0.5f : 0.5f)); }
+static inline int FogFloor(float v) { const int i = (int)v; return (float)i > v ? i - 1 : i; }
+
+/* One layer: the texture's cells (each kFogN * k picture pixels square, every other one mirrored) covering the picture, for the world
+ * position (wx, wy) of its top-left. Returns the vertices written (2 per cell). */
+static int FogCells(TileVert *v, float k, float wx, float wy, int srow0) {
+  const float sx = (float)kCompW / (float)kGameWidth, sy = (float)kCompH / (float)(kSrcRows - srow0);
+  const float cell = (float)kFogN * k;
+  const int i0 = FogFloor(wx / cell), i1 = FogFloor((wx + (float)kGameWidth) / cell);
+  const int j0 = FogFloor(wy / cell), j1 = FogFloor((wy + (float)(kSrcRows - srow0)) / cell);
+  int nv = 0;
+  for (int j = j0; j <= j1; j++) {
+    for (int i = i0; i <= i1; i++) {
+      if (nv >= 2 * kFogMaxCells)
+        return nv;
+      const int xa = kCompX + FogRound(((float)i * cell - wx) * sx), xb = kCompX + FogRound(((float)(i + 1) * cell - wx) * sx);
+      const int ya = kCompY + FogRound(((float)j * cell - wy) * sy), yb = kCompY + FogRound(((float)(j + 1) * cell - wy) * sy);
+      const float ua = (i & 1) ? (float)kFogN : 0.0f, ub = (i & 1) ? 0.0f : (float)kFogN;
+      const float va = (j & 1) ? (float)kFogN : 0.0f, vb = (j & 1) ? 0.0f : (float)kFogN;
+      v[nv++] = (TileVert){ua, va, (int16_t)xa, (int16_t)ya, 0};
+      v[nv++] = (TileVert){ub, vb, (int16_t)xb, (int16_t)yb, 0};
+    }
+  }
+  return nv;
+}
+
+static void ComposeFog(const ComposeSrc *s, int srow0) {
+  const bool bt = g_fog_kind == 2;
+  /* kind 1: the game's BG3 scroll (it already drifts); kind 2 (Bomb Torizo's haze): the layer 1 scroll and a slow drift of our own */
+  const float t = (float)(unsigned)(g_frame & 0xffffu);
+  const float bx = (float)g_fog_x + (bt ? t * 0.25f : 0.0f), by = (float)g_fog_y + (bt ? -t * 0.15f : 0.0f);
+  /* layer 0: the near one (the game's scroll, 1.7 picture pixels a texel); layer 1: farther, bigger, slower, drifting the other way */
+  const float k[kFogLayers] = {1.7f, 2.9f}, par[kFogLayers] = {1.0f, 0.55f};
+  const unsigned a = (unsigned)(SM_PSP_GE_FOG_ALPHA * 255 + 50) / 100u;
+  /* kind 1: cool grey-white; kind 2: warm dust. ABGR. */
+  const uint32_t rgb = bt ? 0x00a0b4d8u : 0x00f0eae6u;
+  const unsigned al[kFogLayers] = {a, a * 3u / 4u};
+  TileVert *v = sceGuGetMemory((int)(kFogLayers * 2 * kFogMaxCells * sizeof(TileVert)));
+  int nv[kFogLayers], off = 0;
+  for (int l = 0; l < kFogLayers; l++) {
+    nv[l] = FogCells(v + off, k[l], bx * par[l] + (l ? t * -0.2f : 0.0f), by * par[l] + (float)srow0 + (l ? t * 0.1f : 0.0f), srow0);
+    off += nv[l];
+  }
+  sceGuEnable(GU_SCISSOR_TEST);
+  if (g_scissor_mode == 2)  /* the boot self test: sceGuScissor's last two arguments are (w, h), else (x2, y2) */
+    sceGuScissor(kCompX, kCompY, kCompW, kCompH);
+  else
+    sceGuScissor(kCompX, kCompY, kCompX + kCompW, kCompY + kCompH);
+  sceGuEnable(GU_TEXTURE_2D);
+  sceGuTexMode(GU_PSM_4444, 0, 0, GU_FALSE);
+  sceGuTexImage(0, kFogN, kFogN, kFogN, g_fog_tex);
+  sceGuTexFlush();
+  sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA);
+  sceGuTexFilter(GU_LINEAR, GU_LINEAR);
+  sceGuTexWrap(GU_CLAMP, GU_CLAMP);
+  sceGuEnable(GU_BLEND);
+  sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_ONE_MINUS_SRC_ALPHA, 0, 0);
+  off = 0;
+  for (int l = 0; l < kFogLayers; l++) {
+    if (nv[l] > 0 && al[l]) {
+      sceGuColor(al[l] << 24 | rgb);
+      GeDraw(kVtTile, nv[l], v + off);
+    }
+    off += nv[l];
+  }
+  /* back to what the rest of the composition expects: the scene copy, replace */
+  sceGuDisable(GU_BLEND);
+  sceGuScissor(0, 0, kPspWidth, kPspHeight);
+  sceGuTexMode(s->psm, 0, 0, GU_FALSE);
+  sceGuTexImage(0, s->w, s->h, s->stride, s->ptr);
+  sceGuTexFlush();
+  sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
+}
+#endif
+
 #if SM_PSP_GE_GLOW
 /* Glow. What emits is decided here, from this frame's state, and drawn from what the scene pass left behind:
  *  - sprites (Samus, shots, enemies; SRC bit 0) and, in lava / acid rooms, the layer-3 pixels (SRC bit 2): redrawn with the depth
  *    test EQUAL against the scene's depth buffer (the way RestoreLayers works), so only the pixels where that layer won survive: the
  *    silhouette is the object's own, and what a foreground tile hides does not emit;
- *  - door shells (SRC bit 1): the exact blocks of the cap (PspGlow_DoorBoxes), taken from the scene copy;
+ *  - door shells (SRC bit 1): the exact blocks of the cap (PspGlow_DoorBoxes), taken from the scene copy; a coloured door (red, green,
+ *    yellow) as a light instead (its coloured pixels, boosted), none in Ceres;
  *  - rain rooms (SRC bit 2): the whole picture (lightning);
  *  - the haze light (PSP_GE_HAZE_LIGHT): SM_PSP_GE_HAZE_GLOW percent of it.
- * Only in main gameplay (state 8): not in the pause screens, the intro, menus or door scrolls. */
+ * Only in main gameplay (state 8), and in the fly-to-Ceres cutscene (the picture, once the white flash has faded): not in the pause
+ * screens, the rest of the intro, menus or door scrolls. */
 enum { kGlowMaxBoxes = 16, kGlowDoorMax = 8, kGlowMargin = 24, kGlowCalls = 320 };
 #ifndef SM_PSP_GE_GLOW_CORE
 #define SM_PSP_GE_GLOW_CORE 35 /* percent of the half-resolution emitter image added back at screen resolution, hugging the shape */
@@ -5784,7 +5942,7 @@ enum { kGlowMaxBoxes = 16, kGlowDoorMax = 8, kGlowMargin = 24, kGlowCalls = 320 
 typedef struct GlowBox { int16_t x0, y0, x1, y1; } GlowBox;
 static GlowBox g_glow_box[kGlowMaxBoxes];
 /* The whitelist's "lights" things in view (src/psp/psp_glow_list.h): drawn from their own tiles / sprites, coloured pixels only */
-enum { kGlowLtMax = 8, kGlowListMax = 8 };
+enum { kGlowLtMax = 16, kGlowListMax = 12 };  /* doors (<= kGlowDoorMax) and the whitelist's things */
 #ifndef SM_PSP_GE_GLOW_SAT
 #define SM_PSP_GE_GLOW_SAT 72 /* how coloured (max channel - min channel, 0..255) a palette entry must be to be a "light" */
 #endif
@@ -5795,12 +5953,21 @@ static GlowBox g_glow_lt[kGlowLtMax];
 static int g_glow_nlt;
 static int g_glow_nbox, g_glow_ux0, g_glow_uy0, g_glow_ux1, g_glow_uy1;
 static bool g_glow_obj, g_glow_bg3, g_glow_live;
+#if SM_PSP_LOG
+static unsigned g_glow_probe_room;
+#endif
 static TileVert *g_glow_vc;  /* the two additive quads of the last step, built in GlowPrep (list memory) */
 
 static void DrawBgPass(int l, int pr);
 static void DrawObjSegs(const ObjSeg *segs, int n, const BgVert *base, int bright, bool only_excluded, int mathmask);
 
 static inline bool GlowStateOk(void) { return g_glow_ok && GameRam16(0x998) == 8; /* kGameState_8_MainGameplay */ }
+/* The fly-to-Ceres cutscene (opening cinematic, state 1): the gunship flying into the camera, then away to Ceres Station (cinematic
+ * functions $8B:BDF9 and $8B:BFDA). Not while the white flash of the arrival fades (colour-math red level in $74 above 0). */
+static inline bool GlowCineOk(void) {
+  const unsigned cf = GameRam16(0x1F51);
+  return g_glow_ok && GameRam16(0x998) == 1 && (cf == 0xBDF9u || cf == 0xBFDAu) && (g_ram[0x74] & 0x1Fu) == 0;
+}
 
 static void GlowBBox(int x0, int y0, int x1, int y1, int srow0) {
   x0 = x0 < 0 ? 0 : x0;
@@ -5890,6 +6057,13 @@ static bool GlowCollect(int srow0, bool ge_scene) {
   g_glow_uy0 = kSrcRows;
   g_glow_ux1 = g_glow_uy1 = 0;
   if (!GlowStateOk()) {
+    if (GlowCineOk()) {  /* the cutscene's picture is the emitter: whatever is brighter than the threshold (the gunship's lights, its engine) */
+      GlowAddBox(0, srow0, kGameWidth, kSrcRows, srow0);
+#if SM_PSP_LOG
+      GlowLog(2, srow0);
+#endif
+      return g_glow_ux1 > g_glow_ux0 && g_glow_uy1 > g_glow_uy0;
+    }
 #if SM_PSP_LOG
     GlowLog(0, srow0);
 #endif
@@ -5901,9 +6075,14 @@ static bool GlowCollect(int srow0, bool ge_scene) {
 #if SM_PSP_GE_GLOW_SRC & 2
   {
     PspGlowBox db[kGlowDoorMax];
-    const int n = PspGlow_DoorBoxes(db, kGlowDoorMax);
-    for (int i = 0; i < n; i++)
-      GlowAddBox(db[i].x0, db[i].y0, db[i].x1, db[i].y1, srow0);
+    uint8_t dl[kGlowDoorMax];
+    const int n = PspGlow_DoorBoxes(db, dl, kGlowDoorMax);
+    for (int i = 0; i < n; i++) {
+      if (dl[i] && ge_scene)  /* red, green, yellow: their coloured pixels, boosted (a dark red cap is below the threshold as it is) */
+        GlowAddLight(db[i].x0, db[i].y0, db[i].x1, db[i].y1, srow0);
+      else
+        GlowAddBox(db[i].x0, db[i].y0, db[i].x1, db[i].y1, srow0);
+    }
 #if SM_PSP_LOG
     static int last_n = -1;
     static unsigned nlog;
@@ -5995,8 +6174,50 @@ static void ComposeGlowTaps(TileVert *v, int n, int rows, int src_w, uint32_t we
  *  2. quarter-resolution blur: four additive taps, each a bilinear sample on a texel corner (a 4x4 box average, 1/4 weight each).
  *  3. eighth-resolution blur: the same four taps with the gain (GAIN / 4 of their colour each).
  * ComposeGlowAdd, after the picture, adds the result. Nothing reads what it writes. */
+#if SM_PSP_LOG
+/* Diagnostic: what the previous frame's glow chain left in eDRAM. The GE is idle here (EndDraw's GeWait ran first) and nothing of this
+ * frame's list has been submitted, so the targets can be read (uncached). Once per 1.5 s at most, 48 lines. half = the bright pass
+ * (what passed the threshold), eighth = the blurred, amplified result that is added to the picture. */
+static void GlowProbe(void) {
+  static unsigned nlog, next;
+  if (nlog >= 48 || (unsigned)g_frame < next)
+    return;
+  next = (unsigned)g_frame + 90u;
+  nlog++;
+  const volatile uint32_t *g1 = (const volatile uint32_t *)(g_vram_u + kVramGlow1);
+  const volatile uint32_t *g3 = (const volatile uint32_t *)(g_vram_u + kVramGlow3);
+  unsigned lit1 = 0, max1 = 0, lit3 = 0, max3 = 0;
+  for (int y = 0; y < kGlowW1; y += 2)
+    for (int x = 0; x < kGlowW1; x += 2) {
+      const uint32_t c = g1[y * kGlowW1 + x];
+      unsigned m = c & 255u;
+      m = ((c >> 8) & 255u) > m ? ((c >> 8) & 255u) : m;
+      m = ((c >> 16) & 255u) > m ? ((c >> 16) & 255u) : m;
+      lit1 += m != 0;
+      max1 = m > max1 ? m : max1;
+    }
+  for (int y = 0; y < kGlowW3; y++)
+    for (int x = 0; x < kGlowW3; x++) {
+      const uint32_t c = g3[y * kGlowS3 + x];
+      unsigned m = c & 255u;
+      m = ((c >> 8) & 255u) > m ? ((c >> 8) & 255u) : m;
+      m = ((c >> 16) & 255u) > m ? ((c >> 16) & 255u) : m;
+      lit3 += m != 0;
+      max3 = m > max3 ? m : max3;
+    }
+  PspLog("glowprobe: room=%04x area=%02x fx=%04x prev boxes=%d obj=%d(n=%d seg=%d) lt=%d bg3=%d | half lit=%u max=%u | eighth lit=%u max=%u f=%u",
+         (unsigned)GameRam16(0x79B), (unsigned)g_ram[0x79F], (unsigned)GameRam16(0x196E), g_glow_nbox, (int)g_glow_obj, g_glow_obj_n, g_nobjseg,
+         g_glow_nlt, (int)g_glow_bg3, lit1, max1, lit3, max3, (unsigned)g_frame);
+}
+#endif
+
 static bool GlowPrep(const ComposeSrc *s, int srow0) {
   enum { kThr = SM_PSP_GE_GLOW_THRESH, kGain = (SM_PSP_GE_GLOW_GAIN * 255 + 200) / 400, kStrips = COMPOSE_STRIPS(kCompW) };
+#if SM_PSP_LOG
+  if (g_glow_live && GameRam16(0x79B) == g_glow_probe_room)  /* the previous frame's emitters (still in the globals) were drawn */
+    GlowProbe();
+  g_glow_probe_room = GameRam16(0x79B);
+#endif
   g_glow_live = false;
   const bool ge_scene = s->psm == GU_PSM_5650 && s->w == kGameWidth;  /* the GE drew this frame's geometry (not the software image) */
   if (!GlowCollect(srow0, ge_scene))
@@ -6173,7 +6394,9 @@ static void ComposeGlowAdd(const ComposeSrc *s, int srow0) {
   sceGuEnable(GU_BLEND);
   sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, 0x00ffffffu, 0x00ffffffu);
   GlowScissor(sx0, sy0, sx1, sy1);
-  GeDitherOn();  /* the soft falloff of a glow is as banded as the haze without it */
+#if SM_PSP_GE_GLOW_DITHER
+  GeDitherOn();  /* off by default: the dither shows as a box over the whole padded rectangle */
+#endif
   GeDraw(kVtTile, nbl, g_glow_vc);
 #if SM_PSP_GE_GLOW_CORE > 0
   sceGuTexImage(0, kGlowW1, kGlowW1, kGlowW1, g_vram_u + kVramGlow1);
@@ -6181,7 +6404,9 @@ static void ComposeGlowAdd(const ComposeSrc *s, int srow0) {
   sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, (uint32_t)(SM_PSP_GE_GLOW_CORE * 255 / 100) * 0x010101u, 0x00ffffffu);
   GeDraw(kVtTile, nbl, g_glow_vc + nbl);
 #endif
+#if SM_PSP_GE_GLOW_DITHER
   GeDitherOff();
+#endif
   sceGuScissor(0, 0, kPspWidth, kPspHeight);
 
   /* state for what follows (the HUD samples the source image again) */
@@ -6319,6 +6544,10 @@ static void ComposeDraw(const ComposeSrc *s) {
 #if SM_PSP_DOOR_GE
   if (g_door_reserved && g_door_snapshot_valid && !g_door_live)
     DrawDoorTransition(s);
+#endif
+#if SM_PSP_GE_FOG
+  if (FogOn())
+    ComposeFog(s, srow0);
 #endif
 #if SM_PSP_GE_HAZE_LIGHT
   if (HazeLightOn())
@@ -6652,7 +6881,7 @@ static uint32_t ComposeBytesBound(uint32_t *mem_out, uint32_t *calls_out) {
   calls += kDsMaxCalls;
 #endif
 #if SM_PSP_GE_GLOW
-  if (GlowStateOk()) {  /* worst case of GlowPrep + ComposeGlowAdd: the box list is only known inside ComposeDraw */
+  if (GlowStateOk() || GlowCineOk()) {  /* worst case of GlowPrep + ComposeGlowAdd: the box list is only known inside ComposeDraw */
     mem += GuMem((uint32_t)(kGlowMaxBoxes * 2 * COMPOSE_STRIPS(kGameWidth) + 2 * COMPOSE_STRIPS(kGlowW1) + 4 * 2 * COMPOSE_STRIPS(kGlowW2) +
                             4 * 2 * COMPOSE_STRIPS(kGlowW3) + 4 * kComposeStrips + 4) * sizeof(TileVert)) + GuMem(8 * sizeof(ColorVert));
     calls += kGlowCalls;
@@ -6676,6 +6905,12 @@ static uint32_t ComposeBytesBound(uint32_t *mem_out, uint32_t *calls_out) {
           if (g_geom[2][i][pr][p].n)
             calls += 6u;
 #endif
+  }
+#endif
+#if SM_PSP_GE_FOG
+  if (FogOn()) {
+    mem += GuMem(kFogLayers * 2 * kFogMaxCells * sizeof(TileVert));
+    calls += kFogCalls;
   }
 #endif
 #if SM_PSP_GE_HAZE_LIGHT
@@ -9702,6 +9937,9 @@ static bool PspRenderer_Initialize(void) {
   PspLog("edram size=%u needed=%u ge_ok=%d", (unsigned)sceGeEdramGetSize(),
          (unsigned)kVramNeeded, (int)g_ge_ok);
   g_glow_ok = SM_PSP_GE_GLOW && g_ge_ok && (unsigned)sceGeEdramGetSize() >= (unsigned)kVramGlowEnd;
+#if SM_PSP_GE_FOG
+  FogInit();
+#endif
   PspLog("glow: build=%d ok=%d (buffers %u..%u of %u) thresh=%d gain=%d%% src=%d haze_light=%d async=%d", (int)SM_PSP_GE_GLOW,
          (int)g_glow_ok, (unsigned)kVramGlow1, (unsigned)kVramGlowEnd, (unsigned)sceGeEdramGetSize(), (int)SM_PSP_GE_GLOW_THRESH,
          (int)SM_PSP_GE_GLOW_GAIN, (int)SM_PSP_GE_GLOW_SRC, (int)SM_PSP_GE_HAZE_LIGHT, (int)SM_PSP_ASYNC);

@@ -3,6 +3,7 @@
 #include "ida_types.h"
 #include "variables.h"
 #include "funcs.h"
+#include "src/psp/psp_renderer.h"
 
 
 #define g_word_89AA02 ((unaligned_uint16*)RomFixedPtr(0x89aa02))
@@ -60,6 +61,9 @@ static Func_V *const kFxTypeFuncPtrs[23] = {  // 0x89AB82
   FxTypeFunc_2C_Haze,
 };
 void LoadFXHeader(void) {
+#if SM_PSP_GE_FOG
+  PspRenderer_ClearFog();  // the new room's FX (or its Bomb Torizo haze) turns the renderer's fog on again if it has one
+#endif
   uint16 entry_ptr = room_layer3_asm_ptr;
   if (entry_ptr == 0)
     return;

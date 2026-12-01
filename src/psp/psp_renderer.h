@@ -26,12 +26,18 @@ void PspRenderer_CaptureLine(const struct Ppu *ppu, int line);
 // Glow emitters: a box in picture pixels (the 256 x 224 scene; x1 / y1 exclusive).
 typedef struct PspGlowBox { int16_t x0, y0, x1, y1; } PspGlowBox;
 // sm_84.c: boxes (picture pixels) of the door caps in view: coloured / opening-blue door PLMs by their current draw instruction, and the
-// closed blue caps in the level data (type 0xC, BTS 0x40..0x43, with their 0xD / 0x5 continuation blocks). At most max; returns how many.
-int PspGlow_DoorBoxes(PspGlowBox *out, int max);
+// closed blue caps in the level data (type 0xC, BTS 0x40..0x43, with their 0xD / 0x5 continuation blocks). lights[i] = 1: a coloured
+// (red, green, yellow) door, glows by its coloured pixels like a light; 0: blue, glows as the block is. None in Ceres Station. At most
+// max; returns how many.
+int PspGlow_DoorBoxes(PspGlowBox *out, uint8_t *lights, int max);
 // sm_84.c: boxes of the whitelist's things in view (src/psp/psp_glow_list.h): out[i], lights[i] = 1 (only coloured pixels) or 0 (all).
 int PspGlow_ListBoxes(PspGlowBox *out, uint8_t *lights, int max);
 // sm_88.c, every frame the Ceres haze object runs: fade level 0..16 and colour channel (0x80 blue, 0x20 red) of the haze.
 void PspRenderer_SetHazeLight(unsigned level, unsigned mask);
+// sm_88.c / sm_89.c (PSP_GE_FOG): the room has the fog the renderer draws instead of the game's BG3 clouds: kind 1 = FX type fog (x, y =
+// the BG3 scroll), 2 = Bomb Torizo's haze (x, y = layer 1 scroll). Set every frame the effect's object runs; cleared when a room's FX load.
+void PspRenderer_SetFog(unsigned kind, int x, int y);
+void PspRenderer_ClearFog(void);
 
 // Cycle at runtime: software PPU blit -> GE (with tint) -> GE without tint -> software.
 void PspRenderer_ToggleGe(void);
