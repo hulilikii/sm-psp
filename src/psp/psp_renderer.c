@@ -5340,9 +5340,10 @@ enum { kMsgPassGlyphs, kMsgPassIcons, kMsgPassMeasure,
        kMsgPassCountGlyphs,  /* *nv += vertices kMsgPassGlyphs would write (same predicate, nothing written) */
        kMsgPassCountIcons,   /* *nv += icon draws kMsgPassIcons would make */
        kMsgMaxLines = 12, kMsgMaxW = 320, kMsgIconH = 16, kMsgIconPad = 2, kMsgDimAlpha = 0xa0 };
-/* The 128x128 message font is drawn unscaled (1 texel = 1 pixel). Rendered line height = PSP_MSG_FONT_LINE_HEIGHT * scale. */
-static const float kMsgTitleScale = 1.0f, kMsgBodyScale = 1.0f,
-                   kMsgTextScale = 1.0f, kMsgOptionScale = 1.0f,
+/* The 256x256 message font is a 40 px font (line height 40) drawn scaled with bilinear filtering. Rendered line height =
+ * PSP_MSG_FONT_LINE_HEIGHT * scale: 0.5 = 20 px (title, plain message text, YES/NO), 0.35 = 14 px (body lines under a title). */
+static const float kMsgTitleScale = 0.5f, kMsgBodyScale = 0.35f,
+                   kMsgTextScale = 0.5f, kMsgOptionScale = 0.5f,
                    kMsgTitleGap = 6.0f, kMsgOptGap = 12.0f;
 
 static uint8_t g_msg_id, g_msg_sel, g_msg_fade;
@@ -5443,6 +5444,17 @@ static void MsgQuad(TileVert *w, float su, float sv, float sw, float sh, int dx,
                     (int16_t)(dx + dw), (int16_t)(dy + dh), 0};
 }
 
+/* Glyph sprite: glyph rect (g->x, g->y, g->w, g->h) stretched uniformly over (dx,dy,dw,dh). Unlike MsgQuad the glyph edges map to the
+ * quad edges, so with bilinear filtering the first/last pixel samples stay inside the glyph rect (the atlas keeps a 1 texel gap). At scale
+ * 0.5 every pixel samples the boundary of two texels. g_uvh: where the GE samples in a pixel. */
+static void MsgGlyphQuad(TileVert *w, const PspMsgGlyph *g, int dx, int dy, int dw, int dh) {
+  const float stx = (float)g->w / (float)dw, sty = (float)g->h / (float)dh;
+  const float u0 = (float)g->x + (0.5f - g_uvh[0]) * stx;
+  const float v0 = (float)g->y + (0.5f - g_uvh[1]) * sty;
+  w[0] = (TileVert){u0, v0, (int16_t)dx, (int16_t)dy, 0};
+  w[1] = (TileVert){u0 + (float)dw * stx, v0 + (float)dh * sty, (int16_t)(dx + dw), (int16_t)(dy + dh), 0};
+}
+
 static void MsgDrawImg(const MsgTok *t, int x, int y, int w, int h, unsigned a) {
   sceGuColor(((uint32_t)a << 24) | 0x00ffffffu);
   sceGuTexMode(GU_PSM_8888, 0, 0, GU_FALSE);
@@ -5468,7 +5480,7 @@ static void MsgWalk(const char *s, const char *e, float *cx, float y, float sc, 
           } else {
             const int w = t.iw * kMsgIconH / t.ih;
             if (pass == kMsgPassIcons)
-              MsgDrawImg(&t, (int)(*cx + 0.5f) + kMsgIconPad, (int)(y + 9.5f * sc) - kMsgIconH / 2, w, kMsgIconH, a);
+              MsgDrawImg(&t, (int)(*cx + 0.5f) + kMsgIconPad, (int)(y + (float)PSP_MSG_FONT_CAP_MID * sc) - kMsgIconH / 2, w, kMsgIconH, a);
             else if (pass == kMsgPassCountIcons)
               ++*nv;
             *cx += (float)(w + 2 * kMsgIconPad);
@@ -5482,14 +5494,17 @@ static void MsgWalk(const char *s, const char *e, float *cx, float y, float sc, 
     if (ch < 32 || ch > 126)
       ch = '?';
     const PspMsgGlyph *g = &g_psp_msg_glyphs[ch - 32];
+    if (!g->advance) {  /* not in the atlas: draw '?' */
+      ch = '?';
+      g = &g_psp_msg_glyphs['?' - 32];
+    }
     if (pass == kMsgPassGlyphs && ch != ' ' && g->w && g->h) {
       int dw = (int)((float)g->w * sc + 0.5f), dh = (int)((float)g->h * sc + 0.5f);
       if (dw < 1) dw = 1;
       if (dh < 1) dh = 1;
       const int baseline = (int)(y + (float)PSP_MSG_FONT_BASE * sc + 0.5f);
       const int gy = baseline - (int)((float)(PSP_MSG_FONT_BASE - g->yoff) * sc + 0.5f);
-      MsgQuad(&gv[*nv], (float)g->x, (float)g->y, (float)g->w, (float)g->h,
-              (int)(*cx + (float)g->xoff * sc + 0.5f), gy, dw, dh);
+      MsgGlyphQuad(&gv[*nv], g, (int)(*cx + (float)g->xoff * sc + 0.5f), gy, dw, dh);
       *nv += 2;
     } else if (pass == kMsgPassCountGlyphs && ch != ' ' && g->w && g->h) {
       *nv += 2;
@@ -5521,7 +5536,9 @@ static void MsgDrawRun(const char *s, const char *e, float x, float y, float sc,
     sceGuTexMode(GU_PSM_8888, 0, 0, GU_FALSE);
     sceGuTexImage(0, PSP_MSG_FONT_W, PSP_MSG_FONT_H, PSP_MSG_FONT_W, psp_msg_font_rgba);
     sceGuTexFlush();
+    sceGuTexFilter(GU_LINEAR, GU_LINEAR);  /* scaled glyphs; icons (MsgDrawImg) stay 1:1 nearest */
     GeDraw(kVtTile, nv, gv);
+    sceGuTexFilter(GU_NEAREST, GU_NEAREST);
   }
   cx = x;
   MsgWalk(s, e, &cx, y, sc, kMsgPassIcons, NULL, NULL, a);
