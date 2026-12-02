@@ -28,7 +28,7 @@ HUD = [
     ("speed_selected", "g_hud_ico_speed_sel", 16, 16),
     ("speed_unselected", "g_hud_ico_speed_uns", 16, 16),
 ]
-MESSAGE = [("font", 128, 128), ("grapple", 16, 16), ("missile", 32, 16),
+MESSAGE = [("font", 256, 256), ("grapple", 16, 16), ("missile", 32, 16),
            ("powerbomb", 16, 16), ("supermissile", 16, 16), ("xray", 16, 16)]
 
 def decode_rgba_png(path: Path):
