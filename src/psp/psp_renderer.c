@@ -5340,8 +5340,9 @@ enum { kMsgPassGlyphs, kMsgPassIcons, kMsgPassMeasure,
        kMsgPassCountGlyphs,  /* *nv += vertices kMsgPassGlyphs would write (same predicate, nothing written) */
        kMsgPassCountIcons,   /* *nv += icon draws kMsgPassIcons would make */
        kMsgMaxLines = 12, kMsgMaxW = 320, kMsgIconH = 16, kMsgIconPad = 2, kMsgDimAlpha = 0xa0 };
-static const float kMsgTitleScale = 0.4f, kMsgBodyScale = 0.25f,
-                   kMsgTextScale = 0.4f, kMsgOptionScale = 0.4f,
+/* The 128x128 message font is drawn unscaled (1 texel = 1 pixel). Rendered line height = PSP_MSG_FONT_LINE_HEIGHT * scale. */
+static const float kMsgTitleScale = 1.0f, kMsgBodyScale = 1.0f,
+                   kMsgTextScale = 1.0f, kMsgOptionScale = 1.0f,
                    kMsgTitleGap = 6.0f, kMsgOptGap = 12.0f;
 
 static uint8_t g_msg_id, g_msg_sel, g_msg_fade;
@@ -5467,7 +5468,7 @@ static void MsgWalk(const char *s, const char *e, float *cx, float y, float sc, 
           } else {
             const int w = t.iw * kMsgIconH / t.ih;
             if (pass == kMsgPassIcons)
-              MsgDrawImg(&t, (int)(*cx + 0.5f) + kMsgIconPad, (int)(y + 30.5f * sc) - kMsgIconH / 2, w, kMsgIconH, a);
+              MsgDrawImg(&t, (int)(*cx + 0.5f) + kMsgIconPad, (int)(y + 9.5f * sc) - kMsgIconH / 2, w, kMsgIconH, a);
             else if (pass == kMsgPassCountIcons)
               ++*nv;
             *cx += (float)(w + 2 * kMsgIconPad);
@@ -5526,7 +5527,7 @@ static void MsgDrawRun(const char *s, const char *e, float x, float y, float sc,
   MsgWalk(s, e, &cx, y, sc, kMsgPassIcons, NULL, NULL, a);
 }
 
-typedef struct MsgLine { const char *s, *e; float scale; bool gap; } MsgLine;
+typedef struct MsgLine { const char *s, *e; float scale; bool gap, title; } MsgLine;
 
 /* Greedy word wrap of every message line to kMsgMaxW. Returns the line count. */
 static int MsgLayout(const PspMessageText *m, MsgLine *out) {
@@ -5539,7 +5540,7 @@ static int MsgLayout(const PspMessageText *m, MsgLine *out) {
                          : kMsgTextScale;
     if (!*s) {
       if (n < kMsgMaxLines)
-        out[n++] = (MsgLine){s, s, sc, false};
+        out[n++] = (MsgLine){s, s, sc, false, title};
       continue;
     }
     const float sp = (float)g_psp_msg_glyphs[0].advance * sc;
@@ -5562,7 +5563,7 @@ static int MsgLayout(const PspMessageText *m, MsgLine *out) {
       const float pw = MsgWidth(p, q, sc);
       if (lw > 0.0f && lw + sp + pw > (float)kMsgMaxW) {
         if (n < kMsgMaxLines)
-          out[n++] = (MsgLine){ls, last, sc, false};
+          out[n++] = (MsgLine){ls, last, sc, false, title};
         ls = p;
         lw = pw;
       } else {
@@ -5572,7 +5573,7 @@ static int MsgLayout(const PspMessageText *m, MsgLine *out) {
       p = q;
     }
     if (n < kMsgMaxLines)
-      out[n++] = (MsgLine){ls, last, sc, title};
+      out[n++] = (MsgLine){ls, last, sc, title, title};
   }
   return n;
 }
@@ -5606,7 +5607,7 @@ static void DrawNativeMessage(void) {
   sceGuEnable(GU_ALPHA_TEST);
   sceGuAlphaFunc(GU_GREATER, 0, 0xff);
   sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA);
-  sceGuTexFilter(GU_LINEAR, GU_LINEAR);
+  sceGuTexFilter(GU_NEAREST, GU_NEAREST);
   sceGuTexWrap(GU_CLAMP, GU_CLAMP);
 
   if (!g_msg_id || !g_msg_fade)
@@ -5636,7 +5637,7 @@ static void DrawNativeMessage(void) {
   for (int i = 0; i < nl; i++) {
     const float w = MsgWidth(ln[i].s, ln[i].e, ln[i].scale);
     const uint32_t rgb =
-        ((m->flags & PSP_MSG_TITLE) && ln[i].scale == kMsgTitleScale)
+        ((m->flags & PSP_MSG_TITLE) && ln[i].title)
             ? 0x008c3ed4u : text_rgb;
     MsgDrawRun(ln[i].s, ln[i].e, cx - w * 0.5f, y, ln[i].scale, rgb, a);
     y += (float)PSP_MSG_FONT_LINE_HEIGHT * ln[i].scale;
