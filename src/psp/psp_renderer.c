@@ -6176,14 +6176,20 @@ static void ComposeGlowTaps(TileVert *v, int n, int rows, int src_w, uint32_t we
  * ComposeGlowAdd, after the picture, adds the result. Nothing reads what it writes. */
 #if SM_PSP_LOG
 /* Diagnostic: what the previous frame's glow chain left in eDRAM. The GE is idle here (EndDraw's GeWait ran first) and nothing of this
- * frame's list has been submitted, so the targets can be read (uncached). Once per 1.5 s at most, 48 lines. half = the bright pass
+ * frame's list has been submitted, so the targets can be read (uncached). Once per 1.5 s at most, 3 lines per room, 240 in all. half = the bright pass
  * (what passed the threshold), eighth = the blurred, amplified result that is added to the picture. */
 static void GlowProbe(void) {
-  static unsigned nlog, next;
-  if (nlog >= 48 || (unsigned)g_frame < next)
+  static unsigned nlog, next, room_n, last_room;
+  const unsigned room = (unsigned)GameRam16(0x79B);
+  if (room != last_room) {  /* a budget per room: the first rooms of a run must not use up the lines the later areas need */
+    last_room = room;
+    room_n = 0;
+  }
+  if (nlog >= 240 || room_n >= 3 || (unsigned)g_frame < next)
     return;
   next = (unsigned)g_frame + 90u;
   nlog++;
+  room_n++;
   const volatile uint32_t *g1 = (const volatile uint32_t *)(g_vram_u + kVramGlow1);
   const volatile uint32_t *g3 = (const volatile uint32_t *)(g_vram_u + kVramGlow3);
   unsigned lit1 = 0, max1 = 0, lit3 = 0, max3 = 0;
