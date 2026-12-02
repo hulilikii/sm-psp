@@ -2326,7 +2326,7 @@ void HdmaobjPreInstr_FogBG3Scroll(uint16 k) {  // 0x88DB36
     hdma_object_B[v1] += 80;
   }
 #if SM_PSP_GE_FOG
-  PspRenderer_SetFog(1, (int)bg3_xpos, (int)bg3_ypos);
+  PspRenderer_SetFog(1, (int)layer1_x_pos, (int)layer1_y_pos, 0);  // not bg3_xpos / bg3_ypos: their wrapped signed byte jumped 255 pixels
 #endif
 }
 
@@ -2437,7 +2437,7 @@ void SpawnBombTorizoHaze(void) {  // 0x88DD32
 void HdmaobjPreInstr_BombTorizoHazeColorMathBgColor(uint16 k) {  // 0x88DD43
   fx_layer_blending_config_c = 44;
 #if SM_PSP_GE_FOG
-  PspRenderer_SetFog(2, (int)layer1_x_pos, (int)layer1_y_pos);  // the haze is active: the renderer's fog as well (it changes no game state)
+  PspRenderer_SetFog(2, (int)layer1_x_pos, (int)layer1_y_pos, (int)room_height_in_blocks * 16 - (int)layer1_y_pos);  // the haze is active: the renderer's fog as well (it changes no game state)
 #endif
 }
 

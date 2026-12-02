@@ -34,9 +34,11 @@ int PspGlow_DoorBoxes(PspGlowBox *out, uint8_t *lights, int max);
 int PspGlow_ListBoxes(PspGlowBox *out, uint8_t *lights, int max);
 // sm_88.c, every frame the Ceres haze object runs: fade level 0..16 and colour channel (0x80 blue, 0x20 red) of the haze.
 void PspRenderer_SetHazeLight(unsigned level, unsigned mask);
-// sm_88.c / sm_89.c (PSP_GE_FOG): the room has the fog the renderer draws instead of the game's BG3 clouds: kind 1 = FX type fog (x, y =
-// the BG3 scroll), 2 = Bomb Torizo's haze (x, y = layer 1 scroll). Set every frame the effect's object runs; cleared when a room's FX load.
-void PspRenderer_SetFog(unsigned kind, int x, int y);
+// sm_88.c / sm_89.c (PSP_GE_FOG): the room has the fog the renderer draws instead of the game's BG3 clouds: kind 1 = FX type fog, 2 =
+// Bomb Torizo's haze. x, y = the layer 1 scroll (the fog drifts on its own clock: no counter of the game's, which wraps). bottom = the
+// picture row of the room's bottom edge (kind 2: the haze clings to it and thins upward). Set every frame the effect's object runs;
+// cleared when a room's FX load.
+void PspRenderer_SetFog(unsigned kind, int x, int y, int bottom);
 void PspRenderer_ClearFog(void);
 
 // Cycle at runtime: software PPU blit -> GE (with tint) -> GE without tint -> software.

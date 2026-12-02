@@ -5779,28 +5779,77 @@ static void ComposeHazeLight(int srow0) {
 #if SM_PSP_GE_FOG
 /* Fog (PSP_GE_FOG). The game's fog rooms (FX type Ch) show BG3's clouds half-blended behind the picture; with PSP_GE_FOG the game hides
  * BG3 there (sm_88.c: layer blending configuration 2Ch, nothing else changes) and the GE draws this instead: two layers of a tiling
- * cloud texture (made once at start-up, 128 x 128 4444, alpha = cloud density) alpha-blended over the picture, scrolling with the
- * game's own BG3 scroll (so it drifts as the clouds did) and at a second speed and scale for depth. Bomb Torizo's haze also gets it.
- * The texture is read from main memory; its cells are drawn as separate, mirrored quads (no wrap mode, no seams). */
+ * cloud texture (made once at start-up, 128 x 128 4444, alpha = cloud density) alpha-blended over the picture, anchored to the game's
+ * layer 1 scroll and drifting on a clock of its own (the game's BG3 scroll is a signed byte that wraps: 255 pixels, a jump, every ~15 s),
+ * at a second speed and scale for depth. Kind 1 (fog rooms): a slow ooze, stirred a little by Samus's movement. Kind 2 (Bomb Torizo's
+ * haze): clings to the floor and thins upward (per-vertex alpha), hardly moves. The texture is read from main memory; its cells are
+ * drawn as separate, mirrored quads (no wrap mode, no seams). */
 #ifndef SM_PSP_GE_FOG_ALPHA
 #define SM_PSP_GE_FOG_ALPHA 45 /* percent: opacity of the densest cloud, per layer */
 #endif
 #if SM_PSP_GE_FOG_ALPHA < 0 || SM_PSP_GE_FOG_ALPHA > 100
 #error "SM_PSP_GE_FOG_ALPHA must be 0..100"
 #endif
-enum { kFogN = 128, kFogLayers = 2, kFogMaxCells = 12, kFogCalls = 48 };
+#ifndef SM_PSP_GE_FOG_WIND
+#define SM_PSP_GE_FOG_WIND 100 /* percent: how far Samus's movement stirs the fog */
+#endif
+#if SM_PSP_GE_FOG_WIND < 0 || SM_PSP_GE_FOG_WIND > 200
+#error "SM_PSP_GE_FOG_WIND must be 0..200"
+#endif
+/* kind 2 draws each cell as a triangle strip of kFogBands + 1 rows with the alpha set per vertex. 20 bytes: u, v, colour, x, y, z, pad. */
+typedef struct FogVert { float u, v; uint32_t color; int16_t x, y, z, pad; } FogVert;
+enum { kFogN = 128, kFogLayers = 2, kFogMaxCells = 12, kFogBands = 8, kFogStripVerts = 2 * (kFogBands + 1), kFogCalls = 64,
+       kFogMem = kFogLayers * kFogMaxCells * kFogStripVerts * (int)sizeof(FogVert),  /* >= the sprite path's kFogLayers * 2 cells */
+       kVtFog = GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_16BIT | GU_TRANSFORM_2D };
 static uint16_t g_fog_tex[kFogN * kFogN] __attribute__((aligned(16)));
 static bool g_fog_ok;
 static unsigned g_fog_kind;
-static int g_fog_x, g_fog_y;
+static int g_fog_x, g_fog_y, g_fog_bottom;
+static float g_fog_t;                          /* the drift clock: game frames the fog has run (not while time is frozen) */
+static float g_fog_wx, g_fog_wy, g_fog_vx, g_fog_vy;  /* what Samus's movement has stirred: offset and speed, picture pixels */
+static bool g_fog_have;
+#if SM_PSP_GE_FOG_WIND > 0
+static int g_fog_sx, g_fog_sy;
+#endif
 
-void PspRenderer_SetFog(unsigned kind, int x, int y) {
+/* Once per game frame, from the effect's own object. */
+void PspRenderer_SetFog(unsigned kind, int x, int y, int bottom) {
+  if (kind != g_fog_kind)
+    g_fog_have = false;
   g_fog_kind = kind;
   g_fog_x = x;
   g_fog_y = y;
+  g_fog_bottom = bottom;
+  if (GameRam16(0xA78))  /* time_is_frozen_flag: the fog holds still with the rest */
+    return;
+  g_fog_t += 1.0f;
+#if SM_PSP_GE_FOG_WIND > 0
+  const int sx = (int)GameRam16(0xAF6), sy = (int)GameRam16(0xAFA);  /* Samus's position in the room */
+  if (g_fog_have) {
+    int dx = sx - g_fog_sx, dy = sy - g_fog_sy;
+    dx = dx > 24 || dx < -24 ? 0 : dx;  /* a door scroll or a teleport is not a push */
+    dy = dy > 24 || dy < -24 ? 0 : dy;
+    const float gain = 0.012f * (float)SM_PSP_GE_FOG_WIND * 0.01f * (kind == 2 ? 0.33f : 1.0f);
+    g_fog_vx += (float)dx * gain;
+    g_fog_vy += (float)dy * gain * 0.6f;
+  }
+  g_fog_sx = sx;
+  g_fog_sy = sy;
+  g_fog_have = true;
+  g_fog_vx = g_fog_vx > 0.5f ? 0.5f : g_fog_vx < -0.5f ? -0.5f : g_fog_vx;
+  g_fog_vy = g_fog_vy > 0.5f ? 0.5f : g_fog_vy < -0.5f ? -0.5f : g_fog_vy;
+  g_fog_wx += g_fog_vx;
+  g_fog_wy += g_fog_vy;
+  g_fog_vx *= 0.965f;  /* it settles again in about a second */
+  g_fog_vy *= 0.965f;
+#endif
 }
 
-void PspRenderer_ClearFog(void) { g_fog_kind = 0; }
+void PspRenderer_ClearFog(void) {
+  g_fog_kind = 0;
+  g_fog_have = false;
+  g_fog_vx = g_fog_vy = g_fog_wx = g_fog_wy = 0.0f;
+}
 
 /* Gameplay, and the door scrolls and fade-ins around it (states 7..0Bh): not the pause screens, menus or cutscenes. */
 static inline bool FogOn(void) {
@@ -5872,22 +5921,93 @@ static int FogCells(TileVert *v, float k, float wx, float wy, int srow0) {
   return nv;
 }
 
+/* A slow smooth wave, -1..1, one period per unit of phase (a smoothed triangle: no libm). */
+static float FogWave(float phase) {
+  float p = phase - (float)FogFloor(phase);
+  p = p < 0.5f ? p * 2.0f : 2.0f - p * 2.0f;  /* 0..1..0 */
+  return (p * p * (3.0f - 2.0f * p)) * 2.0f - 1.0f;
+}
+
+/* Kind 2: one layer's cells as strips whose alpha follows the picture row: peak from `base` down, thinning to nothing `height` rows above
+ * it (smoothstep squared: a long thin tail, like haze). The cell, UV and position maths are FogCells'. Returns the cells written (each
+ * kFogStripVerts vertices). */
+static int FogStrips(FogVert *v, float k, float wx, float wy, int srow0, float peak, float base, float height, uint32_t rgb) {
+  const float sx = (float)kCompW / (float)kGameWidth, sy = (float)kCompH / (float)(kSrcRows - srow0);
+  const float cell = (float)kFogN * k, rtop = base - height;
+  const int i0 = FogFloor(wx / cell), i1 = FogFloor((wx + (float)kGameWidth) / cell);
+  const int j0 = FogFloor(wy / cell), j1 = FogFloor((wy + (float)(kSrcRows - srow0)) / cell);
+  int nc = 0;
+  for (int j = j0; j <= j1; j++) {
+    const float ra = (float)srow0 + ((float)j * cell - wy), rb = ra + cell;  /* the cell's picture rows */
+    float r0 = ra > rtop ? ra : rtop, r1 = rb < (float)kSrcRows ? rb : (float)kSrcRows;
+    r0 = r0 < (float)srow0 ? (float)srow0 : r0;
+    if (r1 <= r0)
+      continue;
+    const float va = (j & 1) ? (float)kFogN : 0.0f, vb = (j & 1) ? 0.0f : (float)kFogN;
+    for (int i = i0; i <= i1; i++) {
+      if (nc >= kFogMaxCells)
+        return nc;
+      const int xa = kCompX + FogRound(((float)i * cell - wx) * sx), xb = kCompX + FogRound(((float)(i + 1) * cell - wx) * sx);
+      const float ua = (i & 1) ? (float)kFogN : 0.0f, ub = (i & 1) ? 0.0f : (float)kFogN;
+      FogVert *c = v + nc * kFogStripVerts;
+      for (int b = 0; b <= kFogBands; b++) {
+        const float r = r0 + (r1 - r0) * (float)b * (1.0f / (float)kFogBands);
+        float u = (r - rtop) / height;
+        u = r >= base ? 1.0f : u < 0.0f ? 0.0f : u;
+        const float sm = u * u * (3.0f - 2.0f * u), g = sm * sm;
+        const uint32_t col = (uint32_t)(peak * g + 0.5f) << 24 | rgb;
+        const int y = kCompY + FogRound((r - (float)srow0) * sy);
+        const float vv = va + (vb - va) * ((r - ra) / cell);
+        c[2 * b] = (FogVert){ua, vv, col, (int16_t)xa, (int16_t)y, 0, 0};
+        c[2 * b + 1] = (FogVert){ub, vv, col, (int16_t)xb, (int16_t)y, 0, 0};
+      }
+      nc++;
+    }
+  }
+  return nc;
+}
+
 static void ComposeFog(const ComposeSrc *s, int srow0) {
   const bool bt = g_fog_kind == 2;
-  /* kind 1: the game's BG3 scroll (it already drifts); kind 2 (Bomb Torizo's haze): the layer 1 scroll and a slow drift of our own */
-  const float t = (float)(unsigned)(g_frame & 0xffffu);
-  const float bx = (float)g_fog_x + (bt ? t * 0.25f : 0.0f), by = (float)g_fog_y + (bt ? -t * 0.15f : 0.0f);
-  /* layer 0: the near one (the game's scroll, 1.7 picture pixels a texel); layer 1: farther, bigger, slower, drifting the other way */
-  const float k[kFogLayers] = {1.7f, 2.9f}, par[kFogLayers] = {1.0f, 0.55f};
+  const float t = g_fog_t;
+  /* The drift is the clock's, in picture pixels (the content moves; the window against it moves the other way). Kind 1: an ooze, a few
+   * pixels a second, the two layers against each other, with a slow sway. Kind 2: the haze hardly moves. Samus's stir is added. */
+  float cx[kFogLayers], cy[kFogLayers];
+  if (bt) {
+    cx[0] = t * 0.004f; cy[0] = t * -0.002f;
+    cx[1] = t * -0.003f; cy[1] = t * 0.001f;
+  } else {
+    cx[0] = t * 0.030f + 6.0f * FogWave(t * (1.0f / 1800.0f));
+    cy[0] = t * -0.012f + 4.0f * FogWave(t * (1.0f / 2400.0f) + 0.25f);
+    cx[1] = t * -0.018f + 8.0f * FogWave(t * (1.0f / 2900.0f) + 0.5f);
+    cy[1] = t * 0.008f + 3.0f * FogWave(t * (1.0f / 2100.0f) + 0.75f);
+  }
+  /* layer 0: the near one (1.7 picture pixels a texel, the layer 1 scroll 1:1); layer 1: farther, bigger, slower */
+  const float k[kFogLayers] = {1.7f, 2.9f}, par[kFogLayers] = {1.0f, 0.55f}, stir[kFogLayers] = {1.0f, 0.6f};
   const unsigned a = (unsigned)(SM_PSP_GE_FOG_ALPHA * 255 + 50) / 100u;
   /* kind 1: cool grey-white; kind 2: warm dust. ABGR. */
   const uint32_t rgb = bt ? 0x00a0b4d8u : 0x00f0eae6u;
   const unsigned al[kFogLayers] = {a, a * 3u / 4u};
-  TileVert *v = sceGuGetMemory((int)(kFogLayers * 2 * kFogMaxCells * sizeof(TileVert)));
-  int nv[kFogLayers], off = 0;
+  float wx[kFogLayers], wy[kFogLayers];
   for (int l = 0; l < kFogLayers; l++) {
-    nv[l] = FogCells(v + off, k[l], bx * par[l] + (l ? t * -0.2f : 0.0f), by * par[l] + (float)srow0 + (l ? t * 0.1f : 0.0f), srow0);
-    off += nv[l];
+    wx[l] = (float)g_fog_x * par[l] - cx[l] - g_fog_wx * stir[l];
+    wy[l] = (float)g_fog_y * par[l] + (float)srow0 - cy[l] - g_fog_wy * stir[l];
+  }
+  void *mem = sceGuGetMemory(kFogMem);
+  TileVert *v = (TileVert *)mem;
+  FogVert *fv = (FogVert *)mem;
+  int nv[kFogLayers], off = 0;
+  if (bt) {  /* clings to the room's bottom edge (full from 40 rows above it), thinning to nothing 80 / 120 rows higher */
+    const float base = (float)g_fog_bottom - 40.0f, height[kFogLayers] = {80.0f, 120.0f};
+    for (int l = 0; l < kFogLayers; l++) {
+      nv[l] = g_fog_bottom <= srow0 ? 0 : FogStrips(fv + off * kFogStripVerts, k[l], wx[l], wy[l], srow0, (float)al[l], base, height[l], rgb);  /* cells */
+      off += nv[l];
+    }
+  } else {
+    for (int l = 0; l < kFogLayers; l++) {
+      nv[l] = FogCells(v + off, k[l], wx[l], wy[l], srow0);
+      off += nv[l];
+    }
   }
   sceGuEnable(GU_SCISSOR_TEST);
   if (g_scissor_mode == 2)  /* the boot self test: sceGuScissor's last two arguments are (w, h), else (x2, y2) */
@@ -5905,7 +6025,10 @@ static void ComposeFog(const ComposeSrc *s, int srow0) {
   sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_ONE_MINUS_SRC_ALPHA, 0, 0);
   off = 0;
   for (int l = 0; l < kFogLayers; l++) {
-    if (nv[l] > 0 && al[l]) {
+    if (bt) {
+      for (int c = 0; c < nv[l]; c++)  /* nv[l] cells, one strip each; the alpha is in the vertices */
+        sceGuDrawArray(GU_TRIANGLE_STRIP, kVtFog, kFogStripVerts, NULL, fv + (off + c) * kFogStripVerts);
+    } else if (nv[l] > 0 && al[l]) {
       sceGuColor(al[l] << 24 | rgb);
       GeDraw(kVtTile, nv[l], v + off);
     }
@@ -6915,7 +7038,7 @@ static uint32_t ComposeBytesBound(uint32_t *mem_out, uint32_t *calls_out) {
 #endif
 #if SM_PSP_GE_FOG
   if (FogOn()) {
-    mem += GuMem(kFogLayers * 2 * kFogMaxCells * sizeof(TileVert));
+    mem += GuMem(kFogMem);
     calls += kFogCalls;
   }
 #endif
