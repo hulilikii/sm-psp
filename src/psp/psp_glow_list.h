@@ -18,13 +18,16 @@ GLOW_PLM(fnPlmSetup_B6D3_MapStation, PSP_GLOW_STATION)
 GLOW_PLM(fnPlmSetup_PlmB6DF_EnergyStation, PSP_GLOW_STATION)
 GLOW_PLM(fnPlmSetup_PlmB6EB_EnergyStation, PSP_GLOW_STATION)  // the missile machine (PLM B6EB); the setup is named after its neighbour
 
-// Gates: the switch lamps. The gate triggers are level blocks; the shotblock PLMs ($84:C836 downwards, $84:C73A upwards gate) draw the
-// same coloured switches (blue left/right, red, green, yellow) as PLM blocks.
+// Gates: the switch lamps. The gate trigger blocks (BTS 46h..4Dh, GLOW_GATES) and the gate shotblock PLMs ($C836 downwards, $C83A upwards:
+// set up by $84:C6E0 and $84:C73A) are the coloured switches (blue left/right, red, green, yellow) that open and close a gate (PLMs $C826..
+// $C832); the gate is not lit, only its lamp.
 GLOW_GATES(PSP_GLOW_GATE)
 GLOW_PLM(fnPlmSetup_C836_DownwardsGateShootblock, PSP_GLOW_GATE)
 GLOW_PLM(fnPlmSetup_C73A_UpwardsGateShootblock, PSP_GLOW_GATE)
 
-// Shutters (enemies)
+// Shutters: enemies ($A2), not blocks or PLMs, so their hit box and sprite, not level data: the growing shutter ($D4FF, grows when its timer
+// runs out or Samus comes near), the shootable ($D53F) and destroyable ($D5BF) shutters (both initialised by fnShootableShutter_Init) and
+// the horizontal shutter ($D57F). All share one palette and graphics. The up/down mover platform ($D5FF) shares their code and is not listed.
 GLOW_ENEMY(fnTimedShutter_Init, PSP_GLOW_SHUTTER)
 GLOW_ENEMY(fnShootableShutter_Init, PSP_GLOW_SHUTTER)
 GLOW_ENEMY(fnHorizontalShootableShutter_Init, PSP_GLOW_SHUTTER)
