@@ -5341,10 +5341,8 @@ enum { kMsgPassGlyphs, kMsgPassIcons, kMsgPassMeasure,
        kMsgPassCountGlyphs,  /* *nv += vertices kMsgPassGlyphs would write (same predicate, nothing written) */
        kMsgPassCountIcons,   /* *nv += icon draws kMsgPassIcons would make */
        kMsgMaxLines = 12, kMsgMaxW = 320, kMsgIconH = 16, kMsgIconPad = 2, kMsgDimAlpha = 0xa0 };
-/* The 128x128 message font (mago3) is a 19 px font (line height 19). Rendered line height = PSP_MSG_FONT_LINE_HEIGHT * scale:
- * 1.0 = 19 px, drawn unscaled with nearest filtering (title, plain message text, YES/NO); 0.7 = ~13 px, drawn with bilinear
- * filtering (body lines under a title). */
-static const float kMsgTitleScale = 1.0f, kMsgBodyScale = 0.7f,
+// The 128x128 message font (mago3) is a 19 px font (line height 19). Rendered line height = PSP_MSG_FONT_LINE_HEIGHT * scale:
+static const float kMsgTitleScale = 1.0f, kMsgBodyScale = 1.0f,
                    kMsgTextScale = 1.0f, kMsgOptionScale = 1.0f,
                    kMsgTitleGap = 6.0f, kMsgOptGap = 12.0f;
 
