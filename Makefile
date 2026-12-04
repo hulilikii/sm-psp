@@ -29,7 +29,7 @@ PSP_GE_SMOOTH_TINT ?= 0
 # selected parts of the picture only. GE only: the emitters (PSP_GE_GLOW_SRC, mask: 1 = sprites, redrawn where they are visible; 2 = door
 # caps; 4 = lava / acid layer-3 pixels, whole picture in rain rooms) are drawn into a scratch image, then a half-resolution bright pass
 # (threshold PSP_GE_GLOW_THRESH, 0..254 per channel), two blur stages and additive passes in the composition list, scissored to the
-# emitters; about 86 KB of eDRAM. PSP_GE_GLOW_GAIN: percent, 1..400. PSP_GE_GLOW_CORE: percent of the half-resolution emitter image
+# emitters; about 86 KB of eDRAM. PSP_GE_GLOW_GAIN: percent, 1..400 (both are the defaults of the classes in src/psp/psp_glow_classes.h, which set them per thing: sprites, each kind of door, shutters, ...). PSP_GE_GLOW_CORE: percent of the half-resolution emitter image
 # added back at screen resolution (0 = off). Only in main gameplay: no glow in the pause screens, the intro or menus. Works with
 # PSP_ASYNC=0, 1 and 2.
 # PSP_GE_HAZE_LIGHT=1 (experimental, off by default): the Ceres haze colour gradient is not written by the game; the composition list

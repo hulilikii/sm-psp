@@ -657,12 +657,13 @@ static uint32_t g_ver2[4096], g_ver4[2048];    /* gate 5l: bumped whenever a til
 static uint16_t g_stamp;
 static uint32_t g_clut2[16][8][8] __attribute__((aligned(64)));
 static uint32_t g_clut4[16][8][16] __attribute__((aligned(64)));
-/* Glow "lights" CLUTs (GlowBuildLights): only the coloured entries of the full-brightness CLUTs, normalised to full strength; the rest
- * transparent. Bound instead of g_clut2 / g_clut4 / g_clutobj while g_clut_sat is set. */
-static uint32_t g_clut2s[8][8] __attribute__((aligned(64)));
-static uint32_t g_clut4s[8][16] __attribute__((aligned(64)));
-static uint32_t g_clutobjs[8][16] __attribute__((aligned(64)));
-static bool g_clut_sat;
+/* Glow class CLUTs (GlowBuildClasses): the full-brightness CLUTs with one class's threshold and gain applied to each entry (and, for a
+ * "lights" class, only the coloured entries, normalised to full strength; the rest transparent). Bound instead of g_clut2 / g_clut4 /
+ * g_clutobj while g_clut_var is n: class n - 1's. */
+static uint32_t g_clut2v[PSP_GLOW_CLASS_COUNT][8][8] __attribute__((aligned(64)));
+static uint32_t g_clut4v[PSP_GLOW_CLASS_COUNT][8][16] __attribute__((aligned(64)));
+static uint32_t g_clutobjv[PSP_GLOW_CLASS_COUNT][8][16] __attribute__((aligned(64)));
+static int g_clut_var;
 static uint16_t g_clut2_stamp[16], g_clut4_stamp[16];
 static uint32_t g_clut2h[8][8] __attribute__((aligned(64)));  /* gate 4t-d: BG3 on the half-colour target, opaque = alpha 0x80 */
 static uint16_t g_clut2h_stamp;
@@ -6047,7 +6048,25 @@ enum { kGlowMaxBoxes = 16, kGlowDoorMax = 8, kGlowMargin = 24, kGlowCalls = 320 
 #if SM_PSP_GE_GLOW_CORE < 0 || SM_PSP_GE_GLOW_CORE > 100
 #error "SM_PSP_GE_GLOW_CORE must be 0..100"
 #endif
-typedef struct GlowBox { int16_t x0, y0, x1, y1; } GlowBox;
+/* The glow classes (src/psp/psp_glow_classes.h): a thing's own threshold and gain. */
+enum { GLOW_K_ALL = 0, GLOW_K_LIGHTS = 1 };
+typedef struct GlowCls { uint8_t lights; uint16_t thr, gain; } GlowCls;
+static const GlowCls kGlowCls[PSP_GLOW_CLASS_COUNT] = {
+#define GLOW_CLASS(id, kind, thresh, gain) [PSP_GLOW_##id] = {(kind), (thresh), (gain)},
+#include "src/psp/psp_glow_classes.h"
+#undef GLOW_CLASS
+};
+#define GLOW_CLASS(id, kind, thresh, gain) typedef char GlowClsRange_##id[((thresh) >= 0 && (thresh) <= 254 && (gain) >= 1 && (gain) <= 400) ? 1 : -1];
+#include "src/psp/psp_glow_classes.h"
+#undef GLOW_CLASS
+/* The gain of the hardware's final stage: the strongest class's. The others are scaled to their own gain / this before it. */
+static int GlowGainHw(void) {
+  int m = 1;
+  for (int i = 0; i < PSP_GLOW_CLASS_COUNT; i++)
+    m = kGlowCls[i].gain > m ? kGlowCls[i].gain : m;
+  return m;
+}
+typedef struct GlowBox { int16_t x0, y0, x1, y1; uint8_t cls; } GlowBox;
 static GlowBox g_glow_box[kGlowMaxBoxes];
 /* The whitelist's "lights" things in view (src/psp/psp_glow_list.h): drawn from their own tiles / sprites, coloured pixels only */
 enum { kGlowLtMax = 16, kGlowListMax = 12 };  /* doors (<= kGlowDoorMax) and the whitelist's things */
@@ -6090,25 +6109,25 @@ static void GlowBBox(int x0, int y0, int x1, int y1, int srow0) {
   g_glow_uy1 = y1 > g_glow_uy1 ? y1 : g_glow_uy1;
 }
 
-static void GlowAddBox(int x0, int y0, int x1, int y1, int srow0) {
+static void GlowAddBox(int x0, int y0, int x1, int y1, int srow0, int cls) {
   x0 = x0 < 0 ? 0 : x0;
   y0 = y0 < srow0 ? srow0 : y0;
   x1 = x1 > kGameWidth ? kGameWidth : x1;
   y1 = y1 > kSrcRows ? kSrcRows : y1;
   if (x1 <= x0 || y1 <= y0 || g_glow_nbox >= kGlowMaxBoxes)
     return;
-  g_glow_box[g_glow_nbox++] = (GlowBox){(int16_t)x0, (int16_t)y0, (int16_t)x1, (int16_t)y1};
+  g_glow_box[g_glow_nbox++] = (GlowBox){(int16_t)x0, (int16_t)y0, (int16_t)x1, (int16_t)y1, (uint8_t)cls};
   GlowBBox(x0, y0, x1, y1, srow0);
 }
 
-static void GlowAddLight(int x0, int y0, int x1, int y1, int srow0) {
+static void GlowAddLight(int x0, int y0, int x1, int y1, int srow0, int cls) {
   x0 = x0 < 0 ? 0 : x0;
   y0 = y0 < srow0 ? srow0 : y0;
   x1 = x1 > kGameWidth ? kGameWidth : x1;
   y1 = y1 > kSrcRows ? kSrcRows : y1;
   if (x1 <= x0 || y1 <= y0 || g_glow_nlt >= kGlowLtMax)
     return;
-  g_glow_lt[g_glow_nlt++] = (GlowBox){(int16_t)x0, (int16_t)y0, (int16_t)x1, (int16_t)y1};
+  g_glow_lt[g_glow_nlt++] = (GlowBox){(int16_t)x0, (int16_t)y0, (int16_t)x1, (int16_t)y1, (uint8_t)cls};
   GlowBBox(x0, y0, x1, y1, srow0);
 }
 
@@ -6123,18 +6142,38 @@ static uint32_t GlowLightEntry(uint32_t c) {
   return 0xff000000u | (b * 255u / mx) << 16 | (g * 255u / mx) << 8 | (r * 255u / mx);
 }
 
-static void GlowBuildLights(void) {
-  for (int pal = 0; pal < 8; pal++) {
-    for (int j = 0; j < 16; j++) {
-      g_clut4s[pal][j] = GlowLightEntry(g_clut4[kClutBright][pal][j]);
-      g_clutobjs[pal][j] = GlowLightEntry(g_clutobj[kClutBright][pal][j]);
+/* One palette entry of a class: a "lights" class keeps only the coloured entries, at full strength (GlowLightEntry); then each channel
+ * becomes (channel - thresh) * sc / 256, clamped at 0 (sc = gain / the hardware's gain, 0..256). Alpha is kept: 0 stays transparent. */
+static uint32_t GlowClassEntry(uint32_t c, int lights, int thr, int sc) {
+  if (lights)
+    c = GlowLightEntry(c);
+  if ((c >> 24) == 0)
+    return 0;
+  uint32_t ch[3] = {c & 255u, (c >> 8) & 255u, (c >> 16) & 255u};
+  for (int i = 0; i < 3; i++)
+    ch[i] = ch[i] > (uint32_t)thr ? (ch[i] - (uint32_t)thr) * (uint32_t)sc >> 8 : 0;
+  return (c & 0xff000000u) | ch[2] << 16 | ch[1] << 8 | ch[0];
+}
+
+/* Builds the CLUTs of the classes in `mask` (bit n: class n). The GE reads them when the list runs, like g_clut2 / g_clut4. */
+static void GlowBuildClasses(unsigned mask, int gmax) {
+  for (int k = 0; k < PSP_GLOW_CLASS_COUNT; k++) {
+    if (!(mask >> k & 1u))
+      continue;
+    const GlowCls *cl = &kGlowCls[k];
+    const int sc = cl->gain * 256 / gmax;
+    for (int pal = 0; pal < 8; pal++) {
+      for (int j = 0; j < 16; j++) {
+        g_clut4v[k][pal][j] = GlowClassEntry(g_clut4[kClutBright][pal][j], cl->lights, cl->thr, sc);
+        g_clutobjv[k][pal][j] = GlowClassEntry(g_clutobj[kClutBright][pal][j], cl->lights, cl->thr, sc);
+      }
+      for (int j = 0; j < 8; j++)
+        g_clut2v[k][pal][j] = GlowClassEntry(g_clut2[kClutBright][pal][j], cl->lights, cl->thr, sc);
     }
-    for (int j = 0; j < 8; j++)
-      g_clut2s[pal][j] = GlowLightEntry(g_clut2[kClutBright][pal][j]);
   }
-  sceKernelDcacheWritebackRange(g_clut2s, sizeof(g_clut2s));
-  sceKernelDcacheWritebackRange(g_clut4s, sizeof(g_clut4s));
-  sceKernelDcacheWritebackRange(g_clutobjs, sizeof(g_clutobjs));
+  sceKernelDcacheWritebackRange(g_clut2v, sizeof(g_clut2v));
+  sceKernelDcacheWritebackRange(g_clut4v, sizeof(g_clut4v));
+  sceKernelDcacheWritebackRange(g_clutobjv, sizeof(g_clutobjv));
 }
 
 #if SM_PSP_LOG
@@ -6166,7 +6205,7 @@ static bool GlowCollect(int srow0, bool ge_scene) {
   g_glow_ux1 = g_glow_uy1 = 0;
   if (!GlowStateOk()) {
     if (GlowCineOk()) {  /* the cutscene's picture is the emitter: whatever is brighter than the threshold (the gunship's lights, its engine) */
-      GlowAddBox(0, srow0, kGameWidth, kSrcRows, srow0);
+      GlowAddBox(0, srow0, kGameWidth, kSrcRows, srow0, PSP_GLOW_CINE);
 #if SM_PSP_LOG
       GlowLog(2, srow0);
 #endif
@@ -6186,10 +6225,12 @@ static bool GlowCollect(int srow0, bool ge_scene) {
     uint8_t dl[kGlowDoorMax];
     const int n = PspGlow_DoorBoxes(db, dl, kGlowDoorMax);
     for (int i = 0; i < n; i++) {
-      if (dl[i] && ge_scene)  /* red, green, yellow: their coloured pixels, boosted (a dark red cap is below the threshold as it is) */
-        GlowAddLight(db[i].x0, db[i].y0, db[i].x1, db[i].y1, srow0);
+      if (dl[i] >= PSP_GLOW_CLASS_COUNT)
+        continue;
+      if (kGlowCls[dl[i]].lights && ge_scene)  /* a lights class (red, green, yellow caps): redrawn from the GE scene, coloured pixels only */
+        GlowAddLight(db[i].x0, db[i].y0, db[i].x1, db[i].y1, srow0, dl[i]);
       else
-        GlowAddBox(db[i].x0, db[i].y0, db[i].x1, db[i].y1, srow0);
+        GlowAddBox(db[i].x0, db[i].y0, db[i].x1, db[i].y1, srow0, dl[i]);
     }
 #if SM_PSP_LOG
     static int last_n = -1;
@@ -6207,10 +6248,12 @@ static bool GlowCollect(int srow0, bool ge_scene) {
     uint8_t lm[kGlowListMax];
     const int n = PspGlow_ListBoxes(lb, lm, kGlowListMax);
     for (int i = 0; i < n; i++) {
-      if (!lm[i])
-        GlowAddBox(lb[i].x0, lb[i].y0, lb[i].x1, lb[i].y1, srow0);
+      if (lm[i] >= PSP_GLOW_CLASS_COUNT)
+        continue;
+      if (!kGlowCls[lm[i]].lights)
+        GlowAddBox(lb[i].x0, lb[i].y0, lb[i].x1, lb[i].y1, srow0, lm[i]);
       else if (ge_scene)  /* the lights are redrawn from the GE scene's geometry: not from a software frame */
-        GlowAddLight(lb[i].x0, lb[i].y0, lb[i].x1, lb[i].y1, srow0);
+        GlowAddLight(lb[i].x0, lb[i].y0, lb[i].x1, lb[i].y1, srow0, lm[i]);
     }
 #if SM_PSP_LOG
     static int last_n = -1;
@@ -6227,7 +6270,7 @@ static bool GlowCollect(int srow0, bool ge_scene) {
     const unsigned fx = GameRam16(0x196E), surf = GameRam16(0x1962);  /* fx_type, lava_acid_y_pos */
     if (fx == 0x0A) {  /* rain: the lightning flashes the whole picture */
       if (g_glow_nbox < kGlowMaxBoxes)
-        GlowAddBox(0, srow0, kGameWidth, kSrcRows, srow0);
+        GlowAddBox(0, srow0, kGameWidth, kSrcRows, srow0, PSP_GLOW_RAIN);
     } else if (ge_scene && (fx == 0x02 || fx == 0x04) && surf < 0x4000 && !g_img_on[2] && !g_mos[2].on) {  /* lava, acid: the layer-3 pixels */
       g_glow_bg3 = true;
       GlowBBox(0, (int)surf - cy > 32 ? (int)surf - cy : 32, kGameWidth, kSrcRows, srow0);
@@ -6326,7 +6369,11 @@ static void GlowProbe(void) {
 #endif
 
 static bool GlowPrep(const ComposeSrc *s, int srow0) {
-  enum { kThr = SM_PSP_GE_GLOW_THRESH, kGain = (SM_PSP_GE_GLOW_GAIN * 255 + 200) / 400, kStrips = COMPOSE_STRIPS(kCompW) };
+  /* The threshold is applied per class, to each class's own pixels as they are drawn (CLUT entries; a quad over a box), together with the
+   * class's share of the gain: so the hardware's bright pass subtracts nothing and its final stage applies the strongest class's gain. */
+  enum { kThr = 0, kStrips = COMPOSE_STRIPS(kCompW) };
+  const int gmax = GlowGainHw();
+  const int kGain = (gmax * 255 + 200) / 400;
 #if SM_PSP_LOG
   if (g_glow_live && GameRam16(0x79B) == g_glow_probe_room)  /* the previous frame's emitters (still in the globals) were drawn */
     GlowProbe();
@@ -6345,7 +6392,7 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
   const int nvq = 2 * COMPOSE_STRIPS(kGlowW1);
   TileVert *tv = sceGuGetMemory((int)((nvb + nvq + 4 * 2 * COMPOSE_STRIPS(kGlowW2) + 4 * 2 * COMPOSE_STRIPS(kGlowW3) + 4 * kStrips + 4) *
                                       sizeof(TileVert)));
-  ColorVert *cv = sceGuGetMemory((int)(8 * sizeof(ColorVert)));
+  ColorVert *cv = sceGuGetMemory((int)((8 + 2 * kGlowMaxBoxes) * sizeof(ColorVert)));  /* + the boxes' threshold / gain quads */
   TileVert *vb = tv, *vq = vb + nvb, *v2 = vq + nvq, *v3 = v2 + 4 * 2 * COMPOSE_STRIPS(kGlowW2), *vc = v3 + 4 * 2 * COMPOSE_STRIPS(kGlowW3);
   g_glow_vc = vc;
   const uint32_t thr = 0xff000000u | (uint32_t)kThr * 0x010101u;
@@ -6376,19 +6423,31 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
     sceGuEnable(GU_DEPTH_TEST);
     sceGuDepthFunc(GU_EQUAL);
     sceGuDepthMask(GU_TRUE);  /* GU_TRUE masks depth writes */
+    unsigned used = 0;  /* the classes drawn from a CLUT this frame */
     if (g_glow_obj)
+      used |= 1u << PSP_GLOW_SPRITES;
+    if (g_glow_bg3)
+      used |= 1u << PSP_GLOW_LAVA;
+    for (int b = 0; b < g_glow_nlt; b++)
+      used |= 1u << g_glow_lt[b].cls;
+    GlowBuildClasses(used, gmax);
+    if (g_glow_obj) {
+      g_clut_var = PSP_GLOW_SPRITES + 1;
       DrawObjSegs(g_objseg, g_nobjseg, g_objbase, kClutBright, false, 0);
+      g_clut_var = 0;
+    }
     if (g_glow_bg3) {  /* rows 32.. only: the HUD is layer 3 too */
+      g_clut_var = PSP_GLOW_LAVA + 1;
       GlowScissor(kLeft, kTop + 32, kLeft + kGameWidth, kTop + kSrcRows);
       DrawBgPass(2, 0);
       DrawBgPass(2, 1);
       GlowScissor(kLeft, kTop, kLeft + kGameWidth, kTop + kSrcRows);
+      g_clut_var = 0;
     }
-    if (g_glow_nlt) {  /* the whitelist's lights: layers 1 and 2 and the sprites inside each box, coloured entries only */
-      GlowBuildLights();
-      g_clut_sat = true;
+    if (g_glow_nlt) {  /* the lights: layers 1 and 2 and the sprites inside each box, through the box's class (coloured entries only) */
       for (int b = 0; b < g_glow_nlt; b++) {
         const GlowBox *bx = &g_glow_lt[b];
+        g_clut_var = bx->cls + 1;
         GlowScissor(kLeft + bx->x0, kTop + bx->y0, kLeft + bx->x1, kTop + bx->y1);
         for (int pr = 0; pr < 2; pr++) {
           if (!g_img_on[0] && !g_mos[0].on)
@@ -6399,7 +6458,7 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
         if (g_nobjseg > 0)
           DrawObjSegs(g_objseg, g_nobjseg, g_objbase, kClutBright, false, 0);
       }
-      g_clut_sat = false;
+      g_clut_var = 0;
       GlowScissor(kLeft, kTop, kLeft + kGameWidth, kTop + kSrcRows);
     }
     sceGuDepthMask(GU_FALSE);
@@ -6418,6 +6477,22 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
     sceGuTexImage(0, s->w, s->h, s->stride, s->ptr);
     sceGuTexFlush();
     GeDraw(kVtTile, nv, vb);
+    /* each box's class: the scene copy replaced the box's pixels whole, so one quad turns them into (pixel - thresh) * gain / the hardware's
+     * gain: dst * sc - thresh * sc, with sc = gain / gmax (reverse subtract, fixed factors; the same trick as the bright pass's). */
+    sceGuDisable(GU_TEXTURE_2D);
+    sceGuEnable(GU_BLEND);
+    for (int b = 0; b < g_glow_nbox; b++) {
+      const GlowBox *bx = &g_glow_box[b];
+      const GlowCls *cl = &kGlowCls[bx->cls];
+      const int sc = cl->gain * 255 / gmax, sub = cl->thr * sc / 255;
+      if (sc >= 255 && sub == 0)
+        continue;
+      ColorVert *q = cv + 8 + 2 * b;
+      q[0] = (ColorVert){0xff000000u | (uint32_t)sub * 0x010101u, (int16_t)(kLeft + bx->x0), (int16_t)(kTop + bx->y0), 0};
+      q[1] = (ColorVert){0xff000000u | (uint32_t)sub * 0x010101u, (int16_t)(kLeft + bx->x1), (int16_t)(kTop + bx->y1), 0};
+      sceGuBlendFunc(GU_REVERSE_SUBTRACT, GU_FIX, GU_FIX, 0x00ffffffu, (uint32_t)sc * 0x010101u);
+      GeDraw(kVtColor, 2, q);
+    }
   }
 
   /* 1. bright pass: half resolution */
@@ -6439,11 +6514,11 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
          vq);
   sceGuDisable(GU_TEXTURE_2D);
   sceGuEnable(GU_BLEND);
-  sceGuBlendFunc(GU_REVERSE_SUBTRACT, GU_FIX, GU_FIX, 0x00ffffffu, 0x00ffffffu);  /* dst - THRESH, as the subtractive tint */
+  sceGuBlendFunc(GU_REVERSE_SUBTRACT, GU_FIX, GU_FIX, 0x00ffffffu, 0x00ffffffu);  /* dst - kThr (0: the thresholds are the classes') */
   GeDraw(kVtColor, 2, &cv[2]);
 #if SM_PSP_GE_HAZE_LIGHT && SM_PSP_GE_HAZE_GLOW > 0
-  if (g_haze_via_glow)  /* the glow chain multiplies by GAIN / 100: feed the share divided by it */
-    HazeDrawMesh((float)SM_PSP_GE_HAZE_GLOW / (float)SM_PSP_GE_GLOW_GAIN, (float)kGlowW1, (float)nr, 0.0f, 0.0f, false, srow0);
+  if (g_haze_via_glow)  /* the glow chain multiplies by the hardware's gain / 100: feed the share divided by it */
+    HazeDrawMesh((float)SM_PSP_GE_HAZE_GLOW / (float)gmax, (float)kGlowW1, (float)nr, 0.0f, 0.0f, false, srow0);
 #endif
 
   /* 2. quarter-resolution blur */
@@ -6997,8 +7072,8 @@ static uint32_t ComposeBytesBound(uint32_t *mem_out, uint32_t *calls_out) {
 #if SM_PSP_GE_GLOW
   if (GlowStateOk() || GlowCineOk()) {  /* worst case of GlowPrep + ComposeGlowAdd: the box list is only known inside ComposeDraw */
     mem += GuMem((uint32_t)(kGlowMaxBoxes * 2 * COMPOSE_STRIPS(kGameWidth) + 2 * COMPOSE_STRIPS(kGlowW1) + 4 * 2 * COMPOSE_STRIPS(kGlowW2) +
-                            4 * 2 * COMPOSE_STRIPS(kGlowW3) + 4 * kComposeStrips + 4) * sizeof(TileVert)) + GuMem(8 * sizeof(ColorVert));
-    calls += kGlowCalls;
+                            4 * 2 * COMPOSE_STRIPS(kGlowW3) + 4 * kComposeStrips + 4) * sizeof(TileVert)) + GuMem((8 + 2 * kGlowMaxBoxes) * sizeof(ColorVert));
+    calls += kGlowCalls + 3u * kGlowMaxBoxes;  /* + a blend function and a draw per box's class quad */
 #if SM_PSP_GE_GLOW_SRC & 1
     calls += 6u * (uint32_t)g_nobjseg;  /* DrawObjSegs again: per segment clut mode, clut load, texture mode, texture image, draw */
 #endif
@@ -7204,11 +7279,11 @@ static void BindBg(int l, int b, int p) {
   PROF(g_c_clut++;)
   sceGuClutMode(GU_PSM_8888, 0, 0x0f, 0);
   if (l < 2) {
-    sceGuClutLoad(2, g_clut_sat ? g_clut4s[p] : g_clut4[b][p]);
+    sceGuClutLoad(2, g_clut_var ? g_clut4v[g_clut_var - 1][p] : g_clut4[b][p]);
     sceGuTexMode(GU_PSM_T4, 0, 0, SWZ_FLAG(SM_PSP_SWZ_BG));
     sceGuTexImage(0, 256, 512, 256, g_atlas4);
   } else {
-    sceGuClutLoad(1, g_clut_sat ? g_clut2s[p] : g_clut2[b][p]);
+    sceGuClutLoad(1, g_clut_var ? g_clut2v[g_clut_var - 1][p] : g_clut2[b][p]);
     sceGuTexMode(GU_PSM_T4, 0, 0, SWZ_FLAG(SM_PSP_SWZ_BG));
     sceGuTexImage(0, 512, 512, 512, g_atlas2);
   }
@@ -7407,7 +7482,7 @@ static void DrawObjSegs(const ObjSeg *segs, int n, const BgVert *base, int brigh
       continue;
     PROF(g_c_clut++;)
     sceGuClutMode(GU_PSM_8888, 0, 0x0f, 0);
-    sceGuClutLoad(2, g_clut_sat ? g_clutobjs[sg->pal] : g_clutobj[bright][sg->pal]);
+    sceGuClutLoad(2, g_clut_var ? g_clutobjv[g_clut_var - 1][sg->pal] : g_clutobj[bright][sg->pal]);
     sceGuTexMode(GU_PSM_T4, 0, 0, SWZ_FLAG(SM_PSP_SWZ_BG));
     sceGuTexImage(0, 256, 512, 256, g_atlas4);
     GeDraw(kVtBg, sg->n, base + sg->first);
@@ -8915,7 +8990,7 @@ static __attribute__((noinline)) bool DrawGeBody(void) {
  * calls arm their own recovery point for their own list, so by the time DrawGeBody returns nothing is armed. */
 static bool DrawGe(void) {
 #if SM_PSP_GE_GLOW
-  g_clut_sat = false;
+  g_clut_var = 0;
 #endif
   if (setjmp(g_gl_jb)) {
     GlAborted("scene");
@@ -10057,6 +10132,11 @@ static bool PspRenderer_Initialize(void) {
   PspLog("glow: build=%d ok=%d (buffers %u..%u of %u) thresh=%d gain=%d%% src=%d haze_light=%d async=%d", (int)SM_PSP_GE_GLOW,
          (int)g_glow_ok, (unsigned)kVramGlow1, (unsigned)kVramGlowEnd, (unsigned)sceGeEdramGetSize(), (int)SM_PSP_GE_GLOW_THRESH,
          (int)SM_PSP_GE_GLOW_GAIN, (int)SM_PSP_GE_GLOW_SRC, (int)SM_PSP_GE_HAZE_LIGHT, (int)SM_PSP_ASYNC);
+#if SM_PSP_GE_GLOW
+  for (int i = 0; i < PSP_GLOW_CLASS_COUNT; i++)
+    PspLog("glow: class %d lights=%d thresh=%d gain=%d%%", i, (int)kGlowCls[i].lights, (int)kGlowCls[i].thr, (int)kGlowCls[i].gain);
+  PspLog("glow: hardware gain %d%%", GlowGainHw());
+#endif
   g_tint_ok = SM_PSP_GE_SMOOTH_TINT && g_ge_ok && (unsigned)sceGeEdramGetSize() >= (unsigned)kVramTintEnd;
   PspLog("smooth tint: %d (strip %u..%u of %u)", (int)g_tint_ok, (unsigned)kVramTint, (unsigned)kVramTintEnd,
          (unsigned)sceGeEdramGetSize());
