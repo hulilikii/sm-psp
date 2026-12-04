@@ -160,6 +160,9 @@ uint16 LayerBlendFunc_2A(uint16 j) {  // 0x88812A
 
 uint16 LayerBlendFunc_2C(uint16 j) {  // 0x888142
   next_gameplay_CGWSEL = 0;
+#if SM_PSP_GE_FOG
+  next_gameplay_CGADSUB = 0;  // no colour math: Bomb Torizo's haze (fixed colour added per scanline by HDMA, the stripes) is the renderer's fog now
+#endif
   return j;
 }
 
