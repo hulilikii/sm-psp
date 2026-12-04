@@ -5340,10 +5340,11 @@ enum { kMsgPassGlyphs, kMsgPassIcons, kMsgPassMeasure,
        kMsgPassCountGlyphs,  /* *nv += vertices kMsgPassGlyphs would write (same predicate, nothing written) */
        kMsgPassCountIcons,   /* *nv += icon draws kMsgPassIcons would make */
        kMsgMaxLines = 12, kMsgMaxW = 320, kMsgIconH = 16, kMsgIconPad = 2, kMsgDimAlpha = 0xa0 };
-/* The 256x256 message font is a 40 px font (line height 40) drawn scaled with bilinear filtering. Rendered line height =
- * PSP_MSG_FONT_LINE_HEIGHT * scale: 0.5 = 20 px (title, plain message text, YES/NO), 0.35 = 14 px (body lines under a title). */
-static const float kMsgTitleScale = 0.5f, kMsgBodyScale = 0.35f,
-                   kMsgTextScale = 0.5f, kMsgOptionScale = 0.5f,
+/* The 128x128 message font (mago3) is a 19 px font (line height 19). Rendered line height = PSP_MSG_FONT_LINE_HEIGHT * scale:
+ * 1.0 = 19 px, drawn unscaled with nearest filtering (title, plain message text, YES/NO); 0.7 = ~13 px, drawn with bilinear
+ * filtering (body lines under a title). */
+static const float kMsgTitleScale = 1.0f, kMsgBodyScale = 0.7f,
+                   kMsgTextScale = 1.0f, kMsgOptionScale = 1.0f,
                    kMsgTitleGap = 6.0f, kMsgOptGap = 12.0f;
 
 static uint8_t g_msg_id, g_msg_sel, g_msg_fade;
@@ -5446,7 +5447,7 @@ static void MsgQuad(TileVert *w, float su, float sv, float sw, float sh, int dx,
 
 /* Glyph sprite: glyph rect (g->x, g->y, g->w, g->h) stretched uniformly over (dx,dy,dw,dh). Unlike MsgQuad the glyph edges map to the
  * quad edges, so with bilinear filtering the first/last pixel samples stay inside the glyph rect (the atlas keeps a 1 texel gap). At scale
- * 0.5 every pixel samples the boundary of two texels. g_uvh: where the GE samples in a pixel. */
+ * 1.0 every pixel samples one texel centre (nearest); at 0.7 the samples are interpolated. g_uvh: where the GE samples in a pixel. */
 static void MsgGlyphQuad(TileVert *w, const PspMsgGlyph *g, int dx, int dy, int dw, int dh) {
   const float stx = (float)g->w / (float)dw, sty = (float)g->h / (float)dh;
   const float u0 = (float)g->x + (0.5f - g_uvh[0]) * stx;
@@ -5536,7 +5537,8 @@ static void MsgDrawRun(const char *s, const char *e, float x, float y, float sc,
     sceGuTexMode(GU_PSM_8888, 0, 0, GU_FALSE);
     sceGuTexImage(0, PSP_MSG_FONT_W, PSP_MSG_FONT_H, PSP_MSG_FONT_W, psp_msg_font_rgba);
     sceGuTexFlush();
-    sceGuTexFilter(GU_LINEAR, GU_LINEAR);  /* scaled glyphs; icons (MsgDrawImg) stay 1:1 nearest */
+    const int filt = sc == 1.0f ? GU_NEAREST : GU_LINEAR;  /* unscaled glyphs stay pixel-exact; icons (MsgDrawImg) stay 1:1 nearest */
+    sceGuTexFilter(filt, filt);
     GeDraw(kVtTile, nv, gv);
     sceGuTexFilter(GU_NEAREST, GU_NEAREST);
   }
