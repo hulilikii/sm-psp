@@ -419,6 +419,13 @@ static Sprite g_spr[128];                 /* in precedence order (index k wins o
 static int g_nspr, g_spr_quads;
 static ObjSeg g_objseg[128 * kMaxObjBands * 2];  /* runs of consecutive sprites with one palette (per band and span) */
 static int g_nobjseg;
+#if SM_PSP_GE_GLOW
+/* One sprite's quads in the main geometry (BuildObjGeom): the glow draws only the whitelisted sprites, each by its own vertex range. k is
+ * the index in g_spr. At most one per sprite, band and span, which is also how many segments there can be. */
+typedef struct ObjRec { uint16_t first, n; uint8_t k, pal; } ObjRec;
+static ObjRec g_objrec[128 * kMaxObjBands * 2];
+static int g_nobjrec;
+#endif
 static ObjBand g_objband[kMaxObjBands];
 static int g_nobjband;
 static BgVert *g_objbase;
@@ -3613,6 +3620,10 @@ static int BuildObjGeom(const ObjBand *bands, int nb, int ox, int oy, ObjSeg *se
   int nseg = 0, npairs = 0;
   int sa[kMaxObjBands][2], sb[kMaxObjBands][2], ns[kMaxObjBands];
   *base_out = NULL;
+#if SM_PSP_GE_GLOW
+  if (segs == g_objseg)
+    g_nobjrec = 0;
+#endif
   if (g_spr_quads <= 0 || nb <= 0)
     return 0;
   for (int b = 0; b < nb; b++) {
@@ -3639,6 +3650,10 @@ static int BuildObjGeom(const ObjBand *bands, int nb, int ox, int oy, ObjSeg *se
                    sb[b][s]);
         if (w == start)
           continue;
+#if SM_PSP_GE_GLOW
+        if (segs == g_objseg && g_nobjrec < (int)(sizeof(g_objrec) / sizeof(g_objrec[0])))
+          g_objrec[g_nobjrec++] = (ObjRec){(uint16_t)(start - base), (uint16_t)(w - start), (uint8_t)k, (uint8_t)pal};
+#endif
         if (nseg == 0 || segs[nseg - 1].pal != pal)
           segs[nseg++] = (ObjSeg){(uint8_t)pal, (uint16_t)(start - base), 0};
         segs[nseg - 1].n = (uint16_t)(segs[nseg - 1].n + (w - start));
@@ -5682,7 +5697,7 @@ static void DrawNativeMessage(void) {
 #if SM_PSP_GE_DITHER < 0 || SM_PSP_GE_DITHER > 100
 #error "SM_PSP_GE_DITHER must be 0..100"
 #endif
-#if SM_PSP_GE_HAZE_LIGHT || (SM_PSP_GE_GLOW && SM_PSP_GE_GLOW_DITHER)
+#if SM_PSP_GE_HAZE_LIGHT || SM_PSP_GE_FOG || (SM_PSP_GE_GLOW && SM_PSP_GE_GLOW_DITHER)
 /* The GE's ordered dither (4 x 4; -4..3 on the 8-bit scale is one step of a 5-bit channel, scaled by SM_PSP_GE_DITHER percent, toward
  * zero) for the additive passes that draw smooth gradients into the 16-bit frame buffer: without it the 5-bit steps show as bands.
  * The GE dithers every pixel a draw writes, also where it adds nothing, so a dithered draw must cover only what it lights and a smaller
@@ -5810,7 +5825,24 @@ static void ComposeHazeLight(int srow0) {
 #if SM_PSP_GE_FOG_ALPHA < 0 || SM_PSP_GE_FOG_ALPHA > 100
 #error "SM_PSP_GE_FOG_ALPHA must be 0..100"
 #endif
-/* kind 2 draws each cell as a triangle strip of kFogBands + 1 rows with the alpha set per vertex. 20 bytes: u, v, colour, x, y, z, pad. */
+/* Bomb Torizo's haze (kind 2): SM_PSP_GE_FOG_BT_ALPHA = percent opacity of its densest cloud (the near layer; the far one is 85% of it),
+ * SM_PSP_GE_FOG_BT_FULL = picture rows above the room's bottom edge that are at full density, SM_PSP_GE_FOG_BT_REACH = rows above that
+ * over which the near layer thins to nothing (the far layer: 1.5 times as many). */
+#ifndef SM_PSP_GE_FOG_BT_ALPHA
+#define SM_PSP_GE_FOG_BT_ALPHA 65
+#endif
+#ifndef SM_PSP_GE_FOG_BT_FULL
+#define SM_PSP_GE_FOG_BT_FULL 64
+#endif
+#ifndef SM_PSP_GE_FOG_BT_REACH
+#define SM_PSP_GE_FOG_BT_REACH 150
+#endif
+#if SM_PSP_GE_FOG_BT_ALPHA < 0 || SM_PSP_GE_FOG_BT_ALPHA > 100 || SM_PSP_GE_FOG_BT_FULL < 0 || SM_PSP_GE_FOG_BT_FULL > 224 || \
+    SM_PSP_GE_FOG_BT_REACH < 1 || SM_PSP_GE_FOG_BT_REACH > 224
+#error "SM_PSP_GE_FOG_BT_ALPHA is 0..100, SM_PSP_GE_FOG_BT_FULL 0..224, SM_PSP_GE_FOG_BT_REACH 1..224"
+#endif
+/* kind 2 draws each cell as a triangle strip of kFogBands + 1 rows with the alpha set per vertex (Gouraud: ComposeFog turns smooth shading
+ * on for it; the GE's default is flat, which painted each band in one alpha: the grey stripes). 20 bytes: u, v, colour, x, y, z, pad. */
 typedef struct FogVert { float u, v; uint32_t color; int16_t x, y, z, pad; } FogVert;
 enum { kFogN = 128, kFogLayers = 2, kFogMaxCells = 12, kFogBands = 8, kFogStripVerts = 2 * (kFogBands + 1), kFogCalls = 64,
        kFogMem = kFogLayers * kFogMaxCells * kFogStripVerts * (int)sizeof(FogVert),  /* >= the sprite path's kFogLayers * 2 cells */
@@ -5911,7 +5943,7 @@ static float FogWave(float phase) {
 }
 
 /* Kind 2: one layer's cells as strips whose alpha follows the picture row: peak from `base` down, thinning to nothing `height` rows above
- * it (smoothstep squared: a long thin tail, like haze). The cell, UV and position maths are FogCells'. Returns the cells written (each
+ * it (smoothstep: dense low, a gradual thinning). The cell, UV and position maths are FogCells'. Returns the cells written (each
  * kFogStripVerts vertices). */
 static int FogStrips(FogVert *v, float k, float wx, float wy, int srow0, float peak, float base, float height, uint32_t rgb) {
   const float sx = (float)kCompW / (float)kGameWidth, sy = (float)kCompH / (float)(kSrcRows - srow0);
@@ -5936,7 +5968,7 @@ static int FogStrips(FogVert *v, float k, float wx, float wy, int srow0, float p
         const float r = r0 + (r1 - r0) * (float)b * (1.0f / (float)kFogBands);
         float u = (r - rtop) / height;
         u = r >= base ? 1.0f : u < 0.0f ? 0.0f : u;
-        const float sm = u * u * (3.0f - 2.0f * u), g = sm * sm;
+        const float g = u * u * (3.0f - 2.0f * u);
         const uint32_t col = (uint32_t)(peak * g + 0.5f) << 24 | rgb;
         const int y = kCompY + FogRound((r - (float)srow0) * sy);
         const float vv = va + (vb - va) * ((r - ra) / cell);
@@ -5951,27 +5983,22 @@ static int FogStrips(FogVert *v, float k, float wx, float wy, int srow0, float p
 
 static void ComposeFog(const ComposeSrc *s, int srow0) {
   const bool bt = g_fog_kind == 2;
-  const float t = g_fog_t;
-  /* The drift is the clock's, in picture pixels (the content moves; the window against it moves the other way). Kind 1: an ooze, a few
-   * pixels a second, the two layers against each other, with a slow sway. Kind 2: the haze moves only slightly. */
+  /* The drift is the clock's, in picture pixels (the content moves; the window against it moves the other way): a gentle ooze, the two
+   * layers against each other, with a slow sway. Bomb Torizo's haze runs at the speed the shaft fog had before (1.8 pixels a second for
+   * the near layer); the shaft fog's clock runs twice as fast (drift and sway both), 3.6. */
+  const float t = bt ? g_fog_t : 2.0f * g_fog_t;
   float cx[kFogLayers], cy[kFogLayers];
-  if (bt) {
-    cx[0] = t * 0.010f + 3.0f * FogWave(t * (1.0f / 2400.0f));
-    cy[0] = t * -0.004f + 2.0f * FogWave(t * (1.0f / 3000.0f) + 0.25f);
-    cx[1] = t * -0.007f + 4.0f * FogWave(t * (1.0f / 3600.0f) + 0.5f);
-    cy[1] = t * 0.003f + 2.0f * FogWave(t * (1.0f / 2800.0f) + 0.75f);
-  } else {
-    cx[0] = t * 0.030f + 6.0f * FogWave(t * (1.0f / 1800.0f));
-    cy[0] = t * -0.012f + 4.0f * FogWave(t * (1.0f / 2400.0f) + 0.25f);
-    cx[1] = t * -0.018f + 8.0f * FogWave(t * (1.0f / 2900.0f) + 0.5f);
-    cy[1] = t * 0.008f + 3.0f * FogWave(t * (1.0f / 2100.0f) + 0.75f);
-  }
+  cx[0] = t * 0.030f + 6.0f * FogWave(t * (1.0f / 1800.0f));
+  cy[0] = t * -0.012f + 4.0f * FogWave(t * (1.0f / 2400.0f) + 0.25f);
+  cx[1] = t * -0.018f + 8.0f * FogWave(t * (1.0f / 2900.0f) + 0.5f);
+  cy[1] = t * 0.008f + 3.0f * FogWave(t * (1.0f / 2100.0f) + 0.75f);
   /* layer 0: the near one (1.7 picture pixels a texel, the layer 1 scroll 1:1); layer 1: farther, bigger, slower */
   const float k[kFogLayers] = {1.7f, 2.9f}, par[kFogLayers] = {1.0f, 0.55f};
   const unsigned a = (unsigned)(SM_PSP_GE_FOG_ALPHA * 255 + 50) / 100u;
   /* kind 1: cool grey-white; kind 2: warm dust. ABGR. */
   const uint32_t rgb = bt ? 0x00a0b4d8u : 0x00f0eae6u;
-  const unsigned al[kFogLayers] = {a, a * 3u / 4u};
+  const unsigned abt = (unsigned)(SM_PSP_GE_FOG_BT_ALPHA * 255 + 50) / 100u;
+  const unsigned al[kFogLayers] = {bt ? abt : a, bt ? abt * 85u / 100u : a * 3u / 4u};
   float wx[kFogLayers], wy[kFogLayers];
   for (int l = 0; l < kFogLayers; l++) {
     wx[l] = (float)g_fog_x * par[l] - cx[l];
@@ -5981,8 +6008,9 @@ static void ComposeFog(const ComposeSrc *s, int srow0) {
   TileVert *v = (TileVert *)mem;
   FogVert *fv = (FogVert *)mem;
   int nv[kFogLayers], off = 0;
-  if (bt) {  /* clings to the room's bottom edge (full from 40 rows above it), thinning to nothing 112 / 168 rows higher */
-    const float base = (float)g_fog_bottom - 40.0f, height[kFogLayers] = {112.0f, 168.0f};
+  if (bt) {  /* clings to the room's bottom edge (full from SM_PSP_GE_FOG_BT_FULL rows above it), thinning to nothing REACH / 1.5 REACH rows higher */
+    const float base = (float)g_fog_bottom - (float)SM_PSP_GE_FOG_BT_FULL,
+                height[kFogLayers] = {(float)SM_PSP_GE_FOG_BT_REACH, (float)SM_PSP_GE_FOG_BT_REACH * 1.5f};
     for (int l = 0; l < kFogLayers; l++) {
       nv[l] = g_fog_bottom <= srow0 ? 0 : FogStrips(fv + off * kFogStripVerts, k[l], wx[l], wy[l], srow0, (float)al[l], base, height[l], rgb);  /* cells */
       off += nv[l];
@@ -6007,6 +6035,10 @@ static void ComposeFog(const ComposeSrc *s, int srow0) {
   sceGuTexWrap(GU_CLAMP, GU_CLAMP);
   sceGuEnable(GU_BLEND);
   sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_ONE_MINUS_SRC_ALPHA, 0, 0);
+  if (bt) {  /* the strips' alpha is per vertex: smooth (Gouraud) shading, and the ordered dither so the 5-bit frame buffer does not band the ramp */
+    sceGuShadeModel(GU_SMOOTH);
+    GeDitherOn();
+  }
   off = 0;
   for (int l = 0; l < kFogLayers; l++) {
     if (bt) {
@@ -6017,6 +6049,10 @@ static void ComposeFog(const ComposeSrc *s, int srow0) {
       GeDraw(kVtTile, nv[l], v + off);
     }
     off += nv[l];
+  }
+  if (bt) {
+    GeDitherOff();
+    sceGuShadeModel(GU_FLAT);
   }
   /* back to what the rest of the composition expects: the scene copy, replace */
   sceGuDisable(GU_BLEND);
@@ -6047,8 +6083,14 @@ enum { kGlowMaxBoxes = 16, kGlowDoorMax = 8, kGlowMargin = 24, kGlowCalls = 320 
 #error "SM_PSP_GE_GLOW_CORE must be 0..100"
 #endif
 /* The glow classes (src/psp/psp_glow_classes.h): a thing's own threshold and gain. */
-enum { GLOW_K_ALL = 0, GLOW_K_LIGHTS = 1 };
-typedef struct GlowCls { uint8_t lights; uint16_t thr, gain; } GlowCls;
+enum { GLOW_K_ALL = 0, GLOW_K_LIGHTS = 1, GLOW_K_HOT = 2 };
+typedef struct GlowCls { uint8_t lights; uint16_t thr, gain; } GlowCls;  /* lights: the kind (0 all, 1 lights, 2 hot lights: both coloured only) */
+#ifndef SM_PSP_GE_GLOW_HOT
+#define SM_PSP_GE_GLOW_HOT 176 /* GLOW_K_HOT: every channel of a lamp's light is lifted to at least this (0..255), so it blooms toward white */
+#endif
+#if SM_PSP_GE_GLOW_HOT < 0 || SM_PSP_GE_GLOW_HOT > 255
+#error "SM_PSP_GE_GLOW_HOT must be 0..255"
+#endif
 static const GlowCls kGlowCls[PSP_GLOW_CLASS_COUNT] = {
 #define GLOW_CLASS(id, kind, thresh, gain) [PSP_GLOW_##id] = {(kind), (thresh), (gain)},
 #include "src/psp/psp_glow_classes.h"
@@ -6076,6 +6118,13 @@ enum { kGlowLtMax = 16, kGlowListMax = 12 };  /* doors (<= kGlowDoorMax) and the
 #endif
 static GlowBox g_glow_lt[kGlowLtMax];
 static int g_glow_nlt;
+/* The sprite whitelist (psp_glow_list.h, GLOW_SPRITE / GLOW_ENEMY_SPRITE): a sprite (an OAM entry) glows when its palette and its first
+ * tile match a rule, and then only the palette colours of the rule's mask. The first matching rule wins. */
+enum { kGlowRuleMax = 16 };
+static PspGlowSprRule g_glow_rule[kGlowRuleMax];
+static int g_glow_nrule, g_glow_nhit;
+static int8_t g_glow_sprr[128];  /* per sprite of g_spr: the rule it matches, -1 none */
+static uint32_t g_clutrule[kGlowRuleMax][8][16] __attribute__((aligned(64)));
 static int g_glow_nbox, g_glow_ux0, g_glow_uy0, g_glow_ux1, g_glow_uy1;
 static bool g_glow_obj, g_glow_bg3, g_glow_live;
 #if SM_PSP_LOG
@@ -6087,11 +6136,19 @@ static void DrawBgPass(int l, int pr);
 static void DrawObjSegs(const ObjSeg *segs, int n, const BgVert *base, int bright, bool only_excluded, int mathmask);
 
 static inline bool GlowStateOk(void) { return g_glow_ok && GameRam16(0x998) == 8; /* kGameState_8_MainGameplay */ }
-/* The fly-to-Ceres cutscene (opening cinematic, state 1): the gunship flying into the camera, then away to Ceres Station (cinematic
- * functions $8B:BDF9 and $8B:BFDA). Not while the white flash of the arrival fades (colour-math red level in $74 above 0). */
-static inline bool GlowCineOk(void) {
+/* The opening cinematic's (state 1) scenes whose picture glows, and their class (-1: none). CINE: the gunship flying into the camera,
+ * then away to Ceres Station (cinematic functions $8B:BDF9 and $8B:BFDA). CINE_BOOM: Ceres exploding ($C345) and the gunship flying away
+ * from it ($C5CA), and the gunship flying to Zebes: drifting right, turning, drifting left, the held scene ($C9F9, $CA36, $CA85, $CAD0).
+ * Not the fades, the mosaic transition or the slide away, and not while a white flash is up (colour-math red level in $74 above 0). */
+static inline int GlowCineClass(void) {
   const unsigned cf = GameRam16(0x1F51);
-  return g_glow_ok && GameRam16(0x998) == 1 && (cf == 0xBDF9u || cf == 0xBFDAu) && (g_ram[0x74] & 0x1Fu) == 0;
+  if (!g_glow_ok || GameRam16(0x998) != 1 || (g_ram[0x74] & 0x1Fu) != 0)
+    return -1;
+  if (cf == 0xBDF9u || cf == 0xBFDAu)
+    return PSP_GLOW_CINE;
+  if (cf == 0xC345u || cf == 0xC5CAu || cf == 0xC9F9u || cf == 0xCA36u || cf == 0xCA85u || cf == 0xCAD0u)
+    return PSP_GLOW_CINE_BOOM;
+  return -1;
 }
 
 static void GlowBBox(int x0, int y0, int x1, int y1, int srow0) {
@@ -6132,6 +6189,7 @@ static void GlowAddLight(int x0, int y0, int x1, int y1, int srow0, int cls) {
 /* A palette entry as a light: transparent unless it is coloured (max - min of its channels >= SM_PSP_GE_GLOW_SAT: pink, yellow, green,
  * blue lights; not grey metal, black or white), then scaled so its strongest channel is 255 (the hue kept, so a dim lamp passes the
  * bright pass). Entries are ABGR 8888; alpha 0 is transparent. */
+static uint32_t GlowHotEntry(uint32_t c);
 static uint32_t GlowLightEntry(uint32_t c) {
   const uint32_t r = c & 255u, g = (c >> 8) & 255u, b = (c >> 16) & 255u;
   const uint32_t mx = r > g ? (r > b ? r : b) : (g > b ? g : b), mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
@@ -6140,10 +6198,26 @@ static uint32_t GlowLightEntry(uint32_t c) {
   return 0xff000000u | (b * 255u / mx) << 16 | (g * 255u / mx) << 8 | (r * 255u / mx);
 }
 
-/* One palette entry of a class: a "lights" class keeps only the coloured entries, at full strength (GlowLightEntry); then each channel
- * becomes (channel - thresh) * sc / 256, clamped at 0 (sc = gain / the hardware's gain, 0..256). Alpha is kept: 0 stays transparent. */
+/* A "hot" light: a light (GlowLightEntry) with every channel lifted to SM_PSP_GE_GLOW_HOT, so a red lamp blooms rose, a green one pale
+ * green: a light that adds only to its own channel does not show on a surface that already has that channel (Samus's orange suit
+ * takes no more red). */
+static uint32_t GlowHotEntry(uint32_t c) {
+  c = GlowLightEntry(c);
+  if ((c >> 24) == 0)
+    return 0;
+  uint32_t ch[3] = {c & 255u, (c >> 8) & 255u, (c >> 16) & 255u};
+  for (int i = 0; i < 3; i++)
+    ch[i] = ch[i] < (uint32_t)SM_PSP_GE_GLOW_HOT ? (uint32_t)SM_PSP_GE_GLOW_HOT : ch[i];
+  return 0xff000000u | ch[2] << 16 | ch[1] << 8 | ch[0];
+}
+
+/* One palette entry of a class: a "lights" class keeps only the coloured entries, at full strength (GlowLightEntry, or GlowHotEntry for
+ * a hot class); then each channel becomes (channel - thresh) * sc / 256, clamped at 0 (sc = gain / the hardware's gain, 0..256). Alpha
+ * is kept: 0 stays transparent. */
 static uint32_t GlowClassEntry(uint32_t c, int lights, int thr, int sc) {
-  if (lights)
+  if (lights == GLOW_K_HOT)
+    c = GlowHotEntry(c);
+  else if (lights)
     c = GlowLightEntry(c);
   if ((c >> 24) == 0)
     return 0;
@@ -6174,6 +6248,61 @@ static void GlowBuildClasses(unsigned mask, int gmax) {
   sceKernelDcacheWritebackRange(g_clutobjv, sizeof(g_clutobjv));
 }
 
+/* The whitelist's rules as OBJ CLUTs: for each rule and palette it can match, the entries of the rule's mask through the rule's class (the
+ * others transparent). Bound by GlowDrawSprites like g_clutobj. */
+static void GlowBuildRules(int gmax) {
+  for (int r = 0; r < g_glow_nrule; r++) {
+    const PspGlowSprRule *ru = &g_glow_rule[r];
+    const GlowCls *cl = &kGlowCls[ru->cls];
+    const int sc = cl->gain * 256 / gmax;
+    for (int pal = 0; pal < 8; pal++) {
+      if (ru->pal != 8 && ru->pal != pal)
+        continue;
+      for (int j = 0; j < 16; j++)
+        g_clutrule[r][pal][j] = (j != 0 && (ru->mask >> j & 1u)) ? GlowClassEntry(g_clutobj[kClutBright][pal][j], cl->lights, cl->thr, sc) : 0u;
+    }
+  }
+  sceKernelDcacheWritebackRange(g_clutrule, sizeof(g_clutrule));
+}
+
+/* The rule (index) the sprite matches, -1 none: OBJ palette, and the OAM tile number (name table bit included) of its first tile. */
+static int GlowSprRule(const Sprite *sp) {
+  const unsigned tile = sp->attr & 0x1ffu, pal = (sp->attr >> 9) & 7u;
+  for (int i = 0; i < g_glow_nrule; i++) {
+    const PspGlowSprRule *ru = &g_glow_rule[i];
+    if ((ru->pal == 8 || ru->pal == pal) && tile >= ru->tile_lo && tile <= ru->tile_hi)
+      return i;
+  }
+  return -1;
+}
+
+/* The whitelisted sprites, from the main geometry: each sprite's own vertex range, in the order it was built (so the depth markers still
+ * decide what shows), through its rule's CLUT. Neighbours with one rule and palette whose vertices follow on are one draw. */
+static void GlowDrawSprites(void) {
+  for (int i = 0; i < g_nobjrec;) {
+    const ObjRec *a = &g_objrec[i];
+    const int ru = g_glow_sprr[a->k];
+    int n = a->n, j = i + 1;
+    if (ru < 0) {
+      i++;
+      continue;
+    }
+    for (; j < g_nobjrec; j++) {
+      const ObjRec *b = &g_objrec[j];
+      if (g_glow_sprr[b->k] != ru || b->pal != a->pal || b->first != a->first + n)
+        break;
+      n += b->n;
+    }
+    PROF(g_c_clut++;)
+    sceGuClutMode(GU_PSM_8888, 0, 0x0f, 0);
+    sceGuClutLoad(2, g_clutrule[ru][a->pal]);
+    sceGuTexMode(GU_PSM_T4, 0, 0, SWZ_FLAG(SM_PSP_SWZ_BG));
+    sceGuTexImage(0, 256, 512, 256, g_atlas4);
+    GeDraw(kVtBg, n, g_objbase + a->first);
+    i = j;
+  }
+}
+
 #if SM_PSP_LOG
 /* Why a frame has (or has no) glow, once per change of room / emitter set (first 64 lines): lets a room that should glow and does not
  * (Maridia) be told apart: state or start-up (why = 0), no emitter found (1), or emitters present (2). */
@@ -6185,9 +6314,9 @@ static void GlowLog(int why, int srow0) {
     return;
   last = sig;
   nlog++;
-  PspLog("glow: why=%d room=%04x area=%02x gs=%04x fx=%04x ok=%d boxes=%d obj=%d(n=%d seg=%d) bg3=%d srow0=%d f=%u", why, room, (unsigned)g_ram[0x79F],
-         (unsigned)GameRam16(0x998), (unsigned)GameRam16(0x196E), (int)g_glow_ok, g_glow_nbox, (int)g_glow_obj, g_glow_obj_n, g_nobjseg,
-         (int)g_glow_bg3, srow0, (unsigned)g_frame);
+  PspLog("glow: why=%d room=%04x area=%02x gs=%04x fx=%04x ok=%d boxes=%d obj=%d(n=%d seg=%d rules=%d hit=%d) bg3=%d srow0=%d f=%u", why, room,
+         (unsigned)g_ram[0x79F], (unsigned)GameRam16(0x998), (unsigned)GameRam16(0x196E), (int)g_glow_ok, g_glow_nbox, (int)g_glow_obj, g_glow_obj_n,
+         g_nobjseg, g_glow_nrule, g_glow_nhit, (int)g_glow_bg3, srow0, (unsigned)g_frame);
 }
 #endif
 
@@ -6202,8 +6331,9 @@ static bool GlowCollect(int srow0, bool ge_scene) {
   g_glow_uy0 = kSrcRows;
   g_glow_ux1 = g_glow_uy1 = 0;
   if (!GlowStateOk()) {
-    if (GlowCineOk()) {  /* the cutscene's picture is the emitter: whatever is brighter than the threshold (the gunship's lights, its engine) */
-      GlowAddBox(0, srow0, kGameWidth, kSrcRows, srow0, PSP_GLOW_CINE);
+    const int cine = GlowCineClass();
+    if (cine >= 0) {  /* the cutscene's picture is the emitter: whatever is brighter than the threshold (the gunship's lights, its engine, the explosions) */
+      GlowAddBox(0, srow0, kGameWidth, kSrcRows, srow0, cine);
 #if SM_PSP_LOG
       GlowLog(2, srow0);
 #endif
@@ -6276,14 +6406,24 @@ static bool GlowCollect(int srow0, bool ge_scene) {
   }
 #endif
 #if SM_PSP_GE_GLOW_SRC & 1
-  if (ge_scene && g_nobjseg > 0) {
-    g_glow_obj = true;
-    for (int i = 0; i < g_glow_obj_n; i++) {
+  g_glow_nrule = g_glow_nhit = 0;
+  if (ge_scene && g_nobjseg > 0 && g_nobjrec > 0) {  /* only the whitelisted sprites (psp_glow_list.h) emit */
+    PspGlowSprRule rl[kGlowRuleMax];
+    const int nr = PspGlow_SpriteRules(rl, kGlowRuleMax);
+    for (int i = 0; i < nr; i++)
+      if (rl[i].cls < PSP_GLOW_CLASS_COUNT && rl[i].pal <= 8)
+        g_glow_rule[g_glow_nrule++] = rl[i];
+    for (int i = 0; i < g_glow_obj_n && i < 128; i++) {
       const Sprite *sp = &g_spr[i];
+      g_glow_sprr[i] = (int8_t)GlowSprRule(sp);
+      if (g_glow_sprr[i] < 0)
+        continue;
+      g_glow_nhit++;
       GlowBBox(sp->x, sp->y, sp->x + sp->size, sp->y + sp->size, srow0);
       if (sp->y + sp->size > 256)  /* rows wrap modulo 256 */
         GlowBBox(sp->x, sp->y - 256, sp->x + sp->size, sp->y - 256 + sp->size, srow0);
     }
+    g_glow_obj = g_glow_nhit > 0;
   }
 #endif
 #if SM_PSP_GE_HAZE_LIGHT && SM_PSP_GE_HAZE_GLOW > 0
@@ -6422,17 +6562,14 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
     sceGuDepthFunc(GU_EQUAL);
     sceGuDepthMask(GU_TRUE);  /* GU_TRUE masks depth writes */
     unsigned used = 0;  /* the classes drawn from a CLUT this frame */
-    if (g_glow_obj)
-      used |= 1u << PSP_GLOW_SPRITES;
     if (g_glow_bg3)
       used |= 1u << PSP_GLOW_LAVA;
     for (int b = 0; b < g_glow_nlt; b++)
       used |= 1u << g_glow_lt[b].cls;
     GlowBuildClasses(used, gmax);
-    if (g_glow_obj) {
-      g_clut_var = PSP_GLOW_SPRITES + 1;
-      DrawObjSegs(g_objseg, g_nobjseg, g_objbase, kClutBright, false, 0);
-      g_clut_var = 0;
+    if (g_glow_obj) {  /* the whitelisted sprites, each through its rule's colours */
+      GlowBuildRules(gmax);
+      GlowDrawSprites();
     }
     if (g_glow_bg3) {  /* rows 32.. only: the HUD is layer 3 too */
       g_clut_var = PSP_GLOW_LAVA + 1;
@@ -7068,12 +7205,12 @@ static uint32_t ComposeBytesBound(uint32_t *mem_out, uint32_t *calls_out) {
   calls += kDsMaxCalls;
 #endif
 #if SM_PSP_GE_GLOW
-  if (GlowStateOk() || GlowCineOk()) {  /* worst case of GlowPrep + ComposeGlowAdd: the box list is only known inside ComposeDraw */
+  if (GlowStateOk() || GlowCineClass() >= 0) {  /* worst case of GlowPrep + ComposeGlowAdd: the box list is only known inside ComposeDraw */
     mem += GuMem((uint32_t)(kGlowMaxBoxes * 2 * COMPOSE_STRIPS(kGameWidth) + 2 * COMPOSE_STRIPS(kGlowW1) + 4 * 2 * COMPOSE_STRIPS(kGlowW2) +
                             4 * 2 * COMPOSE_STRIPS(kGlowW3) + 4 * kComposeStrips + 4) * sizeof(TileVert)) + GuMem((8 + 2 * kGlowMaxBoxes) * sizeof(ColorVert));
     calls += kGlowCalls + 3u * kGlowMaxBoxes;  /* + a blend function and a draw per box's class quad */
 #if SM_PSP_GE_GLOW_SRC & 1
-    calls += 6u * (uint32_t)g_nobjseg;  /* DrawObjSegs again: per segment clut mode, clut load, texture mode, texture image, draw */
+    calls += 6u * (uint32_t)g_nobjrec;  /* GlowDrawSprites: per sprite clut mode, clut load, texture mode, texture image, draw */
 #endif
     {  /* the whitelist's lights, worst case kGlowLtMax boxes: layers 1 and 2 (both priorities) and the sprites in each */
       uint32_t per = 2u + 6u * (uint32_t)g_nobjseg;  /* + the box's scissor */
@@ -8233,6 +8370,9 @@ static __attribute__((noinline)) bool DrawGeBody(void) {
   g_nspr = 0;
   g_spr_quads = 0;
   g_nobjseg = 0;
+#if SM_PSP_GE_GLOW
+  g_nobjrec = 0;
+#endif
   g_objbase = NULL;
   g_nsobjseg = 0;
   g_sobjbase = NULL;

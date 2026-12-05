@@ -349,10 +349,14 @@ static int PspGlow_GateTriggerMode(void) {
 #define GLOW_PLM(fn, m)
 #define GLOW_ENEMY(fn, m)
 #define GLOW_GATES(m) mode = (m);
+#define GLOW_SPRITE(pal, lo, hi, cols, cls)
+#define GLOW_ENEMY_SPRITE(fn, span, cols, cls)
 #include "src/psp/psp_glow_list.h"
 #undef GLOW_PLM
 #undef GLOW_ENEMY
 #undef GLOW_GATES
+#undef GLOW_SPRITE
+#undef GLOW_ENEMY_SPRITE
   return mode;
 }
 
@@ -370,10 +374,14 @@ int PspGlow_ListBoxes(PspGlowBox *out, uint8_t *classes, int max) {
 #define GLOW_PLM(fn, m) if (setup == (uint16)((fn) & 0xFFFF)) mode = (m); else
 #define GLOW_ENEMY(fn, m)
 #define GLOW_GATES(m)
+#define GLOW_SPRITE(pal, lo, hi, cols, cls)
+#define GLOW_ENEMY_SPRITE(fn, span, cols, cls)
 #include "src/psp/psp_glow_list.h"
 #undef GLOW_PLM
 #undef GLOW_ENEMY
 #undef GLOW_GATES
+#undef GLOW_SPRITE
+#undef GLOW_ENEMY_SPRITE
     {}
     if (mode < 0)
       continue;
@@ -431,16 +439,62 @@ int PspGlow_ListBoxes(PspGlowBox *out, uint8_t *classes, int max) {
 #define GLOW_PLM(fn, m)
 #define GLOW_ENEMY(fn, m) if (init == (uint32)(fn)) mode = (m); else
 #define GLOW_GATES(m)
+#define GLOW_SPRITE(pal, lo, hi, cols, cls)
+#define GLOW_ENEMY_SPRITE(fn, span, cols, cls)
 #include "src/psp/psp_glow_list.h"
 #undef GLOW_PLM
 #undef GLOW_ENEMY
 #undef GLOW_GATES
+#undef GLOW_SPRITE
+#undef GLOW_ENEMY_SPRITE
     {}
     if (mode < 0)
       continue;
     const int px = (int)e->x_pos - cx, py = (int)e->y_pos - cy, rx = e->x_width, ry = e->y_height;
     out[n] = (PspGlowBox){(int16_t)(px - rx), (int16_t)(py - ry), (int16_t)(px + rx), (int16_t)(py + ry)};
     classes[n++] = (uint8_t)mode;
+  }
+  return n;
+}
+
+// The sprite whitelist (psp_glow_list.h): GLOW_SPRITE rules as written, and for each enemy of a GLOW_ENEMY_SPRITE species a rule made of
+// the enemy's own OBJ palette (palette_index bits 9..11) and its first tile (vram_tiles_index) and the next span - 1 tiles: the enemy's
+// sprites are drawn with chr = palette_index | vram_tiles_index | the spritemap's tile (DrawSpritemap).
+int PspGlow_SpriteRules(PspGlowSprRule *out, int max) {
+  int n = 0;
+#define GLOW_PLM(fn, m)
+#define GLOW_ENEMY(fn, m)
+#define GLOW_GATES(m)
+#define GLOW_SPRITE(pal, lo, hi, cols, cls) if (n < max) out[n++] = (PspGlowSprRule){(uint16_t)(lo), (uint16_t)(hi), (uint16_t)(cols), (uint8_t)(pal), (uint8_t)(cls)};
+#define GLOW_ENEMY_SPRITE(fn, span, cols, cls)
+#include "src/psp/psp_glow_list.h"
+#undef GLOW_PLM
+#undef GLOW_ENEMY
+#undef GLOW_GATES
+#undef GLOW_SPRITE
+#undef GLOW_ENEMY_SPRITE
+  const int ne = num_enemies_in_room < 32 ? num_enemies_in_room : 32;
+  for (int i = 0; i < ne && n < max; i++) {
+    const EnemyData *e = &enemy_data[i];
+    if (!(e->enemy_ptr & 0x8000) || (e->properties & kEnemyProps_Deleted))
+      continue;
+    const EnemyDef *ed = get_EnemyDef_A2(e->enemy_ptr);
+    const uint32 init = (uint32)ed->bank << 16 | ed->ai_init;
+    const uint16 base = e->vram_tiles_index & 0x1FF;
+    const uint8 pal = (e->palette_index >> 9) & 7;
+    (void)init, (void)base, (void)pal;
+#define GLOW_PLM(fn, m)
+#define GLOW_ENEMY(fn, m)
+#define GLOW_GATES(m)
+#define GLOW_SPRITE(p, lo, hi, cols, cls)
+#define GLOW_ENEMY_SPRITE(fn, span, cols, cls) \
+  if (init == (uint32)(fn) && n < max) out[n++] = (PspGlowSprRule){base, (uint16_t)(base + (span) - 1), (uint16_t)(cols), pal, (uint8_t)(cls)};
+#include "src/psp/psp_glow_list.h"
+#undef GLOW_PLM
+#undef GLOW_ENEMY
+#undef GLOW_GATES
+#undef GLOW_SPRITE
+#undef GLOW_ENEMY_SPRITE
   }
   return n;
 }

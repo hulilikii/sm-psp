@@ -4,6 +4,14 @@
 //   GLOW_PLM(setup, class)    a PLM (station, machine, any object the room's PLM list draws): the blocks it draws.
 //                            setup: its setup routine, fnPlmSetup_* from funcs.h (the 16-bit pointer at the start of the PLM's header).
 //   GLOW_ENEMY(init, class)   an enemy species: its hit box. init: its init routine, fn<Name>_Init from funcs.h (EnemyDef.ai_init).
+//   GLOW_SPRITE(pal, tile_lo, tile_hi, colours, class)
+//                            sprites by what they are drawn with: an OAM entry whose OBJ palette is `pal` (0..7, 8 = any) and whose first tile
+//                            number (0..0x1FF, name table bit included) is tile_lo..tile_hi glows, and only its palette colours whose bit is
+//                            set in `colours` (bit n = colour n of the 16; colour 0 is transparent): 1u << 4 is colour 4 only. The first
+//                            rule that matches a sprite wins. Nothing else in a sprite glows.
+//   GLOW_ENEMY_SPRITE(init, tiles, colours, class)
+//                            the same for an enemy species (init as GLOW_ENEMY): each enemy of it in the room is matched by its own OBJ
+//                            palette and its first tile and the next tiles - 1 (0x40 covers a large one).
 //   GLOW_GATES(class)        the gate triggers: the shootable level blocks (BTS 46h..4Dh) that are the lamps of the blue (beam), red (missile),
 //                            green (super missile) and yellow (power bomb) switches of the gates.
 //
@@ -12,6 +20,15 @@
 //
 // Inside its box the thing is redrawn from the scene's own tiles / sprites (so what lies in front of it hides it), then goes through the
 // ordinary bright pass and blur.
+
+// Sprites. Only what is listed here glows, and only in the colours listed (palettes are the game's, bank $9A/$9B: OBJ palette 4 is Samus's
+// suit palette, 5 the common sprites (explosions, pickups), 6 the beam; 1, 2, 3 and 7 are the enemies' of the room; 0 the white flash).
+// Samus's visor is colour 4 of her palette in every suit ($9B:9400.., and the game itself writes it as "Samus visor", $82:E52E).
+GLOW_SPRITE(4, 0x000, 0x1FF, 1u << 4, PSP_GLOW_SPR_VISOR)
+// The beam shots are drawn with the beam palette (OBJ palette 6, loaded per beam: $82:E151): all its colours.
+GLOW_SPRITE(6, 0x000, 0x1FF, 0xFFFEu, PSP_GLOW_SPR_BEAM)
+// To glow something else, add a line: GLOW_SPRITE(5, first_tile, last_tile, (1u << 2) | (1u << 3), PSP_GLOW_SPRITES)
+// or, for an enemy: GLOW_ENEMY_SPRITE(fn<Name>_Init, 0x40, 1u << 6, PSP_GLOW_SPRITES)
 
 // Map station, energy and missile recharge machines (the *Access PLMs are the invisible doorway blocks beside them)
 GLOW_PLM(fnPlmSetup_B6D3_MapStation, PSP_GLOW_STATION)
