@@ -3161,7 +3161,11 @@ void SpawnTitleScreenGradientObjs(void) {  // 0x88EB58
   static const SpawnHdmaObject_Args unk_88EB6B = { 0x00, 0x31, 0xeb85 };
   static const SpawnHdmaObject_Args unk_88EB63 = { 0x00, 0x32, 0xeb73 };
   SpawnHdmaObject(0x88, &unk_88EB63);
+#if SM_PSP_GE_HAZE_LIGHT
+  (void)unk_88EB6B;  // the colour math control table is not needed: the gradient it controlled is the renderer's light now; the first object runs it
+#else
   SpawnHdmaObject(0x88, &unk_88EB6B);
+#endif
 }
 
 const uint8 *HdmaobjInsr_ConfigTitleSequenceGradientHDMA(uint16 k, const uint8 *hdp) {  // 0x88EB9F

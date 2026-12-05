@@ -501,6 +501,10 @@ static Func_V *const kGameOverMenuFuncs[8] = {  // 0x8190AE
   GameOverMenu_7_FadeOutToSoftReset,
 };
 void GameOverMenu(void) {
+#if SM_PSP_GE_HAZE_LIGHT
+  if (menu_index >= 2 && menu_index != 6)  // from the init to the exit (6 loads the map view): the light, full, coming on over a second or two
+    PspRenderer_SetHazeLight(16, SM_PSP_GE_HAZE_MENU_MASK);
+#endif
   kGameOverMenuFuncs[menu_index]();
 }
 
@@ -599,8 +603,14 @@ void GameOverMenu_1_Init(void) {  // 0x8191A4
   EnableHdmaObjects();
   static const SpawnHdmaObject_Args unk_819254 = { 0x00, 0x32, 0x927d };
   static const SpawnHdmaObject_Args unk_81925C = { 0x00, 0x31, 0x928d };
+#if SM_PSP_GE_HAZE_LIGHT
+  // The gradient (dark at the top, blue-green at the bottom: $81:92A7) is not spawned; GameOverMenu draws the renderer's haze light instead.
+  (void)unk_819254, (void)unk_81925C;
+  reg_CGADSUB = 0;
+#else
   SpawnHdmaObject(0x81, &unk_819254);
   SpawnHdmaObject(0x81, &unk_81925C);
+#endif
   PspRenderer_SetMosaicTransition(16);  /* the fade-in starts at the peak */
   ScreenOn();
   ++menu_index;

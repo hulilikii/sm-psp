@@ -22,7 +22,7 @@
 //   SPR_VISOR   Samus's visor (GLOW_SPRITE)
 //   SPR_BEAM    Samus's beam shots (GLOW_SPRITE)
 //   LAVA        the layer-3 pixels of lava and acid rooms
-//   RAIN        the whole picture of a rain room (the lightning)           (always GLOW_K_ALL)
+//   RAIN        the lightning of a rain room: BG palette 5 colours 4..11 while it strikes   (always GLOW_K_ALL)
 //   CINE        the whole picture of the fly-to-Ceres cutscene             (always GLOW_K_ALL)
 //   CINE_BOOM   the whole picture of the Ceres explosion, the gunship leaving it and flying to Zebes   (always GLOW_K_ALL)
 //   DOOR_BLUE   blue door caps (closed, and opening)

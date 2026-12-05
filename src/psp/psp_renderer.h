@@ -22,6 +22,11 @@ void PspRenderer_CaptureLine(const struct Ppu *ppu, int line);
 #ifndef SM_PSP_GE_HAZE_LIGHT
 #define SM_PSP_GE_HAZE_LIGHT 0
 #endif
+// The title screen's and the game over screen's gradients are replaced by the same light, in this channel mask: 0x80 blue (as Ceres), 0xC0
+// green + blue (the colour the game's own gradients added), 0x20 red.
+#ifndef SM_PSP_GE_HAZE_MENU_MASK
+#define SM_PSP_GE_HAZE_MENU_MASK 0x80
+#endif
 
 // Glow emitters: a box in picture pixels (the 256 x 224 scene; x1 / y1 exclusive).
 typedef struct PspGlowBox { int16_t x0, y0, x1, y1; } PspGlowBox;

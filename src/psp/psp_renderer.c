@@ -89,7 +89,8 @@
  * the picture, made by the GE in the composition list (GlowPrep / ComposeGlowAdd), with no CPU pixel work. What emits (GlowCollect):
  * SM_PSP_GE_GLOW_SRC bit 0 = sprites (Samus, shots, enemies: their own visible pixels, found by redrawing them with the depth test
  * EQUAL, so what a foreground tile hides does not emit), bit 1 = door caps (their exact blocks), bit 2 = environment (lava / acid:
- * the layer-3 pixels; rain rooms: the whole picture for the lightning). Room tiles, the pause screens and the intro never emit.
+ * the layer-3 pixels; rain rooms: the lightning, BG palette 5 colours 4..11, only while it flashes). Room tiles, the pause screens and
+ * the intro never emit.
  * THRESH: per channel level (0..254) below which a pixel does not emit; GAIN: percent of emitted light that is spread (1..400;
  * 100 = as bright as the source above THRESH). Works with PSP_ASYNC 0, 1 and 2 (ComposeBytesBound counts its commands). */
 #ifndef SM_PSP_GE_GLOW
@@ -5717,8 +5718,9 @@ static void GeDitherOff(void) { sceGuDisable(GU_DITHER); }
  * the escape) every frame it runs the haze object (PspRenderer_SetHazeLight, sm_88.c), and writes no gradient (PSP_GE_HAZE_LIGHT).
  * The renderer draws the gradient the game would have written, but as a smooth ramp: hdma_table_2 holds 16 entries of 14 scanlines
  * (a 224-line picture), entry i = max(min(A, 15) - 15 + i, 0) in 5-bit units of ONE colour channel (blue, or red for 0x20), brightest at
- * the bottom (15/31 = 0.48 at A >= 15), 0 at the top, so the intensity and the reach are the game's own, and the 14-line steps are
- * the straight line through them. One Gouraud strip (a vertex where the ramp leaves zero, one where it reaches its top), added to the
+ * the bottom (15/31 = 0.48 at A >= 15), 0 at the top, so the reach is the game's own; the light is brighter than the game's at the
+ * bottom (SM_PSP_GE_HAZE_BOTTOM) and gathers there (SM_PSP_GE_HAZE_CURVE), and a room's haze comes on slowly (see SetHazeLight). The title
+ * screen's and the game over screen's gradients (their own HDMA objects, sm_88.c / sm_81.c / sm_8b.c) are replaced by it too. One Gouraud strip (a vertex where the ramp leaves zero, one where it reaches its top), added to the
  * picture with the GE's ordered dither on so the 5-bit steps blend. The red light ebbs like an alarm beacon (HazePulse).
  * Drawn twice: SM_PSP_GE_HAZE_GLOW percent into the glow chain (so it blooms; PSP_GE_GLOW) and the rest on the picture. */
 #ifndef SM_PSP_GE_HAZE_GLOW
@@ -5733,19 +5735,53 @@ static void GeDitherOff(void) { sceGuDisable(GU_DITHER); }
 #if SM_PSP_GE_HAZE_GLOW < 0 || SM_PSP_GE_HAZE_GLOW > 100
 #error "SM_PSP_GE_HAZE_GLOW must be 0..100"
 #endif
-static unsigned g_haze_level, g_haze_mask;
+/* The light's shape: BOTTOM = its brightness at the bottom of the picture, percent of the game's own (15/31 of the channel); CURVE =
+ * 100 (a straight ramp) .. 200 (squared): the higher, the longer the light stays low and the more it gathers at the bottom (the top of
+ * the picture stays dark either way). ON_FRAMES / OFF_FRAMES: the blue light comes on from nothing over ON frames when a room's (or the
+ * title's, the game over screen's) haze starts, and follows the game down over OFF frames. The red alarm light is on at once. */
+#ifndef SM_PSP_GE_HAZE_BOTTOM
+#define SM_PSP_GE_HAZE_BOTTOM 170
+#endif
+#ifndef SM_PSP_GE_HAZE_CURVE
+#define SM_PSP_GE_HAZE_CURVE 150
+#endif
+#ifndef SM_PSP_GE_HAZE_ON_FRAMES
+#define SM_PSP_GE_HAZE_ON_FRAMES 90
+#endif
+#ifndef SM_PSP_GE_HAZE_OFF_FRAMES
+#define SM_PSP_GE_HAZE_OFF_FRAMES 20
+#endif
+#if SM_PSP_GE_HAZE_BOTTOM < 0 || SM_PSP_GE_HAZE_BOTTOM > 400 || SM_PSP_GE_HAZE_CURVE < 100 || SM_PSP_GE_HAZE_CURVE > 200 || \
+    SM_PSP_GE_HAZE_ON_FRAMES < 1 || SM_PSP_GE_HAZE_OFF_FRAMES < 1
+#error "SM_PSP_GE_HAZE_BOTTOM is 0..400, _CURVE 100..200, _ON_FRAMES and _OFF_FRAMES at least 1"
+#endif
+static unsigned g_haze_mask;
+static float g_haze_ld, g_haze_lv;  /* the envelope (0..16, slewed toward the game's level) and the level drawn (the envelope, eased) */
 static uint32_t g_haze_frame;
 static bool g_haze_via_glow;  /* this frame the glow chain carries SM_PSP_GE_HAZE_GLOW percent of the haze light */
 
 void PspRenderer_SetHazeLight(unsigned level, unsigned mask) {
-  g_haze_level = level > 16 ? 16 : level;
+  const uint32_t gap = g_frame - g_haze_frame;  /* g_frame++ opens EndDraw, after the game logic that calls this */
+  const bool red = mask == 0x20;
+  const float target = red ? 16.0f : (float)(level > 16 ? 16 : level);
+  if (gap > 2u || g_haze_mask != mask)  /* the haze starts (a room entered, a screen opened): the blue light from nothing, the alarm at once */
+    g_haze_ld = red ? 16.0f : 0.0f;
+  if (g_frame != g_haze_frame || gap > 2u) {  /* once a frame: toward the game's level at the light's own pace */
+    const float rise = 16.0f / (float)SM_PSP_GE_HAZE_ON_FRAMES, fall = 16.0f / (float)SM_PSP_GE_HAZE_OFF_FRAMES;
+    if (g_haze_ld < target)
+      g_haze_ld = g_haze_ld + rise < target ? g_haze_ld + rise : target;
+    else
+      g_haze_ld = g_haze_ld - fall > target ? g_haze_ld - fall : target;
+  }
+  const float u = g_haze_ld * (1.0f / 16.0f);
+  g_haze_lv = 16.0f * u * u * (3.0f - 2.0f * u);  /* eased: the light swells rather than ramps */
   g_haze_mask = mask;
-  g_haze_frame = g_frame;  /* g_frame++ opens EndDraw, after the game logic that calls this */
+  g_haze_frame = g_frame;
 }
 
-enum { kHazeCalls = 32 };  /* the haze strip: state, vertices (4 rows), blend, dither, shading: well under 32 calls */
+enum { kHazeCalls = 32, kHazeRows = 12 };  /* the haze strip: state, vertices (up to 10 rows), blend, dither, shading: well under 32 calls */
 
-static inline bool HazeLightOn(void) { return g_ge_ok && g_haze_level && (uint32_t)(g_frame - g_haze_frame) <= 1u; }
+static inline bool HazeLightOn(void) { return g_ge_ok && g_haze_lv > 0.001f && (uint32_t)(g_frame - g_haze_frame) <= 1u; }
 
 /* 0.10 .. 1: smoothstep up and down over SM_PSP_GE_HAZE_PULSE_FRAMES for the red (escape) light, steady for the blue one */
 static float HazePulse(void) {
@@ -5758,33 +5794,41 @@ static float HazePulse(void) {
 
 /* The game's gradient (5-bit units of the haze channel) at picture row r (0..224) for fade level `level`: entry i of 16, 14 rows each
  * (centre 14 i + 7), is max(min(level, 15) - 15 + i, 0); linear through the entries' centres, flat beyond the first and last. */
-static float HazeRamp(float r, unsigned level) {
-  const float p = (float)(level > 15 ? 15 : level);
+static float HazeRamp(float r, float level) {
+  const float p = level > 15.0f ? 15.0f : level;
   float e = (r - 7.0f) / 14.0f;
   e = e < 0.0f ? 0.0f : (e > 15.0f ? 15.0f : e);
   const float v = p - 15.0f + e;
-  return v > 0.0f ? v : 0.0f;
+  if (v <= 0.0f)
+    return 0.0f;
+  /* the game's ramp is straight; this one stays lower and gathers toward the bottom (x * (1 - c + c x), c = 0 straight, 1 squared) */
+  const float x = v * (1.0f / 15.0f), c = (float)(SM_PSP_GE_HAZE_CURVE - 100) * 0.01f;
+  return 15.0f * x * (1.0f - c + c * x);
 }
 
 /* Draws the haze strip additively (dst + haze) on a target whose rectangle (ox, oy, tw, th) shows the picture rows srow0..kSrcRows: the
  * frame buffer (kCompX, kCompY, kCompW, kCompH) or the half-resolution glow image (0, 0, kGlowW1, rows). The target, scissor and 2D
  * through mode are the caller's. scale 1 = the full haze. */
 static void HazeDrawMesh(float scale, float tw, float th, float ox, float oy, bool dither, int srow0) {
-  const float p = (float)(g_haze_level > 15 ? 15 : g_haze_level);
-  float rows[4];
+  const float p = g_haze_lv > 15.0f ? 15.0f : g_haze_lv;
+  float rows[kHazeRows];
   int nrow = 0;
   const float r_zero = 14.0f * (15.0f - p) + 7.0f;  /* where the ramp leaves zero: nothing is drawn (or dithered) above it */
-  rows[nrow++] = r_zero > (float)srow0 ? r_zero : (float)srow0;
-  if (217.0f > rows[nrow - 1])  /* the ramp's top: entry 15's centre */
+  const float r0 = r_zero > (float)srow0 ? r_zero : (float)srow0;
+  rows[nrow++] = r0;
+  if (217.0f > r0) {  /* the ramp's top: entry 15's centre; between, rows enough for the curve */
+    for (int i = 1; i < 8; i++)
+      rows[nrow++] = r0 + (217.0f - r0) * (float)i * 0.125f;
     rows[nrow++] = 217.0f;
+  }
   rows[nrow++] = (float)kSrcRows;
-  const float k = (255.0f / 31.0f) * ((float)SM_PSP_GE_HAZE_LIGHT_GAIN * 0.01f) * HazePulse() * scale;
+  const float k = (255.0f / 31.0f) * ((float)SM_PSP_GE_HAZE_LIGHT_GAIN * 0.01f) * ((float)SM_PSP_GE_HAZE_BOTTOM * 0.01f) * HazePulse() * scale;
   ColorVertF *v = sceGuGetMemory((int)(2 * nrow * sizeof(ColorVertF)));
   const float span = (float)(kSrcRows - srow0);
   for (int i = 0; i < nrow; i++) {
-    const float f = HazeRamp(rows[i], g_haze_level) * k + 0.5f;
+    const float f = HazeRamp(rows[i], g_haze_lv) * k + 0.5f;
     const unsigned c8 = f > 255.0f ? 255u : (unsigned)f;
-    const uint32_t col = 0xff000000u | (g_haze_mask == 0x20 ? c8 : c8 << 16);  /* ABGR: red, or blue */
+    const uint32_t col = 0xff000000u | (g_haze_mask == 0x20 ? c8 : g_haze_mask == 0xC0 ? (c8 << 16 | c8 << 8) : c8 << 16);  /* ABGR: red, green + blue, or blue */
     const float y = oy + (rows[i] - (float)srow0) * th / span;
     v[2 * i] = (ColorVertF){col, ox, y, 0.0f};
     v[2 * i + 1] = (ColorVertF){col, ox + tw, y, 0.0f};
@@ -6071,7 +6115,8 @@ static void ComposeFog(const ComposeSrc *s, int srow0) {
  *    silhouette is the object's own, and what a foreground tile hides does not emit;
  *  - door shells (SRC bit 1): the exact blocks of the cap (PspGlow_DoorBoxes), taken from the scene copy; a coloured door (red, green,
  *    yellow) as a light instead (its coloured pixels, boosted), none in Ceres;
- *  - rain rooms (SRC bit 2): the whole picture (lightning);
+ *  - rain rooms (SRC bit 2): the lightning: the layer 1 and 2 pixels of BG palette 5 colours 4..11, which the Crateria lightning
+ *    palette FX (bank $8D, $F765 and $FFE9) flashes to white, while it is brighter than the class's threshold;
  *  - the haze light (PSP_GE_HAZE_LIGHT): SM_PSP_GE_HAZE_GLOW percent of it.
  * Only in main gameplay (state 8), and in the fly-to-Ceres cutscene (the picture, once the white flash has faded): not in the pause
  * screens, the rest of the intro, menus or door scrolls. */
@@ -6149,6 +6194,26 @@ static inline int GlowCineClass(void) {
   if (cf == 0xC345u || cf == 0xC5CAu || cf == 0xC9F9u || cf == 0xCA36u || cf == 0xCA85u || cf == 0xCAD0u)
     return PSP_GLOW_CINE_BOOM;
   return -1;
+}
+
+/* The Crateria lightning (bank $8D palette FX objects $F765, landing site, and $FFE9, the escape's yellow one) animates BG1/2 palette 5,
+ * colours 4..11 (1..11 for the yellow one) from dark to white and back. It strikes while one of those entries is brighter than the
+ * RAIN class's threshold; outside a strike (and in rain rooms without that palette FX) nothing of the rain emits. */
+static bool GlowLightningOn(void) {
+  bool fx = false;
+  for (int i = 0; i < 8; i++) {
+    const unsigned id = GameRam16(0x1E7D + 2 * i);
+    fx |= id == 0xF765u || id == 0xFFE9u;
+  }
+  if (!fx)
+    return false;
+  for (int j = 4; j <= 11; j++) {
+    const unsigned c = g_cgram[5 * 16 + j], mx = (c & 31u) > (c >> 5 & 31u) ? ((c & 31u) > (c >> 10 & 31u) ? (c & 31u) : (c >> 10 & 31u))
+                                                                          : ((c >> 5 & 31u) > (c >> 10 & 31u) ? (c >> 5 & 31u) : (c >> 10 & 31u));
+    if (mx * 255u / 31u > (unsigned)kGlowCls[PSP_GLOW_RAIN].thr)
+      return true;
+  }
+  return false;
 }
 
 static void GlowBBox(int x0, int y0, int x1, int y1, int srow0) {
@@ -6241,6 +6306,15 @@ static void GlowBuildClasses(unsigned mask, int gmax) {
       }
       for (int j = 0; j < 8; j++)
         g_clut2v[k][pal][j] = GlowClassEntry(g_clut2[kClutBright][pal][j], cl->lights, cl->thr, sc);
+      if (k == PSP_GLOW_RAIN) {  /* the lightning only: BG palette 5, colours 4..11 (the palette FX's); no 2bpp, no sprite colour */
+        for (int j = 0; j < 16; j++) {
+          g_clutobjv[k][pal][j] = 0;
+          if (pal != 5 || j < 4 || j > 11)
+            g_clut4v[k][pal][j] = 0;
+        }
+        for (int j = 0; j < 8; j++)
+          g_clut2v[k][pal][j] = 0;
+      }
     }
   }
   sceKernelDcacheWritebackRange(g_clut2v, sizeof(g_clut2v));
@@ -6396,9 +6470,9 @@ static bool GlowCollect(int srow0, bool ge_scene) {
 #if SM_PSP_GE_GLOW_SRC & 4
   {
     const unsigned fx = GameRam16(0x196E), surf = GameRam16(0x1962);  /* fx_type, lava_acid_y_pos */
-    if (fx == 0x0A) {  /* rain: the lightning flashes the whole picture */
-      if (g_glow_nbox < kGlowMaxBoxes)
-        GlowAddBox(0, srow0, kGameWidth, kSrcRows, srow0, PSP_GLOW_RAIN);
+    if (fx == 0x0A) {  /* rain: only the lightning's own pixels, only while it strikes (redrawn from the GE scene, like the lights) */
+      if (ge_scene && GlowLightningOn())
+        GlowAddLight(0, srow0, kGameWidth, kSrcRows, srow0, PSP_GLOW_RAIN);
     } else if (ge_scene && (fx == 0x02 || fx == 0x04) && surf < 0x4000 && !g_img_on[2] && !g_mos[2].on) {  /* lava, acid: the layer-3 pixels */
       g_glow_bg3 = true;
       GlowBBox(0, (int)surf - cy > 32 ? (int)surf - cy : 32, kGameWidth, kSrcRows, srow0);
@@ -6590,7 +6664,7 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
           if (!g_img_on[1] && !g_mos[1].on)
             DrawBgPass(1, pr);
         }
-        if (g_nobjseg > 0)
+        if (g_nobjseg > 0 && bx->cls != PSP_GLOW_RAIN)  /* the lightning is the background's */
           DrawObjSegs(g_objseg, g_nobjseg, g_objbase, kClutBright, false, 0);
       }
       g_clut_var = 0;
@@ -7239,7 +7313,7 @@ static uint32_t ComposeBytesBound(uint32_t *mem_out, uint32_t *calls_out) {
 #endif
 #if SM_PSP_GE_HAZE_LIGHT
   if (HazeLightOn()) {  /* the picture's mesh, and the glow chain's */
-    mem += 2 * GuMem(8 * sizeof(ColorVertF));
+    mem += 2 * GuMem(2 * kHazeRows * sizeof(ColorVertF));
     calls += 2 * kHazeCalls;
   }
 #endif

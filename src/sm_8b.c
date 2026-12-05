@@ -2037,6 +2037,17 @@ void CinematicFunc_Func9(void) {  // 0x8B9FAE
 }
 
 void ConfigureTitleSequenceGradientHDMA(void) {  // 0x8BA00A
+#if SM_PSP_GE_HAZE_LIGHT
+  // The gradient (dark at the top, blue-green at the bottom, by the zoom level) is not written: the renderer's haze light replaces it,
+  // rising from the bottom with the zoom (the zoom scene runs cinematic_var6 from 67 to 256; no light at 67, full at 256) and staying at
+  // full once the title screen is up.
+  hdma_table_1[0] = 0;
+  {
+    const int z = (int)(int16)cinematic_var6 - 67;
+    PspRenderer_SetHazeLight(z <= 0 ? 0 : (unsigned)(z * 16 / 189), SM_PSP_GE_HAZE_MENU_MASK);
+  }
+  return;
+#endif
   uint16 v0 = g_off_8CBC5D[(cinematic_var6 & 0xF0) >> 4];
   for (int i = 0; ; i += 2) {
     uint16 v2 = *(unaligned_uint16 *)RomPtr_8C(v0);
