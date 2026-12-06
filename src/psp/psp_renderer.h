@@ -25,7 +25,7 @@ void PspRenderer_CaptureLine(const struct Ppu *ppu, int line);
 // The title screen's and the game over screen's gradients are replaced by the same light, in this channel mask: 0x80 blue (as Ceres), 0xC0
 // green + blue (the colour the game's own gradients added), 0x20 red.
 #ifndef SM_PSP_GE_HAZE_MENU_MASK
-#define SM_PSP_GE_HAZE_MENU_MASK 0x80
+#define SM_PSP_GE_HAZE_MENU_MASK 0xC0
 #endif
 
 // Glow emitters: a box in picture pixels (the 256 x 224 scene; x1 / y1 exclusive).
@@ -48,11 +48,17 @@ int PspGlow_ListBoxes(PspGlowBox *out, uint8_t *classes, int max);
 // OAM tile number of its first tile (0..511, name table bit 8 included) is in tile_lo..tile_hi; then only the palette colours whose
 // bit is set in `mask` (bit n: colour n) glow, as glow class `cls`.
 typedef struct PspGlowSprRule { uint16_t tile_lo, tile_hi, mask; uint8_t pal, cls; } PspGlowSprRule;
+// sm_91.c: Samus's palette is a special one this frame (speed boosting, screw attack, shine, shinespark, crystal flash). The abilities' glow
+// (GLOW_SAMUS_SPECIAL) is on while it is.
+void PspRenderer_SamusSpecialPalette(void);
+bool PspRenderer_SamusSpecialActive(void);
 // sm_84.c: the rules in force now: the fixed ones, and those of the whitelisted enemy species in the room (each enemy's own palette and
 // first tile). At most max; returns how many.
 int PspGlow_SpriteRules(PspGlowSprRule *out, int max);
 // sm_88.c, every frame the Ceres haze object runs: fade level 0..16 and colour channel (0x80 blue, 0x20 red) of the haze.
 void PspRenderer_SetHazeLight(unsigned level, unsigned mask);
+// The title screen's and the game over screen's light: level 0..16, coming on from nothing and following the level, eased; SM_PSP_GE_HAZE_MENU_GAIN.
+void PspRenderer_SetMenuLight(unsigned level, unsigned mask);
 // sm_88.c / sm_89.c (PSP_GE_FOG): the room has the fog the renderer draws instead of the game's BG3 clouds: kind 1 = FX type fog, 2 =
 // Bomb Torizo's haze. x, y = the layer 1 scroll (the fog drifts on its own clock: no counter of the game's, which wraps). bottom = the
 // picture row of the room's bottom edge (kind 2: the haze clings to it and thins upward). Set every frame the effect's object runs;

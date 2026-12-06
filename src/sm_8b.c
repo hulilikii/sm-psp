@@ -2044,7 +2044,7 @@ void ConfigureTitleSequenceGradientHDMA(void) {  // 0x8BA00A
   hdma_table_1[0] = 0;
   {
     const int z = (int)(int16)cinematic_var6 - 67;
-    PspRenderer_SetHazeLight(z <= 0 ? 0 : (unsigned)(z * 16 / 189), SM_PSP_GE_HAZE_MENU_MASK);
+    PspRenderer_SetMenuLight(z <= 0 ? 0 : (unsigned)(z * 16 / 189), SM_PSP_GE_HAZE_MENU_MASK);
   }
   return;
 #endif

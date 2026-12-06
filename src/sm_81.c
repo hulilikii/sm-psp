@@ -503,7 +503,7 @@ static Func_V *const kGameOverMenuFuncs[8] = {  // 0x8190AE
 void GameOverMenu(void) {
 #if SM_PSP_GE_HAZE_LIGHT
   if (menu_index >= 2 && menu_index != 6)  // from the init to the exit (6 loads the map view): the light, full, coming on over a second or two
-    PspRenderer_SetHazeLight(16, SM_PSP_GE_HAZE_MENU_MASK);
+    PspRenderer_SetMenuLight(16, SM_PSP_GE_HAZE_MENU_MASK);
 #endif
   kGameOverMenuFuncs[menu_index]();
 }

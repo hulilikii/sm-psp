@@ -19,8 +19,13 @@
 //
 // Where each class is used (the first six are built in; the others are named by the entries of psp_glow_list.h as PSP_GLOW_<NAME>):
 //   SPRITES     sprites of the whitelist's GLOW_SPRITE / GLOW_ENEMY_SPRITE entries that name it (none does by default)
-//   SPR_VISOR   Samus's visor (GLOW_SPRITE)
-//   SPR_BEAM    Samus's beam shots (GLOW_SPRITE)
+//   SPR_BEAM    Samus's beam shots and charge (GLOW_SPRITE on the beam palette)
+//   SPR_ABILITY Samus herself while a special palette is on: speed boosting, screw attack, the speed booster shine, shinesparking, crystal flash
+//   SPR_FLASH   an enemy or boss flashing white from a hit (the game draws it with OBJ palette 0, the white one)
+//   ITEM        item orbs and chozo balls: the flashing white (their PLMs)
+//   SHIP_GREEN  the Crateria gunship's cockpit glass (green)
+//   SHIP_RED    the gunship's flashing red bands
+//   ELEVATOR    the elevator platform (PLM) and the elevator itself (enemy)
 //   LAVA        the layer-3 pixels of lava and acid rooms
 //   RAIN        the lightning of a rain room: BG palette 5 colours 4..11 while it strikes   (always GLOW_K_ALL)
 //   CINE        the whole picture of the fly-to-Ceres cutscene             (always GLOW_K_ALL)
@@ -39,6 +44,11 @@ GLOW_CLASS(DOOR_LIGHT, GLOW_K_HOT,    120, 400)  // red / green / yellow caps: a
 GLOW_CLASS(STATION,    GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(GATE,       GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(SHUTTER,    GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
-GLOW_CLASS(SPR_VISOR,  GLOW_K_ALL,    0, 400)    // a few pixels of one colour: all of it, the most gain
 GLOW_CLASS(SPR_BEAM,   GLOW_K_ALL,    0, 300)
+GLOW_CLASS(SPR_ABILITY, GLOW_K_ALL,   SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
+GLOW_CLASS(SPR_FLASH,  GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
+GLOW_CLASS(ITEM,       GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
+GLOW_CLASS(SHIP_GREEN, GLOW_K_ALL,    0, 300)    // a few green pixels: all of it
+GLOW_CLASS(SHIP_RED,   GLOW_K_ALL,    0, 400)    // the bands' red follows the flashing palette entry (dark to bright), so no threshold
+GLOW_CLASS(ELEVATOR,   GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(CINE_BOOM,  GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)

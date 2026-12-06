@@ -347,15 +347,19 @@ int PspGlow_DoorBoxes(PspGlowBox *out, uint8_t *classes, int max) {
 static int PspGlow_GateTriggerMode(void) {
   int mode = -1;
 #define GLOW_PLM(fn, m)
+#define GLOW_PLM_LIST(il, m)
 #define GLOW_ENEMY(fn, m)
 #define GLOW_GATES(m) mode = (m);
 #define GLOW_SPRITE(pal, lo, hi, cols, cls)
+#define GLOW_SAMUS_SPECIAL(cols, cls)
 #define GLOW_ENEMY_SPRITE(fn, span, cols, cls)
 #include "src/psp/psp_glow_list.h"
 #undef GLOW_PLM
+#undef GLOW_PLM_LIST
 #undef GLOW_ENEMY
 #undef GLOW_GATES
 #undef GLOW_SPRITE
+#undef GLOW_SAMUS_SPECIAL
 #undef GLOW_ENEMY_SPRITE
   return mode;
 }
@@ -369,18 +373,22 @@ int PspGlow_ListBoxes(PspGlowBox *out, uint8_t *classes, int max) {
     const uint16 hdr = plm_header_ptr[i];
     if (!(hdr & 0x8000))
       continue;
-    const uint16 setup = GET_WORD(RomPtr_84(hdr));
+    const uint16 setup = GET_WORD(RomPtr_84(hdr)), ilist = GET_WORD(RomPtr_84(hdr) + 2);
     int mode = -1;
 #define GLOW_PLM(fn, m) if (setup == (uint16)((fn) & 0xFFFF)) mode = (m); else
+#define GLOW_PLM_LIST(il, m) if (ilist == (uint16)(il)) mode = (m); else
 #define GLOW_ENEMY(fn, m)
 #define GLOW_GATES(m)
 #define GLOW_SPRITE(pal, lo, hi, cols, cls)
+#define GLOW_SAMUS_SPECIAL(cols, cls)
 #define GLOW_ENEMY_SPRITE(fn, span, cols, cls)
 #include "src/psp/psp_glow_list.h"
 #undef GLOW_PLM
+#undef GLOW_PLM_LIST
 #undef GLOW_ENEMY
 #undef GLOW_GATES
 #undef GLOW_SPRITE
+#undef GLOW_SAMUS_SPECIAL
 #undef GLOW_ENEMY_SPRITE
     {}
     if (mode < 0)
@@ -437,15 +445,19 @@ int PspGlow_ListBoxes(PspGlowBox *out, uint8_t *classes, int max) {
     const uint32 init = (uint32)ed->bank << 16 | ed->ai_init;  // the full address: another bank's routine may share the low 16 bits
     int mode = -1;
 #define GLOW_PLM(fn, m)
+#define GLOW_PLM_LIST(il, m)
 #define GLOW_ENEMY(fn, m) if (init == (uint32)(fn)) mode = (m); else
 #define GLOW_GATES(m)
 #define GLOW_SPRITE(pal, lo, hi, cols, cls)
+#define GLOW_SAMUS_SPECIAL(cols, cls)
 #define GLOW_ENEMY_SPRITE(fn, span, cols, cls)
 #include "src/psp/psp_glow_list.h"
 #undef GLOW_PLM
+#undef GLOW_PLM_LIST
 #undef GLOW_ENEMY
 #undef GLOW_GATES
 #undef GLOW_SPRITE
+#undef GLOW_SAMUS_SPECIAL
 #undef GLOW_ENEMY_SPRITE
     {}
     if (mode < 0)
@@ -463,15 +475,19 @@ int PspGlow_ListBoxes(PspGlowBox *out, uint8_t *classes, int max) {
 int PspGlow_SpriteRules(PspGlowSprRule *out, int max) {
   int n = 0;
 #define GLOW_PLM(fn, m)
+#define GLOW_PLM_LIST(il, m)
 #define GLOW_ENEMY(fn, m)
 #define GLOW_GATES(m)
 #define GLOW_SPRITE(pal, lo, hi, cols, cls) if (n < max) out[n++] = (PspGlowSprRule){(uint16_t)(lo), (uint16_t)(hi), (uint16_t)(cols), (uint8_t)(pal), (uint8_t)(cls)};
+#define GLOW_SAMUS_SPECIAL(cols, cls) if (n < max && PspRenderer_SamusSpecialActive()) out[n++] = (PspGlowSprRule){0, 0x1FF, (uint16_t)(cols), 4, (uint8_t)(cls)};
 #define GLOW_ENEMY_SPRITE(fn, span, cols, cls)
 #include "src/psp/psp_glow_list.h"
 #undef GLOW_PLM
+#undef GLOW_PLM_LIST
 #undef GLOW_ENEMY
 #undef GLOW_GATES
 #undef GLOW_SPRITE
+#undef GLOW_SAMUS_SPECIAL
 #undef GLOW_ENEMY_SPRITE
   const int ne = num_enemies_in_room < 32 ? num_enemies_in_room : 32;
   for (int i = 0; i < ne && n < max; i++) {
@@ -484,16 +500,21 @@ int PspGlow_SpriteRules(PspGlowSprRule *out, int max) {
     const uint8 pal = (e->palette_index >> 9) & 7;
     (void)init, (void)base, (void)pal;
 #define GLOW_PLM(fn, m)
+#define GLOW_PLM_LIST(il, m)
 #define GLOW_ENEMY(fn, m)
 #define GLOW_GATES(m)
 #define GLOW_SPRITE(p, lo, hi, cols, cls)
+#define GLOW_SAMUS_SPECIAL(cols, cls)
 #define GLOW_ENEMY_SPRITE(fn, span, cols, cls) \
-  if (init == (uint32)(fn) && n < max) out[n++] = (PspGlowSprRule){base, (uint16_t)(base + (span) - 1), (uint16_t)(cols), pal, (uint8_t)(cls)};
+  if (init == (uint32)(fn) && n < max) \
+    out[n++] = (PspGlowSprRule){base, (uint16_t)(base + (span) - 1 > 0x1FF ? 0x1FF : base + (span) - 1), (uint16_t)(cols), pal, (uint8_t)(cls)};
 #include "src/psp/psp_glow_list.h"
 #undef GLOW_PLM
+#undef GLOW_PLM_LIST
 #undef GLOW_ENEMY
 #undef GLOW_GATES
 #undef GLOW_SPRITE
+#undef GLOW_SAMUS_SPECIAL
 #undef GLOW_ENEMY_SPRITE
   }
   return n;

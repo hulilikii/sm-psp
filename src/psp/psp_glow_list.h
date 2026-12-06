@@ -2,6 +2,10 @@
 // It is read by PspGlow_ListBoxes (sm_84.c); an entry only matters while its thing is in the room and in view.
 //
 //   GLOW_PLM(setup, class)    a PLM (station, machine, any object the room's PLM list draws): the blocks it draws.
+//   GLOW_PLM_LIST(list, class) the same for a PLM named by its instruction list (the PLM entry's second word), for PLMs that share a setup.
+//   GLOW_SAMUS_SPECIAL(colours, class)
+//                            Samus's own sprites (OBJ palette 4), those colours, only while she wears a special palette (speed boosting,
+//                            screw attack, shine, shinespark, crystal flash).
 //                            setup: its setup routine, fnPlmSetup_* from funcs.h (the 16-bit pointer at the start of the PLM's header).
 //   GLOW_ENEMY(init, class)   an enemy species: its hit box. init: its init routine, fn<Name>_Init from funcs.h (EnemyDef.ai_init).
 //   GLOW_SPRITE(pal, tile_lo, tile_hi, colours, class)
@@ -23,12 +27,40 @@
 
 // Sprites. Only what is listed here glows, and only in the colours listed (palettes are the game's, bank $9A/$9B: OBJ palette 4 is Samus's
 // suit palette, 5 the common sprites (explosions, pickups), 6 the beam; 1, 2, 3 and 7 are the enemies' of the room; 0 the white flash).
-// Samus's visor is colour 4 of her palette in every suit ($9B:9400.., and the game itself writes it as "Samus visor", $82:E52E).
-GLOW_SPRITE(4, 0x000, 0x1FF, 1u << 4, PSP_GLOW_SPR_VISOR)
-// The beam shots are drawn with the beam palette (OBJ palette 6, loaded per beam: $82:E151): all its colours.
+// The beam shots are drawn with the beam palette (OBJ palette 6, loaded per beam: $82:E151): all its colours. (A frozen enemy is drawn with
+// it too, $A0 enemy drawing: palette_index 0xC00.)
 GLOW_SPRITE(6, 0x000, 0x1FF, 0xFFFEu, PSP_GLOW_SPR_BEAM)
+// The abilities: Samus's special palettes (bank $91 $D9B2..$DB93, tables in $9B) replace her suit palette: all her colours glow while one is on.
+GLOW_SAMUS_SPECIAL(0xFFFEu, PSP_GLOW_SPR_ABILITY)
+// A damaged enemy or boss is drawn with palette_index 0 on alternate frames while its flash timer runs ($A0 enemy drawing, flash_timer): OBJ
+// palette 0, the white palette ($82:E160).
+GLOW_SPRITE(0, 0x000, 0x1FF, 0xFFFEu, PSP_GLOW_SPR_FLASH)
+// The Crateria gunship (enemies $D07F top, $D0BF bottom; palette $A2:A59E, OBJ palette 7): the cockpit glass is colours 9 and 10 (green: 3BE0,
+// 2680); the red bands are colour 15, which the palette FX "gunship glow" ($8D:CA4E, colour index 1FEh) flashes from black to dark red.
+GLOW_ENEMY_SPRITE(fnGunshipTop_Init, 0x80, (1u << 9) | (1u << 10), PSP_GLOW_SHIP_GREEN)
+GLOW_ENEMY_SPRITE(fnGunshipBottom_Init, 0x80, (1u << 9) | (1u << 10), PSP_GLOW_SHIP_GREEN)
+GLOW_ENEMY_SPRITE(fnGunshipTop_Init, 0x80, 1u << 15, PSP_GLOW_SHIP_RED)
+GLOW_ENEMY_SPRITE(fnGunshipBottom_Init, 0x80, 1u << 15, PSP_GLOW_SHIP_RED)
 // To glow something else, add a line: GLOW_SPRITE(5, first_tile, last_tile, (1u << 2) | (1u << 3), PSP_GLOW_SPRITES)
 // or, for an enemy: GLOW_ENEMY_SPRITE(fn<Name>_Init, 0x40, 1u << 6, PSP_GLOW_SPRITES)
+
+// Items: the orbs and chozo balls flash white (their instruction lists alternate blocks $C072..$C074, bank $84 $DFAF). Every item PLM's setup:
+// the tanks (EE4D EE52 EE57 EE5C), the other items and chozo balls (EE64), and those behind a shot block (EE77 EE7C EE81 EE86 EE8E).
+GLOW_PLM(fnsub_84EE4D, PSP_GLOW_ITEM)
+GLOW_PLM(fnsub_84EE52, PSP_GLOW_ITEM)
+GLOW_PLM(fnsub_84EE57, PSP_GLOW_ITEM)
+GLOW_PLM(fnsub_84EE5C, PSP_GLOW_ITEM)
+GLOW_PLM(fnsub_84EE64, PSP_GLOW_ITEM)
+GLOW_PLM(fnsub_84EE77, PSP_GLOW_ITEM)
+GLOW_PLM(fnsub_84EE7C, PSP_GLOW_ITEM)
+GLOW_PLM(fnsub_84EE81, PSP_GLOW_ITEM)
+GLOW_PLM(fnsub_84EE86, PSP_GLOW_ITEM)
+GLOW_PLM(fnsub_84EE8E, PSP_GLOW_ITEM)
+
+// Elevators: the platform at the ends of the shaft (PLM $B70B, instruction list $AFB6: its tiles animate through three frames; its setup,
+// $B3C1, is the generic one) and the moving elevator (enemy $D73F, bank $A3).
+GLOW_PLM_LIST(0xAFB6, PSP_GLOW_ELEVATOR)
+GLOW_ENEMY(fnElevator_Init, PSP_GLOW_ELEVATOR)
 
 // Map station, energy and missile recharge machines (the *Access PLMs are the invisible doorway blocks beside them)
 GLOW_PLM(fnPlmSetup_B6D3_MapStation, PSP_GLOW_STATION)

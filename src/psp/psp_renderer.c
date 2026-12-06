@@ -5724,7 +5724,7 @@ static void GeDitherOff(void) { sceGuDisable(GU_DITHER); }
  * picture with the GE's ordered dither on so the 5-bit steps blend. The red light ebbs like an alarm beacon (HazePulse).
  * Drawn twice: SM_PSP_GE_HAZE_GLOW percent into the glow chain (so it blooms; PSP_GE_GLOW) and the rest on the picture. */
 #ifndef SM_PSP_GE_HAZE_GLOW
-#define SM_PSP_GE_HAZE_GLOW 35
+#define SM_PSP_GE_HAZE_GLOW 0 /* the glow chain's share was a few 8-bit levels before its gain: it banded the ramp; the picture's own, dithered, is smooth */
 #endif
 #ifndef SM_PSP_GE_HAZE_PULSE_FRAMES
 #define SM_PSP_GE_HAZE_PULSE_FRAMES 36 /* the red light's ebb: one full cycle, frames (60 per second): an alarm beacon, 1.7 per second */
@@ -5737,13 +5737,17 @@ static void GeDitherOff(void) { sceGuDisable(GU_DITHER); }
 #endif
 /* The light's shape: BOTTOM = its brightness at the bottom of the picture, percent of the game's own (15/31 of the channel); CURVE =
  * 100 (a straight ramp) .. 200 (squared): the higher, the longer the light stays low and the more it gathers at the bottom (the top of
- * the picture stays dark either way). ON_FRAMES / OFF_FRAMES: the blue light comes on from nothing over ON frames when a room's (or the
- * title's, the game over screen's) haze starts, and follows the game down over OFF frames. The red alarm light is on at once. */
+ * the picture stays dark either way). MENU_GAIN: the same for the title screen's and the game over screen's light (percent of the game's
+ * gradient). ON_FRAMES / OFF_FRAMES: the menus' light comes on from nothing over ON frames and follows its level down over OFF frames.
+ * Ceres's lights (blue and the red alarm) are steady: on at full as soon as the room's haze runs, and a door snapshot carries them. */
 #ifndef SM_PSP_GE_HAZE_BOTTOM
 #define SM_PSP_GE_HAZE_BOTTOM 170
 #endif
 #ifndef SM_PSP_GE_HAZE_CURVE
 #define SM_PSP_GE_HAZE_CURVE 150
+#endif
+#ifndef SM_PSP_GE_HAZE_MENU_GAIN
+#define SM_PSP_GE_HAZE_MENU_GAIN 100 /* the title screen's and game over screen's light: percent of the game's own gradient (BOTTOM is Ceres's) */
 #endif
 #ifndef SM_PSP_GE_HAZE_ON_FRAMES
 #define SM_PSP_GE_HAZE_ON_FRAMES 90
@@ -5751,22 +5755,36 @@ static void GeDitherOff(void) { sceGuDisable(GU_DITHER); }
 #ifndef SM_PSP_GE_HAZE_OFF_FRAMES
 #define SM_PSP_GE_HAZE_OFF_FRAMES 20
 #endif
-#if SM_PSP_GE_HAZE_BOTTOM < 0 || SM_PSP_GE_HAZE_BOTTOM > 400 || SM_PSP_GE_HAZE_CURVE < 100 || SM_PSP_GE_HAZE_CURVE > 200 || \
+#if SM_PSP_GE_HAZE_BOTTOM < 0 || SM_PSP_GE_HAZE_BOTTOM > 400 || SM_PSP_GE_HAZE_MENU_GAIN < 0 || SM_PSP_GE_HAZE_MENU_GAIN > 400 || SM_PSP_GE_HAZE_CURVE < 100 || SM_PSP_GE_HAZE_CURVE > 200 || \
     SM_PSP_GE_HAZE_ON_FRAMES < 1 || SM_PSP_GE_HAZE_OFF_FRAMES < 1
-#error "SM_PSP_GE_HAZE_BOTTOM is 0..400, _CURVE 100..200, _ON_FRAMES and _OFF_FRAMES at least 1"
+#error "SM_PSP_GE_HAZE_BOTTOM and _MENU_GAIN are 0..400, _CURVE 100..200, _ON_FRAMES and _OFF_FRAMES at least 1"
 #endif
 static unsigned g_haze_mask;
 static float g_haze_ld, g_haze_lv;  /* the envelope (0..16, slewed toward the game's level) and the level drawn (the envelope, eased) */
 static uint32_t g_haze_frame;
+static bool g_haze_menu;  /* the light is the title screen's / game over screen's (MENU_GAIN, eased), not Ceres's */
 static bool g_haze_via_glow;  /* this frame the glow chain carries SM_PSP_GE_HAZE_GLOW percent of the haze light */
 
+/* Ceres: the haze object runs (sm_88.c). The light is steady: full from the first frame, whatever the game's own fade level says, so a door
+ * snapshot taken on either side has it (DsCaptureFx) and nothing comes on or off after the slide. The red alarm still ebbs (HazePulse). */
 void PspRenderer_SetHazeLight(unsigned level, unsigned mask) {
-  const uint32_t gap = g_frame - g_haze_frame;  /* g_frame++ opens EndDraw, after the game logic that calls this */
-  const bool red = mask == 0x20;
-  const float target = red ? 16.0f : (float)(level > 16 ? 16 : level);
-  if (gap > 2u || g_haze_mask != mask)  /* the haze starts (a room entered, a screen opened): the blue light from nothing, the alarm at once */
-    g_haze_ld = red ? 16.0f : 0.0f;
-  if (g_frame != g_haze_frame || gap > 2u) {  /* once a frame: toward the game's level at the light's own pace */
+  (void)level;
+  g_haze_menu = false;
+  g_haze_ld = 16.0f;
+  g_haze_lv = 16.0f;
+  g_haze_mask = mask;
+  g_haze_frame = g_frame;  /* g_frame++ opens EndDraw, after the game logic that calls this */
+}
+
+/* The title screen and the game over screen: level 0..16 (the title's follows the zoom), the light coming on from nothing and following the
+ * level at its own pace, eased. */
+void PspRenderer_SetMenuLight(unsigned level, unsigned mask) {
+  const uint32_t gap = g_frame - g_haze_frame;
+  const float target = (float)(level > 16 ? 16 : level);
+  if (gap > 2u || g_haze_mask != mask || !g_haze_menu)  /* the screen opens: from nothing */
+    g_haze_ld = 0.0f;
+  g_haze_menu = true;
+  if (g_frame != g_haze_frame || gap > 2u) {  /* once a frame: toward the level at the light's own pace */
     const float rise = 16.0f / (float)SM_PSP_GE_HAZE_ON_FRAMES, fall = 16.0f / (float)SM_PSP_GE_HAZE_OFF_FRAMES;
     if (g_haze_ld < target)
       g_haze_ld = g_haze_ld + rise < target ? g_haze_ld + rise : target;
@@ -5822,7 +5840,8 @@ static void HazeDrawMesh(float scale, float tw, float th, float ox, float oy, bo
     rows[nrow++] = 217.0f;
   }
   rows[nrow++] = (float)kSrcRows;
-  const float k = (255.0f / 31.0f) * ((float)SM_PSP_GE_HAZE_LIGHT_GAIN * 0.01f) * ((float)SM_PSP_GE_HAZE_BOTTOM * 0.01f) * HazePulse() * scale;
+  const float k = (255.0f / 31.0f) * ((float)SM_PSP_GE_HAZE_LIGHT_GAIN * 0.01f) * ((float)(g_haze_menu ? SM_PSP_GE_HAZE_MENU_GAIN : SM_PSP_GE_HAZE_BOTTOM) * 0.01f) *
+                  HazePulse() * scale;
   ColorVertF *v = sceGuGetMemory((int)(2 * nrow * sizeof(ColorVertF)));
   const float span = (float)(kSrcRows - srow0);
   for (int i = 0; i < nrow; i++) {
@@ -5958,6 +5977,7 @@ static inline int FogFloor(float v) { const int i = (int)v; return (float)i > v 
 
 /* One layer: the texture's cells (each kFogN * k picture pixels square, every other one mirrored) covering the picture, for the world
  * position (wx, wy) of its top-left. Returns the vertices written (2 per cell). */
+static int g_fog_dx, g_fog_dy;  /* screen pixels the fog is drawn displaced by: 0, except on a door snapshot (DsEffects) */
 static int FogCells(TileVert *v, float k, float wx, float wy, int srow0) {
   const float sx = (float)kCompW / (float)kGameWidth, sy = (float)kCompH / (float)(kSrcRows - srow0);
   const float cell = (float)kFogN * k;
@@ -5968,8 +5988,8 @@ static int FogCells(TileVert *v, float k, float wx, float wy, int srow0) {
     for (int i = i0; i <= i1; i++) {
       if (nv >= 2 * kFogMaxCells)
         return nv;
-      const int xa = kCompX + FogRound(((float)i * cell - wx) * sx), xb = kCompX + FogRound(((float)(i + 1) * cell - wx) * sx);
-      const int ya = kCompY + FogRound(((float)j * cell - wy) * sy), yb = kCompY + FogRound(((float)(j + 1) * cell - wy) * sy);
+      const int xa = kCompX + g_fog_dx + FogRound(((float)i * cell - wx) * sx), xb = kCompX + g_fog_dx + FogRound(((float)(i + 1) * cell - wx) * sx);
+      const int ya = kCompY + g_fog_dy + FogRound(((float)j * cell - wy) * sy), yb = kCompY + g_fog_dy + FogRound(((float)(j + 1) * cell - wy) * sy);
       const float ua = (i & 1) ? (float)kFogN : 0.0f, ub = (i & 1) ? 0.0f : (float)kFogN;
       const float va = (j & 1) ? (float)kFogN : 0.0f, vb = (j & 1) ? 0.0f : (float)kFogN;
       v[nv++] = (TileVert){ua, va, (int16_t)xa, (int16_t)ya, 0};
@@ -6005,7 +6025,7 @@ static int FogStrips(FogVert *v, float k, float wx, float wy, int srow0, float p
     for (int i = i0; i <= i1; i++) {
       if (nc >= kFogMaxCells)
         return nc;
-      const int xa = kCompX + FogRound(((float)i * cell - wx) * sx), xb = kCompX + FogRound(((float)(i + 1) * cell - wx) * sx);
+      const int xa = kCompX + g_fog_dx + FogRound(((float)i * cell - wx) * sx), xb = kCompX + g_fog_dx + FogRound(((float)(i + 1) * cell - wx) * sx);
       const float ua = (i & 1) ? (float)kFogN : 0.0f, ub = (i & 1) ? 0.0f : (float)kFogN;
       FogVert *c = v + nc * kFogStripVerts;
       for (int b = 0; b <= kFogBands; b++) {
@@ -6014,7 +6034,7 @@ static int FogStrips(FogVert *v, float k, float wx, float wy, int srow0, float p
         u = r >= base ? 1.0f : u < 0.0f ? 0.0f : u;
         const float g = u * u * (3.0f - 2.0f * u);
         const uint32_t col = (uint32_t)(peak * g + 0.5f) << 24 | rgb;
-        const int y = kCompY + FogRound((r - (float)srow0) * sy);
+        const int y = kCompY + g_fog_dy + FogRound((r - (float)srow0) * sy);
         const float vv = va + (vb - va) * ((r - ra) / cell);
         c[2 * b] = (FogVert){ua, vv, col, (int16_t)xa, (int16_t)y, 0, 0};
         c[2 * b + 1] = (FogVert){ub, vv, col, (int16_t)xb, (int16_t)y, 0, 0};
@@ -6025,7 +6045,7 @@ static int FogStrips(FogVert *v, float k, float wx, float wy, int srow0, float p
   return nc;
 }
 
-static void ComposeFog(const ComposeSrc *s, int srow0) {
+static void ComposeFogAt(const ComposeSrc *s, int srow0, int cx0, int cy0, int cx1, int cy1) {  /* clipped to the screen rectangle (cx0, cy0)-(cx1, cy1) */
   const bool bt = g_fog_kind == 2;
   /* The drift is the clock's, in picture pixels (the content moves; the window against it moves the other way): a gentle ooze, the two
    * layers against each other, with a slow sway. Bomb Torizo's haze runs at the speed the shaft fog had before (1.8 pixels a second for
@@ -6067,9 +6087,9 @@ static void ComposeFog(const ComposeSrc *s, int srow0) {
   }
   sceGuEnable(GU_SCISSOR_TEST);
   if (g_scissor_mode == 2)  /* the boot self test: sceGuScissor's last two arguments are (w, h), else (x2, y2) */
-    sceGuScissor(kCompX, kCompY, kCompW, kCompH);
+    sceGuScissor(cx0, cy0, cx1 - cx0, cy1 - cy0);
   else
-    sceGuScissor(kCompX, kCompY, kCompX + kCompW, kCompY + kCompH);
+    sceGuScissor(cx0, cy0, cx1, cy1);
   sceGuEnable(GU_TEXTURE_2D);
   sceGuTexMode(GU_PSM_4444, 0, 0, GU_FALSE);
   sceGuTexImage(0, kFogN, kFogN, kFogN, g_fog_tex);
@@ -6105,6 +6125,10 @@ static void ComposeFog(const ComposeSrc *s, int srow0) {
   sceGuTexImage(0, s->w, s->h, s->stride, s->ptr);
   sceGuTexFlush();
   sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
+}
+
+static void ComposeFog(const ComposeSrc *s, int srow0) {
+  ComposeFogAt(s, srow0, kCompX, kCompY, kCompX + kCompW, kCompY + kCompH);
 }
 #endif
 
@@ -6195,6 +6219,12 @@ static inline int GlowCineClass(void) {
     return PSP_GLOW_CINE_BOOM;
   return -1;
 }
+
+static uint32_t g_samus_special_frame;
+/* sm_91.c Samus_HandlePalette: Samus wears a special palette now (speed boosting, screw attack, the speed booster shine, shinesparking, crystal
+ * flash): the abilities' glow (psp_glow_list.h, GLOW_SAMUS_SPECIAL). */
+void PspRenderer_SamusSpecialPalette(void) { g_samus_special_frame = g_frame; }
+bool PspRenderer_SamusSpecialActive(void) { return (uint32_t)(g_frame - g_samus_special_frame) <= 1u; }
 
 /* The Crateria lightning (bank $8D palette FX objects $F765, landing site, and $FFE9, the escape's yellow one) animates BG1/2 palette 5,
  * colours 4..11 (1..11 for the yellow one) from dark to white and back. It strikes while one of those entries is brighter than the
@@ -6822,6 +6852,135 @@ static void ComposeGlowAdd(const ComposeSrc *s, int srow0) {
  * empty margins). The list is open and the source is complete; exactly one Present() follows. */
 #if SM_PSP_DOOR_SNAP
 static bool DsListFits(void);
+
+/* The effects a door snapshot carries. The haze light and the fog are drawn live on the composition, under the slide's images, which
+ * cover them: so a room that has them showed them only after the slide ("suddenly"). Each snapshot now records, when it is captured, what
+ * the room had (the steady blue Ceres light, not the red alarm that ebbs on its own; the fog and the clock it had), and DsEffects draws
+ * it on that snapshot's part of the screen, the fog moving with the room's image, the haze fixed to the screen like the game's own
+ * scanline gradient. The live effects start where the slide ends (they are the same in that frame). */
+typedef struct DsFx {
+  bool haze, fog;
+  uint8_t hmask;
+  float hlv, ft;
+  unsigned fkind;
+  int fx, fy, fbottom;
+} DsFx;
+static DsFx g_ds_fx[2];
+
+static void DsCaptureFx(int slot) {
+  DsFx *f = &g_ds_fx[slot];
+  f->haze = f->fog = false;
+#if SM_PSP_GE_HAZE_LIGHT
+  if (HazeLightOn() && g_haze_mask != 0x20 && !g_haze_menu) {
+    f->haze = true;
+    f->hmask = (uint8_t)g_haze_mask;
+    f->hlv = g_haze_lv;
+  }
+#endif
+#if SM_PSP_GE_FOG
+  if (FogOn()) {
+    f->fog = true;
+    f->fkind = g_fog_kind;
+    f->fx = g_fog_x;
+    f->fy = g_fog_y;
+    f->fbottom = g_fog_bottom;
+    f->ft = g_fog_t;
+  }
+#endif
+}
+
+/* One snapshot's effects on the screen part [x0, x1) x [y0, y1); (ix, iy) is the screen position of the snapshot's top-left corner. */
+static void DsFxPart(const ComposeSrc *s, int srow0, int slot, int ix, int iy, int x0, int y0, int x1, int y1) {
+  const DsFx *f = &g_ds_fx[slot];
+  x0 = x0 < kCompX ? kCompX : x0;
+  y0 = y0 < kCompY ? kCompY : y0;
+  x1 = x1 > kCompX + kCompW ? kCompX + kCompW : x1;
+  y1 = y1 > kCompY + kCompH ? kCompY + kCompH : y1;
+  if ((!f->haze && !f->fog) || x1 <= x0 || y1 <= y0)
+    return;
+#if SM_PSP_GE_FOG
+  if (f->fog) {
+    const unsigned sk = g_fog_kind;
+    const int sx = g_fog_x, sy = g_fog_y, sb = g_fog_bottom;
+    const float st = g_fog_t;
+    g_fog_kind = f->fkind;
+    g_fog_x = f->fx;
+    g_fog_y = f->fy;
+    g_fog_bottom = f->fbottom;
+    g_fog_t = f->ft;
+    g_fog_dx = ix - kCompX;
+    g_fog_dy = iy - kCompY;
+    ComposeFogAt(s, srow0, x0, y0, x1, y1);
+    g_fog_dx = g_fog_dy = 0;
+    g_fog_kind = sk;
+    g_fog_x = sx;
+    g_fog_y = sy;
+    g_fog_bottom = sb;
+    g_fog_t = st;
+  }
+#endif
+#if SM_PSP_GE_HAZE_LIGHT
+  if (f->haze) {
+    const unsigned sm = g_haze_mask;
+    const float sl = g_haze_lv;
+    const bool smenu = g_haze_menu, svia = g_haze_via_glow;
+    g_haze_mask = f->hmask;
+    g_haze_lv = f->hlv;
+    g_haze_menu = false;
+    sceGuEnable(GU_SCISSOR_TEST);
+    if (g_scissor_mode == 2)
+      sceGuScissor(x0, y0, x1 - x0, y1 - y0);
+    else
+      sceGuScissor(x0, y0, x1, y1);
+    HazeDrawMesh(1.0f, (float)kCompW, (float)kCompH, (float)kCompX, (float)kCompY, true, srow0);
+    sceGuScissor(0, 0, kPspWidth, kPspHeight);
+    sceGuEnable(GU_TEXTURE_2D);
+    g_haze_mask = sm;
+    g_haze_lv = sl;
+    g_haze_menu = smenu;
+    g_haze_via_glow = svia;
+  }
+#endif
+  /* back to what the composition expects: the scene copy, replace */
+  sceGuTexMode(s->psm, 0, 0, GU_FALSE);
+  sceGuTexImage(0, s->w, s->h, s->stride, s->ptr);
+  sceGuTexFlush();
+  sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
+}
+
+/* After DrawDoorSnap: the same screen parts as its images (DrawDoorSnap's seams), each with its snapshot's effects. */
+static void DsEffects(const ComposeSrc *s, int srow0) {
+  const int step = g_ds_state == kDsPlay ? (int)g_ds_step : 0;
+  int o[4];
+  DsOffsetsN(g_ds_dir, g_ds_n, step, g_ds_align, o);
+  const int vx0 = kCompX, vx1 = kCompX + kCompW, vy0 = kCompY, vy1 = kCompY + kCompH;
+  const int oldx = kCompX + DsDispPx(o[0]), oldy = kCompY + DsDispPx(o[1]);
+  const int newx = kCompX + DsDispPx(o[2]), newy = kCompY + DsDispPx(o[3]);
+  if (g_ds_state != kDsPlay) {  /* the old image alone covers the screen */
+    DsFxPart(s, srow0, 0, oldx, oldy, vx0, vy0, vx1, vy1);
+  } else if (!(g_ds_dir & 2)) {
+    const bool old_first = g_ds_dir == 0;
+    const int seam = DsClamp((old_first ? oldx : newx) + kCompW, vx0, vx1);
+    if (old_first) {
+      DsFxPart(s, srow0, 0, oldx, oldy, vx0, vy0, seam, vy1);
+      DsFxPart(s, srow0, 1, newx, newy, seam, vy0, vx1, vy1);
+    } else {
+      DsFxPart(s, srow0, 1, newx, newy, vx0, vy0, seam, vy1);
+      DsFxPart(s, srow0, 0, oldx, oldy, seam, vy0, vx1, vy1);
+    }
+  } else {
+    const bool old_first = g_ds_dir == 2;
+    const int seam = DsClamp(old_first ? oldy + kCompH : oldy, vy0, vy1);
+    if (old_first) {
+      DsFxPart(s, srow0, 0, oldx, oldy, vx0, vy0, vx1, seam);
+      DsFxPart(s, srow0, 1, newx, newy, vx0, seam, vx1, vy1);
+    } else {
+      DsFxPart(s, srow0, 1, newx, newy, vx0, vy0, vx1, seam);
+      DsFxPart(s, srow0, 0, oldx, oldy, vx0, seam, vx1, vy1);
+    }
+  }
+}
+
 #endif
 
 static void ComposeDraw(const ComposeSrc *s) {
@@ -6917,6 +7076,7 @@ static void ComposeDraw(const ComposeSrc *s) {
                    (void *)(0x04000000u | ((uintptr_t)s->ptr & 0x001fffffu)), 0, 0, 256,
                    (void *)(uintptr_t)(0x04000000u | (uint32_t)(kVramImg0 + slot * kImgBytes)));
     g_ds_top[slot] = false;
+    DsCaptureFx(slot);
     if (g_ds_top_ready && DsTopSlot() == slot) {  /* the lower room of a vertical door: the rows under the HUD (RAM -> slot rows 192..223) */
       sceKernelDcacheWritebackRange(g_ds_top_stage, sizeof(g_ds_top_stage));
       sceGuCopyImage(GU_PSM_5650, 0, 0, kGameWidth, kDsTopRows, kGameWidth, g_ds_top_stage, 0, kDsTopRow0, 256,
@@ -6943,20 +7103,28 @@ static void ComposeDraw(const ComposeSrc *s) {
   if (g_door_reserved && g_door_snapshot_valid && !g_door_live)
     DrawDoorTransition(s);
 #endif
+#if SM_PSP_DOOR_SNAP
+  const bool ds_slide = g_ds_state == kDsWaitB || g_ds_state == kDsPlay;  /* the snapshots cover the picture: their effects, not the live ones */
+#else
+  const bool ds_slide = false;
+#endif
+  (void)ds_slide;
 #if SM_PSP_GE_FOG
-  if (FogOn())
+  if (FogOn() && !ds_slide)
     ComposeFog(s, srow0);
 #endif
 #if SM_PSP_GE_HAZE_LIGHT
-  if (HazeLightOn())
+  if (HazeLightOn() && !ds_slide)
     ComposeHazeLight(srow0);
 #endif
 #if SM_PSP_GE_GLOW
   ComposeGlowAdd(s, srow0);
 #endif
 #if SM_PSP_DOOR_SNAP
-  if (g_ds_state == kDsWaitB || g_ds_state == kDsPlay)
+  if (ds_slide) {
     DrawDoorSnap(s);
+    DsEffects(s, srow0);
+  }
 #endif
   if (hud) {
     TileVert *w = base + nbase;
@@ -7315,6 +7483,21 @@ static uint32_t ComposeBytesBound(uint32_t *mem_out, uint32_t *calls_out) {
   if (HazeLightOn()) {  /* the picture's mesh, and the glow chain's */
     mem += 2 * GuMem(2 * kHazeRows * sizeof(ColorVertF));
     calls += 2 * kHazeCalls;
+  }
+#endif
+#if SM_PSP_DOOR_SNAP && (SM_PSP_GE_FOG || SM_PSP_GE_HAZE_LIGHT)
+  {  /* DsEffects: each of the two snapshots' parts, the fog and the haze, whether or not the snapshot has them */
+    uint32_t m = 0, c = 0;
+#if SM_PSP_GE_FOG
+    m += GuMem(kFogMem);
+    c += kFogCalls;
+#endif
+#if SM_PSP_GE_HAZE_LIGHT
+    m += GuMem(2 * kHazeRows * sizeof(ColorVertF));
+    c += kHazeCalls + 8;  /* + scissor, 2D, restore */
+#endif
+    mem += 2 * m;
+    calls += 2 * c;
   }
 #endif
   for (int i = 0; i < kPspButtonIconSlots; i++) {

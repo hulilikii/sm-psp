@@ -59,6 +59,7 @@ static uint32_t ComposeBytesBound(uint32_t *mem, uint32_t *calls) { *mem = *call
 
 #include "/tmp/door_snap_state.inc"
 
+static void DsCaptureFx(int slot) { (void)slot; }  /* the effects a snapshot carries (psp_renderer.c): not part of the state machine */
 static void compose(const ComposeSrc *s, bool hud) {
 #include "/tmp/door_snap_capture.inc"
 }

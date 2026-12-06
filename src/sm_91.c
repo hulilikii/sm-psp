@@ -3,6 +3,7 @@
 #include "variables.h"
 #include "funcs.h"
 #include "sm_rtl.h"
+#include "src/psp/psp_renderer.h"
 
 
 #define unk_91CAF2 (*(SpawnHdmaObject_Args*)RomFixedPtr(0x91caf2))
@@ -1500,10 +1501,21 @@ static Func_U8 *const off_91D72D[11] = {  // 0x91D6F7
 };
 
 void Samus_HandlePalette(void) {
-  if ((samus_special_super_palette_flags & 0x8000) == 0
-      && (HandleBeamChargePalettes() & 1
-          || !(off_91D72D[timer_for_shine_timer]() & 1))) {
-    CopyToSamusSuitPalette(off_91D727[samus_suit_palette_index >> 1]);
+  if ((samus_special_super_palette_flags & 0x8000) == 0) {
+    bool copy;
+    if (HandleBeamChargePalettes() & 1) {
+      copy = true;
+    } else {
+      const uint16 type = timer_for_shine_timer;
+      const bool special = off_91D72D[type]() & 1;
+      copy = !special;
+#if SM_PSP_GE_GLOW
+      if (special && (type <= 1 || type == 6 || type == 7))  // screw attack / speed boosting, shine, shinesparking, crystal flash (not x-ray, not the visor)
+        PspRenderer_SamusSpecialPalette();
+#endif
+    }
+    if (copy)
+      CopyToSamusSuitPalette(off_91D727[samus_suit_palette_index >> 1]);
   }
   HandleMiscSamusPalette();
 }

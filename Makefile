@@ -34,7 +34,8 @@ PSP_GE_SMOOTH_TINT ?= 0
 # PSP_ASYNC=0, 1 and 2.
 # PSP_GE_HAZE_LIGHT=1 (experimental, off by default): the Ceres haze colour gradient is not written by the game; the composition list
 # draws the same gradient (the game's intensity and reach) as one smooth GE ramp instead (blue; red and ebbing like an alarm beacon after
-# Ridley, PSP_GE_HAZE_PULSE = frames per cycle), dithered, PSP_GE_HAZE_GLOW percent of it also through the glow chain (needs PSP_GE_GLOW=1).
+# Ridley, PSP_GE_HAZE_PULSE = frames per cycle), dithered, PSP_GE_HAZE_GLOW percent of it also through the glow chain (needs PSP_GE_GLOW=1; 0 by
+# default: the chain carries it in a few 8-bit levels, which bands the ramp).
 # PSP_GE_GLOW_SAT (0..255): how coloured a palette entry must be to glow as a light (src/psp/psp_glow_list.h, GLOW_LIGHTS).
 # PSP_GE_DITHER (0..100): strength of the GE's ordered dither on the haze light, percent of one 5-bit step (0 = off; lower = less visible
 # pattern, more banding). PSP_GE_GLOW_DITHER=1 also dithers the glow add: off by default, as the GE dithers every pixel it draws, so it
@@ -48,7 +49,7 @@ PSP_GE_GLOW_GAIN ?= 300
 PSP_GE_GLOW_SRC ?= 7
 PSP_GE_HAZE_LIGHT ?= 0
 PSP_GE_HAZE_LIGHT_GAIN ?= 100
-PSP_GE_HAZE_GLOW ?= 35
+PSP_GE_HAZE_GLOW ?= 0
 PSP_GE_GLOW_CORE ?= 35
 PSP_GE_GLOW_SAT ?= 72
 PSP_GE_HAZE_PULSE ?= 94
