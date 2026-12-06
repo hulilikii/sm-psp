@@ -2476,7 +2476,12 @@ void sub_88DE18(uint16 k, uint16 a) {  // 0x88DE18
 // the state machine are untouched, so timing and every other effect of the haze object are as in the game.
 static void PspHazeLight(uint16 k) {
   const int v = (uint8)k >> 1;
-  PspRenderer_SetHazeLight(hdma_object_A[v], (uint8)hdma_object_B[v]);
+  unsigned mask = (uint8)hdma_object_B[v];
+  // Ceres Ridley's room: the escape timer starts (Ridley_Func_58 sets timer_status and the Ceres boss bit together) and the alarm sounds, but
+  // the room keeps the blue haze object it spawned with. Light it with the alarm's red from that moment, as every later Ceres room is.
+  if (mask == 0x80 && (CheckBossBitForCurArea(1) & 1))
+    mask = 0x20;
+  PspRenderer_SetHazeLight(hdma_object_A[v], mask);
 }
 #define HAZE_TABLE_VALUE(r20, v1) (r20)
 #else

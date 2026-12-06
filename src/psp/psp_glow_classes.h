@@ -24,6 +24,7 @@
 //   SPRITES     sprites of the whitelist's GLOW_SPRITE / GLOW_ENEMY_SPRITE entries that name it (none does by default)
 //   SPR_BEAM    Samus's beam shots and charge (GLOW_SPRITE on the beam palette)
 //   SPR_ABILITY Samus herself while a special palette is on: speed boosting, screw attack, the speed booster shine, shinesparking, crystal flash
+//   SPR_BOMB    Samus's bombs (the ball's yellow and purple only, not its white)
 //   SPR_FLASH   an enemy or boss flashing white from a hit (the game draws it with OBJ palette 0, the white one)
 //   ITEM        item orbs and chozo balls: the flashing white (their PLMs)
 //   SHIP_GREEN  the Crateria gunship's cockpit glass (green)
@@ -31,8 +32,6 @@
 //   ELEVATOR    the elevator platform (PLM) and the elevator itself (enemy)
 //   LAVA        the layer-3 pixels of lava and acid rooms
 //   RAIN        the lightning of a rain room: BG palette 5 colours 4..11 while it strikes   (always GLOW_K_ALL)
-//   CINE        the whole picture of the fly-to-Ceres cutscene             (always GLOW_K_ALL)
-//   CINE_BOOM   the whole picture of the Ceres explosion, the gunship leaving it and flying to Zebes   (always GLOW_K_ALL)
 //   DOOR_BLUE   blue door caps (closed, and opening)
 //   DOOR_LIGHT  red, green and yellow door caps
 //   STATION     map, energy and missile stations
@@ -41,7 +40,6 @@
 GLOW_CLASS(SPRITES,    GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(LAVA,       GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(RAIN,       GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
-GLOW_CLASS(CINE,       GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(DOOR_BLUE,  GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(DOOR_LIGHT, GLOW_K_HOT,    120, 400)  // red / green / yellow caps: a lower threshold, the most gain, and a light that blooms toward white
 GLOW_CLASS(STATION,    GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
@@ -52,8 +50,8 @@ GLOW_CLASS(SPR_ABILITY, GLOW_K_ALL,   SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN
 GLOW_CLASS(SPR_FLASH,  GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(ITEM,       GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(SHIP_GREEN, GLOW_K_ALL,    100, 220)  // the cockpit glass: green, about as bright as a blue door cap (green 255 - 100, gain 220: 155 * 220 against a cap's 111 * 300)
-GLOW_CLASS(SHIP_RED,   GLOW_K_BOOST,  112, 160)  // the bands: the flashing palette entry ($8D:CA4E, red up to about 115) scaled to full, so it dims in and out with the graphics
+GLOW_CLASS(SHIP_RED,   GLOW_K_BOOST,  112, 400)  // the bands: the flashing palette entry ($8D:CA4E, red up to about 115) scaled to full, so it dims in and out with the graphics; the most gain
 GLOW_CLASS(SPR_ENERGY, GLOW_K_TINT,   0, 300)    // the energy drops: purple
 GLOW_CLASS(ELEVATOR,   GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(SPR_BOOM,   GLOW_K_ALL,    0, 300)    // explosions and fireballs: the same as the beam shots (SPR_BEAM)
-GLOW_CLASS(CINE_BOOM,  GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
+GLOW_CLASS(SPR_BOMB,   GLOW_K_ALL,    0, 300)    // the bomb ball: its own colours only (psp_glow_list.h picks them)

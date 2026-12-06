@@ -37,7 +37,10 @@ GLOW_SPRITE(6, 0x000, 0x1FF, 0xFFFEu, PSP_GLOW_SPR_BEAM)
 // ones 0x90..96, the super missile and big ones 0xB0..BB 0xC2. (The beam's own explosions are palette 6, the rule above.) The dust
 // puffs and the ammo pickups are not listed.
 GLOW_SPRITE(5, 0x026, 0x027, 0xFFFEu, PSP_GLOW_SPR_BOOM)
-GLOW_SPRITE(5, 0x04C, 0x04F, 0xFFFEu, PSP_GLOW_SPR_BOOM)  // the bomb itself (spritemaps $93:AD45..AD5A): the ball flashes
+// The bomb itself (spritemaps $93:AD45..AD5A, one tile per frame, OBJ palette 5): only the centre's colours glow, not the white of the ball.
+// Palette 5 ($9A:81A0): colour 2 = 033B yellow, colour 5 = 7C1D bright purple (1 = 7F5A is the white). Which of them the ball's centre uses per
+// frame is in the sprite graphics, not in the disassembly: if the glow is off, change the colour numbers here (bit n = colour n).
+GLOW_SPRITE(5, 0x04C, 0x04F, (1u << 2) | (1u << 5), PSP_GLOW_SPR_BOMB)
 GLOW_SPRITE(5, 0x05F, 0x05F, 0xFFFEu, PSP_GLOW_SPR_BOOM)
 GLOW_SPRITE(5, 0x070, 0x074, 0xFFFEu, PSP_GLOW_SPR_BOOM)
 GLOW_SPRITE(5, 0x07A, 0x07B, 0xFFFEu, PSP_GLOW_SPR_BOOM)
@@ -60,6 +63,8 @@ GLOW_SAMUS_SPECIAL(0xFFFEu, PSP_GLOW_SPR_ABILITY)
 GLOW_SPRITE(0, 0x000, 0x1FF, 0xFFFEu, PSP_GLOW_SPR_FLASH)
 // The Crateria gunship (enemies $D07F top, $D0BF bottom; palette $A2:A59E, OBJ palette 7): the cockpit glass is colours 9 and 10 (green: 3BE0,
 // 2680); the red bands are colour 15, which the palette FX "gunship glow" ($8D:CA4E, colour index 1FEh) flashes from black to dark red.
+// A sprite takes the first rule that matches its palette and tiles, so the green and the red rule of one enemy (the same tiles) are one rule
+// for it: PspRenderer's GlowBuildRules gives each colour to the first of such rules that lists it. Keep the two lines of an enemy together.
 GLOW_ENEMY_SPRITE(fnGunshipTop_Init, 0x80, (1u << 9) | (1u << 10), PSP_GLOW_SHIP_GREEN)
 GLOW_ENEMY_SPRITE(fnGunshipBottom_Init, 0x80, (1u << 9) | (1u << 10), PSP_GLOW_SHIP_GREEN)
 GLOW_ENEMY_SPRITE(fnGunshipTop_Init, 0x80, 1u << 15, PSP_GLOW_SHIP_RED)
