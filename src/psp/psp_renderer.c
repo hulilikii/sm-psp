@@ -5741,7 +5741,7 @@ static void GeDitherOff(void) { sceGuDisable(GU_DITHER); }
  * gradient). ON_FRAMES / OFF_FRAMES: the menus' light comes on from nothing over ON frames and follows its level down over OFF frames.
  * Ceres's lights (blue and the red alarm) are steady: on at full as soon as the room's haze runs, and a door snapshot carries them. */
 #ifndef SM_PSP_GE_HAZE_BOTTOM
-#define SM_PSP_GE_HAZE_BOTTOM 170
+#define SM_PSP_GE_HAZE_BOTTOM 150
 #endif
 #ifndef SM_PSP_GE_HAZE_CURVE
 #define SM_PSP_GE_HAZE_CURVE 150
@@ -5750,7 +5750,7 @@ static void GeDitherOff(void) { sceGuDisable(GU_DITHER); }
 #define SM_PSP_GE_HAZE_MENU_GAIN 100 /* the title screen's and game over screen's light: percent of the game's own gradient (BOTTOM is Ceres's) */
 #endif
 #ifndef SM_PSP_GE_HAZE_ON_FRAMES
-#define SM_PSP_GE_HAZE_ON_FRAMES 90
+#define SM_PSP_GE_HAZE_ON_FRAMES 60
 #endif
 #ifndef SM_PSP_GE_HAZE_OFF_FRAMES
 #define SM_PSP_GE_HAZE_OFF_FRAMES 20
