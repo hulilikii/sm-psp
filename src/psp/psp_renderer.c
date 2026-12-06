@@ -5978,11 +5978,12 @@ static inline int FogFloor(float v) { const int i = (int)v; return (float)i > v 
 /* One layer: the texture's cells (each kFogN * k picture pixels square, every other one mirrored) covering the picture, for the world
  * position (wx, wy) of its top-left. Returns the vertices written (2 per cell). */
 static int g_fog_dx, g_fog_dy;  /* screen pixels the fog is drawn displaced by: 0, except on a door snapshot (DsEffects) */
+static int g_fog_up;  /* picture rows above the image's top the cells must cover too: 0, except the lower room's hidden band on a door snapshot */
 static int FogCells(TileVert *v, float k, float wx, float wy, int srow0) {
   const float sx = (float)kCompW / (float)kGameWidth, sy = (float)kCompH / (float)(kSrcRows - srow0);
   const float cell = (float)kFogN * k;
   const int i0 = FogFloor(wx / cell), i1 = FogFloor((wx + (float)kGameWidth) / cell);
-  const int j0 = FogFloor(wy / cell), j1 = FogFloor((wy + (float)(kSrcRows - srow0)) / cell);
+  const int j0 = FogFloor((wy - (float)g_fog_up) / cell), j1 = FogFloor((wy + (float)(kSrcRows - srow0)) / cell);
   int nv = 0;
   for (int j = j0; j <= j1; j++) {
     for (int i = i0; i <= i1; i++) {
@@ -6148,6 +6149,15 @@ enum { kGlowMaxBoxes = 16, kGlowDoorMax = 8, kGlowMargin = 24, kGlowCalls = 320 
 #ifndef SM_PSP_GE_GLOW_CORE
 #define SM_PSP_GE_GLOW_CORE 35 /* percent of the half-resolution emitter image added back at screen resolution, hugging the shape */
 #endif
+#ifndef SM_PSP_GE_GLOW_WIDE
+#define SM_PSP_GE_GLOW_WIDE 28 /* percent of the blur added again at each of four offsets, only while lightning strikes: the wider halo */
+#endif
+#ifndef SM_PSP_GE_GLOW_WIDE_REACH
+#define SM_PSP_GE_GLOW_WIDE_REACH 7 /* its offset in quarter texels of the 32 px blur (8 picture pixels a texel): 7 = 1.75 texels = 14 picture pixels */
+#endif
+#if SM_PSP_GE_GLOW_WIDE < 0 || SM_PSP_GE_GLOW_WIDE > 100
+#error "SM_PSP_GE_GLOW_WIDE must be 0..100"
+#endif
 #if SM_PSP_GE_GLOW_CORE < 0 || SM_PSP_GE_GLOW_CORE > 100
 #error "SM_PSP_GE_GLOW_CORE must be 0..100"
 #endif
@@ -6189,13 +6199,14 @@ static GlowBox g_glow_lt[kGlowLtMax];
 static int g_glow_nlt;
 /* The sprite whitelist (psp_glow_list.h, GLOW_SPRITE / GLOW_ENEMY_SPRITE): a sprite (an OAM entry) glows when its palette and its first
  * tile match a rule, and then only the palette colours of the rule's mask. The first matching rule wins. */
-enum { kGlowRuleMax = 16 };
+enum { kGlowRuleMax = 32 };
 static PspGlowSprRule g_glow_rule[kGlowRuleMax];
 static int g_glow_nrule, g_glow_nhit;
 static int8_t g_glow_sprr[128];  /* per sprite of g_spr: the rule it matches, -1 none */
 static uint32_t g_clutrule[kGlowRuleMax][8][16] __attribute__((aligned(64)));
 static int g_glow_nbox, g_glow_ux0, g_glow_uy0, g_glow_ux1, g_glow_uy1;
 static bool g_glow_obj, g_glow_bg3, g_glow_live;
+static bool g_glow_wide;  /* a lightning strike is lit this frame: ComposeGlowAdd adds the wider halo */
 #if SM_PSP_LOG
 static unsigned g_glow_probe_room;
 #endif
@@ -6375,7 +6386,7 @@ static int GlowSprRule(const Sprite *sp) {
   for (int i = 0; i < g_glow_nrule; i++) {
     const PspGlowSprRule *ru = &g_glow_rule[i];
     if ((ru->pal == 8 || ru->pal == pal) && tile >= ru->tile_lo && tile <= ru->tile_hi)
-      return i;
+      return ru->mask ? i : -1;  /* a rule without colours is an exception: this sprite does not glow, whatever follows */
   }
   return -1;
 }
@@ -6501,8 +6512,10 @@ static bool GlowCollect(int srow0, bool ge_scene) {
   {
     const unsigned fx = GameRam16(0x196E), surf = GameRam16(0x1962);  /* fx_type, lava_acid_y_pos */
     if (fx == 0x0A) {  /* rain: only the lightning's own pixels, only while it strikes (redrawn from the GE scene, like the lights) */
-      if (ge_scene && GlowLightningOn())
+      if (ge_scene && GlowLightningOn()) {
         GlowAddLight(0, srow0, kGameWidth, kSrcRows, srow0, PSP_GLOW_RAIN);
+        g_glow_wide = true;
+      }
     } else if (ge_scene && (fx == 0x02 || fx == 0x04) && surf < 0x4000 && !g_img_on[2] && !g_mos[2].on) {  /* lava, acid: the layer-3 pixels */
       g_glow_bg3 = true;
       GlowBBox(0, (int)surf - cy > 32 ? (int)surf - cy : 32, kGameWidth, kSrcRows, srow0);
@@ -6622,6 +6635,7 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
   g_glow_probe_room = GameRam16(0x79B);
 #endif
   g_glow_live = false;
+  g_glow_wide = false;
   const bool ge_scene = s->psm == GU_PSM_5650 && s->w == kGameWidth;  /* the GE drew this frame's geometry (not the software image) */
   if (!GlowCollect(srow0, ge_scene))
     return false;
@@ -6632,7 +6646,7 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
   for (int b = 0; b < g_glow_nbox; b++)
     nvb += 2 * COMPOSE_STRIPS(g_glow_box[b].x1 - g_glow_box[b].x0);
   const int nvq = 2 * COMPOSE_STRIPS(kGlowW1);
-  TileVert *tv = sceGuGetMemory((int)((nvb + nvq + 4 * 2 * COMPOSE_STRIPS(kGlowW2) + 4 * 2 * COMPOSE_STRIPS(kGlowW3) + 4 * kStrips + 4) *
+  TileVert *tv = sceGuGetMemory((int)((nvb + nvq + 4 * 2 * COMPOSE_STRIPS(kGlowW2) + 4 * 2 * COMPOSE_STRIPS(kGlowW3) + 4 * kStrips + 4 + 8 * kStrips) *
                                       sizeof(TileVert)));
   ColorVert *cv = sceGuGetMemory((int)((8 + 2 * kGlowMaxBoxes) * sizeof(ColorVert)));  /* + the boxes' threshold / gain quads */
   TileVert *vb = tv, *vq = vb + nvb, *v2 = vq + nvq, *v3 = v2 + 4 * 2 * COMPOSE_STRIPS(kGlowW2), *vc = v3 + 4 * 2 * COMPOSE_STRIPS(kGlowW3);
@@ -6795,6 +6809,15 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
                                     kCompW, kCompH);
   ComposeQuadStrips(vc + nbl, 0.5f / 2.0f, 0.5f / 2.0f, 255.5f / 2.0f, ((float)(kSrcRows - srow0) - 0.5f) / 2.0f, kCompX, kCompY, kCompW,
                     kCompH);
+#if SM_PSP_GE_GLOW_WIDE > 0
+  if (g_glow_wide) {  /* four more quads of the blur, each displaced by the reach up / down / left / right: the strike's halo reaches well past the shape */
+    const float rch = (float)SM_PSP_GE_GLOW_WIDE_REACH * 0.25f;
+    const float du[4] = {-rch, rch, 0.0f, 0.0f}, dv[4] = {0.0f, 0.0f, -rch, rch};
+    for (int q = 0; q < 4; q++)
+      ComposeQuadStrips(vc + (2 + q) * nbl, 0.5f / 8.0f + du[q], 0.5f / 8.0f + dv[q], 255.5f / 8.0f + du[q],
+                        ((float)(kSrcRows - srow0) - 0.5f) / 8.0f + dv[q], kCompX, kCompY, kCompW, kCompH);
+  }
+#endif
   g_glow_live = true;
   return true;
 }
@@ -6826,6 +6849,14 @@ static void ComposeGlowAdd(const ComposeSrc *s, int srow0) {
   GeDitherOn();  /* off by default: the dither shows as a box over the whole padded rectangle */
 #endif
   GeDraw(kVtTile, nbl, g_glow_vc);
+#if SM_PSP_GE_GLOW_WIDE > 0
+  if (g_glow_wide) {  /* texture clamp: the displaced quads reach past the blur's edge (it repeats the edge texel) */
+    sceGuTexWrap(GU_CLAMP, GU_CLAMP);
+    sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, (uint32_t)(SM_PSP_GE_GLOW_WIDE * 255 / 100) * 0x010101u, 0x00ffffffu);
+    for (int q = 0; q < 4; q++)
+      GeDraw(kVtTile, nbl, g_glow_vc + (2 + q) * nbl);
+  }
+#endif
 #if SM_PSP_GE_GLOW_CORE > 0
   sceGuTexImage(0, kGlowW1, kGlowW1, kGlowW1, g_vram_u + kVramGlow1);
   sceGuTexFlush();
@@ -6910,7 +6941,18 @@ static void DsFxPart(const ComposeSrc *s, int srow0, int slot, int ix, int iy, i
     g_fog_t = f->ft;
     g_fog_dx = ix - kCompX;
     g_fog_dy = iy - kCompY;
-    ComposeFogAt(s, srow0, x0, y0, x1, y1);
+    /* The fog stops at the room's border: it is clipped to this snapshot's own picture (with the lower room's hidden band above it, which
+     * is the room's real top rows), not to the whole slide part, which also holds the repeated edge row between two vertical rooms. */
+    const bool band = g_ds_top[slot];
+    int fx0 = ix > x0 ? ix : x0, fx1 = ix + kCompW < x1 ? ix + kCompW : x1;
+    int fy0 = iy - (band ? DsDispPx(kDsTopRows) : 0), fy1 = iy + kCompH;
+    fy0 = fy0 > y0 ? fy0 : y0;
+    fy1 = fy1 < y1 ? fy1 : y1;
+    if (fx1 > fx0 && fy1 > fy0) {
+      g_fog_up = band ? kDsTopRows : 0;
+      ComposeFogAt(s, srow0, fx0, fy0, fx1, fy1);
+      g_fog_up = 0;
+    }
     g_fog_dx = g_fog_dy = 0;
     g_fog_kind = sk;
     g_fog_x = sx;
@@ -7449,8 +7491,8 @@ static uint32_t ComposeBytesBound(uint32_t *mem_out, uint32_t *calls_out) {
 #if SM_PSP_GE_GLOW
   if (GlowStateOk() || GlowCineClass() >= 0) {  /* worst case of GlowPrep + ComposeGlowAdd: the box list is only known inside ComposeDraw */
     mem += GuMem((uint32_t)(kGlowMaxBoxes * 2 * COMPOSE_STRIPS(kGameWidth) + 2 * COMPOSE_STRIPS(kGlowW1) + 4 * 2 * COMPOSE_STRIPS(kGlowW2) +
-                            4 * 2 * COMPOSE_STRIPS(kGlowW3) + 4 * kComposeStrips + 4) * sizeof(TileVert)) + GuMem((8 + 2 * kGlowMaxBoxes) * sizeof(ColorVert));
-    calls += kGlowCalls + 3u * kGlowMaxBoxes;  /* + a blend function and a draw per box's class quad */
+                            4 * 2 * COMPOSE_STRIPS(kGlowW3) + 4 * kComposeStrips + 4 + 8 * kComposeStrips) * sizeof(TileVert)) + GuMem((8 + 2 * kGlowMaxBoxes) * sizeof(ColorVert));
+    calls += kGlowCalls + 3u * kGlowMaxBoxes + 8u;  /* + a blend function and a draw per box's class quad; + the lightning's four halo draws, a wrap, a blend function */
 #if SM_PSP_GE_GLOW_SRC & 1
     calls += 6u * (uint32_t)g_nobjrec;  /* GlowDrawSprites: per sprite clut mode, clut load, texture mode, texture image, draw */
 #endif

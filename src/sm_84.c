@@ -474,6 +474,28 @@ int PspGlow_ListBoxes(PspGlowBox *out, uint8_t *classes, int max) {
 // sprites are drawn with chr = palette_index | vram_tiles_index | the spritemap's tile (DrawSpritemap).
 int PspGlow_SpriteRules(PspGlowSprRule *out, int max) {
   int n = 0;
+  /* A frozen enemy is drawn with OBJ palette 6 ($A0 WriteEnemyOams: palette_index 3072), the beam's: a rule without colours for each, first
+   * (the first rule that matches wins), over the tiles of its graphics (the spritemaps' tiles are in name table 1: 0x100 + vram_tiles_index
+   * + the tile), so the beam rule below does not take it, and the beam's own tiles (name table 0) are out of its reach. */
+  {
+    const int nf = num_enemies_in_room < 32 ? num_enemies_in_room : 32;
+    int nx = 0;
+    for (int i = 0; i < nf && nx < 6 && n < max; i++) {
+      const EnemyData *e = &enemy_data[i];
+      if (!(e->enemy_ptr & 0x8000) || (e->properties & kEnemyProps_Deleted) || !e->frozen_timer)
+        continue;
+      const unsigned cnt = get_EnemyDef_A2(e->enemy_ptr)->tile_data_size >> 5;
+      const uint16 lo = (uint16)((0x100u + (e->vram_tiles_index & 0xFFu)) & 0x1FFu);
+      const uint16 hi = (uint16)(lo + cnt - 1 > 0x1FFu ? 0x1FFu : lo + cnt - 1);
+      bool dup = false;
+      for (int j = 0; j < n; j++)
+        dup |= out[j].mask == 0 && out[j].tile_lo == lo && out[j].tile_hi == hi;
+      if (cnt == 0 || dup)
+        continue;
+      out[n++] = (PspGlowSprRule){lo, hi, 0, 6, 0};
+      nx++;
+    }
+  }
 #define GLOW_PLM(fn, m)
 #define GLOW_PLM_LIST(il, m)
 #define GLOW_ENEMY(fn, m)
@@ -496,7 +518,7 @@ int PspGlow_SpriteRules(PspGlowSprRule *out, int max) {
       continue;
     const EnemyDef *ed = get_EnemyDef_A2(e->enemy_ptr);
     const uint32 init = (uint32)ed->bank << 16 | ed->ai_init;
-    const uint16 base = e->vram_tiles_index & 0x1FF;
+    const uint16 base = (uint16)((0x100u + (e->vram_tiles_index & 0xFFu)) & 0x1FFu);  /* name table 1: the spritemaps' tiles all have bit 8 */
     const uint8 pal = (e->palette_index >> 9) & 7;
     (void)init, (void)base, (void)pal;
 #define GLOW_PLM(fn, m)

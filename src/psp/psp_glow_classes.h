@@ -48,7 +48,8 @@ GLOW_CLASS(SPR_BEAM,   GLOW_K_ALL,    0, 300)
 GLOW_CLASS(SPR_ABILITY, GLOW_K_ALL,   SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(SPR_FLASH,  GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(ITEM,       GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
-GLOW_CLASS(SHIP_GREEN, GLOW_K_ALL,    0, 300)    // a few green pixels: all of it
-GLOW_CLASS(SHIP_RED,   GLOW_K_ALL,    0, 400)    // the bands' red follows the flashing palette entry (dark to bright), so no threshold
+GLOW_CLASS(SHIP_GREEN, GLOW_K_HOT,    0, 400)    // the cockpit glass: a few green pixels, at full strength and lifted toward white, so it shines
+GLOW_CLASS(SHIP_RED,   GLOW_K_LIGHTS, 0, 400)    // the bands: the flashing palette entry glows at full strength while it is bright (a dark shade is no lamp), off while dark
 GLOW_CLASS(ELEVATOR,   GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
+GLOW_CLASS(SPR_BOOM,   GLOW_K_ALL,    0, 300)    // explosions and fireballs: the same as the beam shots (SPR_BEAM)
 GLOW_CLASS(CINE_BOOM,  GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
