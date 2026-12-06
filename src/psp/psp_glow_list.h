@@ -35,8 +35,9 @@ GLOW_SPRITE(6, 0x000, 0x1FF, 0xFFFEu, PSP_GLOW_SPR_BEAM)
 // enemies' (the dust cloud / explosion enemy projectile, $86:E509, spritemaps $8D:B3xx..B4xx) are all drawn with OBJ palette 5 and these
 // first tiles: the power bomb 0x26..27, the small core 0x5F, the bomb and normal explosions 0x70..74 0x7A..7B 0x8A..8B, the missile and small
 // ones 0x90..96, the super missile and big ones 0xB0..BB 0xC2. (The beam's own explosions are palette 6, the rule above.) The dust
-// puffs and the pickups (energy / ammo drops use tiles 0x3D..46) are not listed.
+// puffs and the ammo pickups are not listed.
 GLOW_SPRITE(5, 0x026, 0x027, 0xFFFEu, PSP_GLOW_SPR_BOOM)
+GLOW_SPRITE(5, 0x04C, 0x04F, 0xFFFEu, PSP_GLOW_SPR_BOOM)  // the bomb itself (spritemaps $93:AD45..AD5A): the ball flashes
 GLOW_SPRITE(5, 0x05F, 0x05F, 0xFFFEu, PSP_GLOW_SPR_BOOM)
 GLOW_SPRITE(5, 0x070, 0x074, 0xFFFEu, PSP_GLOW_SPR_BOOM)
 GLOW_SPRITE(5, 0x07A, 0x07B, 0xFFFEu, PSP_GLOW_SPR_BOOM)
@@ -44,6 +45,11 @@ GLOW_SPRITE(5, 0x08A, 0x08B, 0xFFFEu, PSP_GLOW_SPR_BOOM)
 GLOW_SPRITE(5, 0x090, 0x096, 0xFFFEu, PSP_GLOW_SPR_BOOM)
 GLOW_SPRITE(5, 0x0B0, 0x0BB, 0xFFFEu, PSP_GLOW_SPR_BOOM)
 GLOW_SPRITE(5, 0x0C2, 0x0C2, 0xFFFEu, PSP_GLOW_SPR_BOOM)
+// The energy drops (enemy projectile $F337 pickups, spritemaps $8D:C064..C0C2): small 0x3D 0x3E 0x41 0x42, big 0x44..46. They glow purple.
+// (The missile and super missile drops flash to palette 0 and glow white, the flash rule below.)
+GLOW_SPRITE(5, 0x03D, 0x03E, 0xFFFEu, PSP_GLOW_SPR_ENERGY)
+GLOW_SPRITE(5, 0x041, 0x042, 0xFFFEu, PSP_GLOW_SPR_ENERGY)
+GLOW_SPRITE(5, 0x044, 0x046, 0xFFFEu, PSP_GLOW_SPR_ENERGY)
 // Ridley's fireball (enemy projectile $9642 with room graphics, spritemaps $8D:80CA..80DF, OBJ palette 0, tiles 0x1C8 / 0x1CA): before the
 // white-flash rule, which would take it with the weaker class.
 GLOW_SPRITE(0, 0x1C8, 0x1CB, 0xFFFEu, PSP_GLOW_SPR_BOOM)

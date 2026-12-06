@@ -6162,8 +6162,11 @@ enum { kGlowMaxBoxes = 16, kGlowDoorMax = 8, kGlowMargin = 24, kGlowCalls = 320 
 #error "SM_PSP_GE_GLOW_CORE must be 0..100"
 #endif
 /* The glow classes (src/psp/psp_glow_classes.h): a thing's own threshold and gain. */
-enum { GLOW_K_ALL = 0, GLOW_K_LIGHTS = 1, GLOW_K_HOT = 2 };
-typedef struct GlowCls { uint8_t lights; uint16_t thr, gain; } GlowCls;  /* lights: the kind (0 all, 1 lights, 2 hot lights: both coloured only) */
+enum { GLOW_K_ALL = 0, GLOW_K_LIGHTS = 1, GLOW_K_HOT = 2, GLOW_K_BOOST = 3, GLOW_K_TINT = 4 };
+typedef struct GlowCls { uint8_t lights; uint16_t thr, gain; } GlowCls;  /* lights: the kind (0 all, 1 lights, 2 hot lights: both coloured only; 3 boost, 4 tint: sprite classes only) */
+#ifndef SM_PSP_GE_GLOW_TINT
+#define SM_PSP_GE_GLOW_TINT 0xFF40A0u /* GLOW_K_TINT: the colour (0xBBGGRR, here purple) of a tinted sprite's glow, as bright as the pixel */
+#endif
 #ifndef SM_PSP_GE_GLOW_HOT
 #define SM_PSP_GE_GLOW_HOT 176 /* GLOW_K_HOT: every channel of a lamp's light is lifted to at least this (0..255), so it blooms toward white */
 #endif
@@ -6321,7 +6324,20 @@ static uint32_t GlowHotEntry(uint32_t c) {
  * a hot class); then each channel becomes (channel - thresh) * sc / 256, clamped at 0 (sc = gain / the hardware's gain, 0..256). Alpha
  * is kept: 0 stays transparent. */
 static uint32_t GlowClassEntry(uint32_t c, int lights, int thr, int sc) {
-  if (lights == GLOW_K_HOT)
+  if (lights == GLOW_K_BOOST) {  /* `thr` is the colour's top level: it becomes 255 (no threshold after it) */
+    uint32_t ch[3] = {c & 255u, (c >> 8) & 255u, (c >> 16) & 255u};
+    for (int i = 0; i < 3; i++)
+      ch[i] = ch[i] * 255u / (uint32_t)(thr > 0 ? thr : 1) > 255u ? 255u : ch[i] * 255u / (uint32_t)(thr > 0 ? thr : 1);
+    c = (c & 0xff000000u) | ch[2] << 16 | ch[1] << 8 | ch[0];
+    thr = 0;
+  } else if (lights == GLOW_K_TINT) {  /* the fixed colour, scaled by how bright the pixel is: dark outline pixels do not glow */
+    const uint32_t r = c & 255u, g = (c >> 8) & 255u, b = (c >> 16) & 255u;
+    const uint32_t mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
+    if ((c >> 24) == 0 || mx < 48u)
+      return 0;
+    const uint32_t t = SM_PSP_GE_GLOW_TINT;
+    c = 0xff000000u | ((t >> 16 & 255u) * mx / 255u) << 16 | ((t >> 8 & 255u) * mx / 255u) << 8 | ((t & 255u) * mx / 255u);
+  } else if (lights == GLOW_K_HOT)
     c = GlowHotEntry(c);
   else if (lights)
     c = GlowLightEntry(c);
@@ -6637,6 +6653,19 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
   g_glow_live = false;
   g_glow_wide = false;
   const bool ge_scene = s->psm == GU_PSM_5650 && s->w == kGameWidth;  /* the GE drew this frame's geometry (not the software image) */
+#if SM_PSP_LOG
+  {  /* a gameplay frame the software PPU drew has no GE geometry to redraw lights and sprites from: no glow on it. Which reasons sent it there: */
+    static unsigned nsw, last_why = 0xffffu;
+    if (ge_scene)
+      last_why = 0xffffu;
+    else if (GlowStateOk() && (unsigned)g_frame_reasons != last_why && nsw < 32) {
+      nsw++;
+      last_why = g_frame_reasons;
+      PspLog("glow: software frame, no lights or sprite glow: reasons=0x%x room=%04x fx=%04x f=%u", (unsigned)g_frame_reasons,
+             (unsigned)GameRam16(0x79B), (unsigned)GameRam16(0x196E), (unsigned)g_frame);
+    }
+  }
+#endif
   if (!GlowCollect(srow0, ge_scene))
     return false;
   const int nr = (kSrcRows - srow0) / 2;  /* half-resolution rows covering the source rows the picture shows */

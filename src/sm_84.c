@@ -519,8 +519,7 @@ int PspGlow_SpriteRules(PspGlowSprRule *out, int max) {
     const EnemyDef *ed = get_EnemyDef_A2(e->enemy_ptr);
     const uint32 init = (uint32)ed->bank << 16 | ed->ai_init;
     const uint16 base = (uint16)((0x100u + (e->vram_tiles_index & 0xFFu)) & 0x1FFu);  /* name table 1: the spritemaps' tiles all have bit 8 */
-    const uint8 pal = (e->palette_index >> 9) & 7;
-    (void)init, (void)base, (void)pal;
+    (void)init, (void)base;
 #define GLOW_PLM(fn, m)
 #define GLOW_PLM_LIST(il, m)
 #define GLOW_ENEMY(fn, m)
@@ -529,7 +528,7 @@ int PspGlow_SpriteRules(PspGlowSprRule *out, int max) {
 #define GLOW_SAMUS_SPECIAL(cols, cls)
 #define GLOW_ENEMY_SPRITE(fn, span, cols, cls) \
   if (init == (uint32)(fn) && n < max) \
-    out[n++] = (PspGlowSprRule){base, (uint16_t)(base + (span) - 1 > 0x1FF ? 0x1FF : base + (span) - 1), (uint16_t)(cols), pal, (uint8_t)(cls)};
+    out[n++] = (PspGlowSprRule){base, (uint16_t)(base + (span) - 1 > 0x1FF ? 0x1FF : base + (span) - 1), (uint16_t)(cols), 8, (uint8_t)(cls)};  /* any palette: the tiles are the enemy's own, and its spritemaps pick the palette */
 #include "src/psp/psp_glow_list.h"
 #undef GLOW_PLM
 #undef GLOW_PLM_LIST

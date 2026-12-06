@@ -8,6 +8,9 @@
 //           GLOW_K_HOT     GLOW_K_LIGHTS, and each channel of the light is lifted to at least PSP_GE_GLOW_HOT (176): the light blooms
 //                          toward white (a red lamp rose, a green one pale green), so it also shows on things that already have its
 //                          colour (Samus's orange suit takes no more red).
+//           GLOW_K_BOOST   a dim, pulsing colour made visible: each channel is multiplied so that `thresh` (here the brightest level the
+//                          colour reaches) becomes 255, the hue and the pulse kept (the gunship's red bands dim in and out).
+//           GLOW_K_TINT    any colour above a dim floor glows PSP_GE_GLOW_TINT (a fixed colour: purple), as bright as the pixel is.
 //   thresh  0..254: the per-channel level below which a pixel of this class does not glow (higher: fewer pixels glow).
 //   gain    1..400: percent of the light above `thresh` that is spread (higher: brighter and wider).
 //
@@ -48,8 +51,9 @@ GLOW_CLASS(SPR_BEAM,   GLOW_K_ALL,    0, 300)
 GLOW_CLASS(SPR_ABILITY, GLOW_K_ALL,   SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(SPR_FLASH,  GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(ITEM,       GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
-GLOW_CLASS(SHIP_GREEN, GLOW_K_HOT,    0, 400)    // the cockpit glass: a few green pixels, at full strength and lifted toward white, so it shines
-GLOW_CLASS(SHIP_RED,   GLOW_K_LIGHTS, 0, 400)    // the bands: the flashing palette entry glows at full strength while it is bright (a dark shade is no lamp), off while dark
+GLOW_CLASS(SHIP_GREEN, GLOW_K_ALL,    100, 220)  // the cockpit glass: green, about as bright as a blue door cap (green 255 - 100, gain 220: 155 * 220 against a cap's 111 * 300)
+GLOW_CLASS(SHIP_RED,   GLOW_K_BOOST,  112, 160)  // the bands: the flashing palette entry ($8D:CA4E, red up to about 115) scaled to full, so it dims in and out with the graphics
+GLOW_CLASS(SPR_ENERGY, GLOW_K_TINT,   0, 300)    // the energy drops: purple
 GLOW_CLASS(ELEVATOR,   GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(SPR_BOOM,   GLOW_K_ALL,    0, 300)    // explosions and fireballs: the same as the beam shots (SPR_BEAM)
 GLOW_CLASS(CINE_BOOM,  GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
