@@ -6654,6 +6654,18 @@ static bool GlowCollect(int srow0, bool ge_scene) {
       g_glow_bg3 = true;
       GlowBBox(0, (int)surf - cy > 32 ? (int)surf - cy : 32, kGameWidth, kSrcRows, srow0);
     }
+#if SM_PSP_LOG
+    if (fx == 0x02 || fx == 0x04) {  /* once per room: what a lava / acid room gives the glow (GE scene or fallback, the layer-3 path, the sprite geometry) */
+      static unsigned last_room, nlog;
+      const unsigned room = GameRam16(0x79B);
+      if (room != last_room && nlog < 24) {
+        last_room = room;
+        nlog++;
+        PspLog("glow: lava room=%04x fx=%04x ge=%d surf=%04x cy=%d img3=%d mos3=%d bg3=%d obj=%d/%d sub=%d/%d ms=%d f=%u", room, fx, (int)ge_scene, surf, cy,
+               (int)g_img_on[2], (int)g_mos[2].on, (int)g_glow_bg3, g_nobjseg, g_nobjrec, g_nsgobjseg, g_nsobjrec, (int)g_frame_multisub, (unsigned)g_frame);
+      }
+    }
+#endif
   }
 #endif
 #if SM_PSP_GE_GLOW_SRC & 1

@@ -58,5 +58,5 @@ GLOW_CLASS(ELEVATOR,   GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN
 GLOW_CLASS(SPR_BOOM,   GLOW_K_ALL,    0, 300)    // explosions and fireballs: the same as the beam shots (SPR_BEAM)
 GLOW_CLASS(SPR_BOMB,   GLOW_K_LIGHTS,    0, 400)
 GLOW_CLASS(SPR_EYE,    GLOW_K_HOT,    0, 400)    // Ridley's orange eye (psp_glow_list.h picks its colour)    // the bomb ball: its own colours only (psp_glow_list.h picks them)
-GLOW_CLASS(CERES_PLATFORM, GLOW_K_ALL, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)  // Mode 7 things come from the picture, so ALL: the threshold picks the lit pixels
-GLOW_CLASS(CERES_BEACON,   GLOW_K_ALL, 120, 300)  // yellow (the palette's brightest steps are about 255, 255, 180): a lower threshold than the platform's
+GLOW_CLASS(CERES_PLATFORM, GLOW_K_ALL, 80, 300)  // Mode 7 things come from the picture, so ALL: the threshold picks the lit pixels
+GLOW_CLASS(CERES_BEACON,   GLOW_K_HOT, 120, 400)  // yellow (the palette's brightest steps are about 255, 255, 180): a lower threshold than the platform's

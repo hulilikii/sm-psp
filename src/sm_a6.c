@@ -1583,33 +1583,42 @@ void CeresRidley_Func_22(void) {  // 0xA6A971
 }
 
 #if SM_PSP_GE_HAZE_LIGHT
-// Ceres Ridley's real retreat: the game waits 64 frames after Ridley has left the room (CeresRidley_Func_23) and then writes the dark palettes
-// of the escape (the room's blue-lit BG1/2 palettes 5 and 2 and the sprite palette 7) in one frame. With the haze light the room is lit blue
-// until then; so that the blue fades out and the tiles darken with it, those palettes are crossfaded over the wait (the palette buffer only: the
-// timer, the final writes and everything else are the game's own), and CeresRidley_PspHazeLevel gives sm_88.c the blue light's level.
-static const struct { uint16 off, n, src; } kRetreatPal[3] = {{0xA2, 15, addr_word_A6A9E3}, {0x42, 8, addr_word_A6AA01}, {0x1E2, 8, addr_word_A6AA01}};
-static uint16 g_retreat_from[15 + 8 + 8];
+// Ceres Ridley's real retreat: the game waits 64 frames after Ridley has left the room (CeresRidley_Func_23) and then writes the palettes of the
+// getaway cutscene. The room keeps its blue tiles (tileset 13h, "Blue Ceres Ridley's room") until you leave it: the room's second state ($8F:E0E1,
+// the one it loads when you come back) is tileset 14h, "White Ceres Ridley's room": the same tiles, its own palette. So that the tiles darken as the
+// blue haze light fades out, all BG palettes are crossfaded over the wait from what they are to that palette (palette buffer only: the timer, the
+// final writes and everything else are the game's own), and CeresRidley_PspHazeLevel gives sm_88.c the blue light's level.
+static uint16 g_retreat_from[128], g_retreat_to[128];
+static bool g_retreat_ok;
 
 static void CeresRidley_RetreatFadeStart(void) {
-  int k = 0;
-  for (int g = 0; g < 3; g++)
-    for (int i = 0; i < kRetreatPal[g].n; i++)
-      g_retreat_from[k++] = palette_buffer[(kRetreatPal[g].off >> 1) + i];
+  static uint8 pal[0x400];  // the decompressed palette is at most 200h bytes (the game decompresses it to $7E:C200..C3FF); the rest is margin
+  const unsigned gs = get_RoomDefRoomstate(0xE0E1)->graphics_set;
+  g_retreat_ok = false;
+  if (gs > 0x1C)
+    return;
+  const TileSet *TS = get_TileSet(((const unaligned_uint16 *)RomFixedPtr(0x8fe7a7))[gs]);  // $8F:E7A7: tileset pointers
+  DecompressToMem(Load24(&TS->palette_ptr), pal);
+  for (int i = 0; i < 128; i++) {
+    g_retreat_from[i] = palette_buffer[i];
+    g_retreat_to[i] = GET_WORD(pal + 2 * i);
+  }
+  g_retreat_ok = true;
 }
 
-static void CeresRidley_RetreatFadeStep(unsigned t) {  // t = 1..64 of 64: how far toward the escape palettes
-  int k = 0;
-  for (int g = 0; g < 3; g++) {
-    const uint8 *dst = RomPtr_A6(kRetreatPal[g].src);
-    for (int i = 0; i < kRetreatPal[g].n; i++, k++) {
-      const uint16 a = g_retreat_from[k], b = GET_WORD(dst + 2 * i);
-      uint16 c = 0;
-      for (int sh = 0; sh < 15; sh += 5) {
-        const int ca = (a >> sh) & 31, cb = (b >> sh) & 31;
-        c |= (uint16)((ca + ((cb - ca) * (int)t) / 64) << sh);
-      }
-      palette_buffer[(kRetreatPal[g].off >> 1) + i] = c;
+static void CeresRidley_RetreatFadeStep(unsigned t) {  // t = 1..64 of 64: how far toward the white room's palette
+  if (!g_retreat_ok)
+    return;
+  for (int i = 1; i < 128; i++) {
+    if ((i & 15) == 0)  // colour 0 of a palette is transparent
+      continue;
+    const uint16 a = g_retreat_from[i], b = g_retreat_to[i];
+    uint16 c = 0;
+    for (int sh = 0; sh < 15; sh += 5) {
+      const int ca = (a >> sh) & 31, cb = (b >> sh) & 31;
+      c |= (uint16)((ca + ((cb - ca) * (int)t) / 64) << sh);
     }
+    palette_buffer[i] = c;
   }
 }
 
