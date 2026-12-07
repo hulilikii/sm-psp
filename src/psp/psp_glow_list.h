@@ -75,9 +75,9 @@ GLOW_ENEMY_SPRITE(fnGunshipBottom_Init, 0x80, (1u << 9) | (1u << 10), PSP_GLOW_S
 GLOW_ENEMY_SPRITE(fnGunshipTop_Init, 0x80, 1u << 15, PSP_GLOW_SHIP_RED)
 GLOW_ENEMY_SPRITE(fnGunshipBottom_Init, 0x80, 1u << 15, PSP_GLOW_SHIP_RED)
 // Ridley (Ceres and Norfair: one init routine, $A6:A0F5; OBJ palette 7, $A6:E14F): the eye is the bright orange, colour 12 (031F; colour 13, 01DA, is
-// the darker orange). Which tiles it is drawn with is in the sprite graphics, not in the disassembly: if the glow is off, change the colour numbers.
+// the darker orange).
 // His own tiles are the 0x100 after his first one.
-GLOW_ENEMY_SPRITE(fnCeresRidley_Init, 0x100, 1u << 12, PSP_GLOW_SPR_EYE)
+GLOW_ENEMY_SPRITE(fnCeresRidley_Init, 0x100, (1u << 12) | (1u << 13) | (1u << 14), PSP_GLOW_SPR_EYE)
 // To glow something else, add a line: GLOW_SPRITE(5, first_tile, last_tile, (1u << 2) | (1u << 3), PSP_GLOW_SPRITES)
 // or, for an enemy: GLOW_ENEMY_SPRITE(fn<Name>_Init, 0x40, 1u << 6, PSP_GLOW_SPRITES)
 
@@ -100,7 +100,7 @@ GLOW_PLM_LIST(0xAFB6, PSP_GLOW_ELEVATOR)
 GLOW_ENEMY(fnElevator_Init, PSP_GLOW_ELEVATOR)
 
 // Map station, energy and missile recharge machines (the *Access PLMs are the invisible doorway blocks beside them)
-GLOW_PLM(fnPlmSetup_B6D3_MapStation, PSP_GLOW_STATION)
+GLOW_PLM(fnPlmSetup_B6D3_MapStation, PSP_GLOW_MAP_STATION)
 GLOW_PLM(fnPlmSetup_PlmB6DF_EnergyStation, PSP_GLOW_STATION)
 GLOW_PLM(fnPlmSetup_PlmB6EB_EnergyStation, PSP_GLOW_STATION)  // the missile machine (PLM B6EB); the setup is named after its neighbour
 
