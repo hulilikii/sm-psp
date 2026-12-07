@@ -37,7 +37,6 @@
 //   DOOR_LIGHT  red, green and yellow door caps
 //   STATION     map, energy and missile stations
 //   GATE        the lamps of the gate switches
-//   SHUTTER     the shutters
 GLOW_CLASS(SPRITES,    GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(LAVA,       GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(RAIN,       GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
@@ -45,7 +44,6 @@ GLOW_CLASS(DOOR_BLUE,  GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN
 GLOW_CLASS(DOOR_LIGHT, GLOW_K_HOT,    120, 400)  // red / green / yellow caps: a lower threshold, the most gain, and a light that blooms toward white
 GLOW_CLASS(STATION,    GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(GATE,       GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
-GLOW_CLASS(SHUTTER,    GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(SPR_BEAM,   GLOW_K_ALL,    0, 300)
 GLOW_CLASS(SPR_ABILITY, GLOW_K_ALL,   SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(SPR_FLASH,  GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
@@ -55,5 +53,5 @@ GLOW_CLASS(SHIP_RED,   GLOW_K_BOOST,  112, 400)  // the bands: the flashing pale
 GLOW_CLASS(SPR_ENERGY, GLOW_K_TINT,   0, 225)    // the energy drops: purple (a quarter less than the beam shots' 300)
 GLOW_CLASS(ELEVATOR,   GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(SPR_BOOM,   GLOW_K_ALL,    0, 300)    // explosions and fireballs: the same as the beam shots (SPR_BEAM)
-GLOW_CLASS(SPR_BOMB,   GLOW_K_ALL,    0, 300)
-GLOW_CLASS(SPR_EYE,    GLOW_K_ALL,    0, 300)    // Ridley's orange eye (psp_glow_list.h picks its colour)    // the bomb ball: its own colours only (psp_glow_list.h picks them)
+GLOW_CLASS(SPR_BOMB,   GLOW_K_LIGHTS,    0, 300)
+GLOW_CLASS(SPR_EYE,    GLOW_K_ALL,    0, 400)    // Ridley's orange eye (psp_glow_list.h picks its colour)    // the bomb ball: its own colours only (psp_glow_list.h picks them)

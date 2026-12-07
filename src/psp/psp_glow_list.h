@@ -42,7 +42,7 @@ GLOW_SPRITE(5, 0x026, 0x027, 0xFFFEu, PSP_GLOW_SPR_BOOM)
 // The bomb itself (spritemaps $93:AD45..AD5A, one tile per frame, OBJ palette 5): only the centre's colours glow, not the white of the ball.
 // Palette 5 ($9A:81A0): colour 2 = 033B yellow, colour 5 = 7C1D bright purple (1 = 7F5A is the white). Which of them the ball's centre uses per
 // frame is in the sprite graphics, not in the disassembly: if the glow is off, change the colour numbers here (bit n = colour n).
-GLOW_SPRITE(5, 0x04C, 0x04F, (1u << 2) | (1u << 5), PSP_GLOW_SPR_BOMB)
+GLOW_SPRITE(5, 0x04C, 0x04F, 0xFFFEu, PSP_GLOW_SPR_BOMB)
 GLOW_SPRITE(5, 0x05F, 0x05F, 0xFFFEu, PSP_GLOW_SPR_BOOM)
 GLOW_SPRITE(5, 0x070, 0x074, 0xFFFEu, PSP_GLOW_SPR_BOOM)
 GLOW_SPRITE(5, 0x07A, 0x07B, 0xFFFEu, PSP_GLOW_SPR_BOOM)
@@ -110,10 +110,3 @@ GLOW_PLM(fnPlmSetup_PlmB6EB_EnergyStation, PSP_GLOW_STATION)  // the missile mac
 GLOW_GATES(PSP_GLOW_GATE)
 GLOW_PLM(fnPlmSetup_C836_DownwardsGateShootblock, PSP_GLOW_GATE)
 GLOW_PLM(fnPlmSetup_C73A_UpwardsGateShootblock, PSP_GLOW_GATE)
-
-// Shutters: enemies ($A2), not blocks or PLMs, so their hit box and sprite, not level data: the growing shutter ($D4FF, grows when its timer
-// runs out or Samus comes near), the shootable ($D53F) and destroyable ($D5BF) shutters (both initialised by fnShootableShutter_Init) and
-// the horizontal shutter ($D57F). All share one palette and graphics. The up/down mover platform ($D5FF) shares their code and is not listed.
-GLOW_ENEMY(fnTimedShutter_Init, PSP_GLOW_SHUTTER)
-GLOW_ENEMY(fnShootableShutter_Init, PSP_GLOW_SHUTTER)
-GLOW_ENEMY(fnHorizontalShootableShutter_Init, PSP_GLOW_SHUTTER)
