@@ -18,6 +18,13 @@
 //                            palette and its first tile and the next tiles - 1 (0x40 covers a large one).
 //   GLOW_SPRITE_IF(init, pal, tile_lo, tile_hi, colours, class)
 //                            GLOW_SPRITE, only while an enemy of that species (init as GLOW_ENEMY) is in the room.
+//   GLOW_M7_RECT(room, x0, y0, x1, y1, class)
+//                            a rectangle of the Mode 7 plane (plane pixels, x1 / y1 exclusive; tile = 8 pixels), while room (the room id, $79B) is
+//                            loaded in Mode 7: its screen position follows the Mode 7 matrix. Taken from the finished picture, so the class must
+//                            be a GLOW_K_ALL one (the threshold picks the bright pixels).
+//   GLOW_M7_COLOURS(room, first, last, class)
+//                            the Mode 7 tiles that hold pixels of colour index first..last (CGRAM index 0..255: palette p colour c = p * 16 + c),
+//                            found in VRAM while the room is loaded, as one box. Same class rule.
 //   GLOW_GATES(class)        the gate triggers: the shootable level blocks (BTS 46h..4Dh) that are the lamps of the blue (beam), red (missile),
 //                            green (super missile) and yellow (power bomb) switches of the gates.
 //
@@ -114,3 +121,15 @@ GLOW_PLM(fnPlmSetup_PlmB6EB_EnergyStation, PSP_GLOW_STATION)  // the missile mac
 GLOW_GATES(PSP_GLOW_GATE)
 GLOW_PLM(fnPlmSetup_C836_DownwardsGateShootblock, PSP_GLOW_GATE)
 GLOW_PLM(fnPlmSetup_C73A_UpwardsGateShootblock, PSP_GLOW_GATE)
+
+// Save stations (PLM $B76F, setup $84:B5EE; the instruction list $AFE8 swaps its draw between the idle frame $9A3F and the saving flashes
+// $9A9F / $9A6F, so the box is the whole 2 x 6 block station and its lights glow through the saving animation and back to idle).
+GLOW_PLM(fnPlmSetup_B76F_SaveStation, PSP_GLOW_STATION)
+
+// Ceres Station, the rotating elevator shaft (room $DF45, Mode 7: the plane is 1024 x 1024 pixels, 128 x 128 tiles).
+// The platform's lights: the game ($A6:F8F1, every other frame) swaps the 4 tile map cells at VRAM $060E (cells 14..17 of row 12: plane pixels
+// x 112..143, y 96..103) between the light ($68 $69 $69 $78) and the dark ($8D $8E $8E $79) tiles. Samus stands on it at Y 48h = 96 - 24.
+GLOW_M7_RECT(0xDF45, 112, 96, 144, 104, PSP_GLOW_CERES_PLATFORM)
+// The yellow beacon below it: the "elevator beacon" palette animation ($A6:F871, every 8 frames) rewrites BG palette 2 colours 9..Eh = CGRAM $29..$2E.
+// Mode 7 pixels are CGRAM indices, so the tiles that hold those colours are the beacon: found in VRAM, not in the disassembly.
+GLOW_M7_COLOURS(0xDF45, 0x29, 0x2E, PSP_GLOW_CERES_BEACON)

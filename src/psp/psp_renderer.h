@@ -44,6 +44,9 @@ enum PspGlowClass {
 int PspGlow_DoorBoxes(PspGlowBox *out, uint8_t *classes, int max);
 // sm_84.c: boxes of the whitelist's things in view (src/psp/psp_glow_list.h): out[i], classes[i] = the entry's glow class.
 int PspGlow_ListBoxes(PspGlowBox *out, uint8_t *classes, int max);
+// psp_renderer.c: the Mode 7 plane's tiles (VRAM words 0..0x3FFF: tile map in the low bytes, tile pixels in the high bytes) that hold a pixel
+// of colour index lo..hi, as one box in plane pixels (x1 / y1 exclusive). Rescanned every 64 frames and when the room changes. false: none.
+bool PspRenderer_M7ColourRect(unsigned lo, unsigned hi, int *x0, int *y0, int *x1, int *y1);
 // Glow sprite rules (psp_glow_list.h, GLOW_SPRITE / GLOW_ENEMY_SPRITE): an OAM entry glows if its OBJ palette is `pal` (8 = any) and the
 // OAM tile number of its first tile (0..511, name table bit 8 included) is in tile_lo..tile_hi; then only the palette colours whose
 // bit is set in `mask` (bit n: colour n) glow, as glow class `cls`.

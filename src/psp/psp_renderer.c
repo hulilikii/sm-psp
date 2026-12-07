@@ -6496,6 +6496,65 @@ static void GlowLog(int why, int srow0) {
 }
 #endif
 
+/* The Mode 7 plane's tiles that hold a pixel of colour index lo..hi (psp_glow_list.h, GLOW_M7_COLOURS), as one box of plane pixels. A Mode 7
+ * VRAM word is a tile map cell in its low byte (word = y * 128 + x) and a tile pixel in its high byte (word = tile * 64 + row * 8 + column),
+ * as ppu.c reads them. Tile 0 is the empty cell and the field outside the plane, so it never counts. The result is kept for 64 frames. */
+bool PspRenderer_M7ColourRect(unsigned lo, unsigned hi, int *x0, int *y0, int *x1, int *y1) {
+  enum { kSlots = 4, kRescan = 64 };
+  static struct { bool valid, found; uint16_t lo, hi, room; uint32_t frame; int16_t r[4]; } c[kSlots];
+  const unsigned room = GameRam16(0x79B);
+  int i = 0;
+  while (i < kSlots && !(c[i].valid && c[i].lo == lo && c[i].hi == hi))
+    i++;
+  if (i == kSlots) {  // a new query: the first free slot, else the first
+    i = 0;
+    while (i < kSlots - 1 && c[i].valid)
+      i++;
+    c[i].valid = false;
+  }
+  if (!c[i].valid || c[i].room != room || g_frame - c[i].frame >= (uint32_t)kRescan) {
+    uint8_t hit[256];
+    memset(hit, 0, sizeof(hit));
+    for (int t = 1; t < 256; t++) {
+      const uint16_t *w = &g_vram[t * 64];
+      for (int k = 0; k < 64; k++) {
+        const unsigned px = w[k] >> 8;
+        if (px >= lo && px <= hi) {
+          hit[t] = 1;
+          break;
+        }
+      }
+    }
+    int bx0 = 1 << 20, by0 = 1 << 20, bx1 = -1, by1 = -1;
+    for (int cell = 0; cell < 0x4000; cell++) {
+      if (!hit[g_vram[cell] & 0xFF])
+        continue;
+      const int tx = (cell & 127) * 8, ty = (cell >> 7) * 8;
+      bx0 = tx < bx0 ? tx : bx0;
+      by0 = ty < by0 ? ty : by0;
+      bx1 = tx + 8 > bx1 ? tx + 8 : bx1;
+      by1 = ty + 8 > by1 ? ty + 8 : by1;
+    }
+    c[i].valid = true;
+    c[i].lo = (uint16_t)lo;
+    c[i].hi = (uint16_t)hi;
+    c[i].room = (uint16_t)room;
+    c[i].frame = g_frame;
+    c[i].found = bx1 > bx0 && by1 > by0;
+    c[i].r[0] = (int16_t)bx0;
+    c[i].r[1] = (int16_t)by0;
+    c[i].r[2] = (int16_t)bx1;
+    c[i].r[3] = (int16_t)by1;
+  }
+  if (!c[i].found)
+    return false;
+  *x0 = c[i].r[0];
+  *y0 = c[i].r[1];
+  *x1 = c[i].r[2];
+  *y1 = c[i].r[3];
+  return true;
+}
+
 static bool GlowCollect(int srow0, bool ge_scene) {
   g_glow_nbox = 0;
   g_glow_nlt = 0;
