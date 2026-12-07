@@ -78,6 +78,10 @@ GLOW_ENEMY_SPRITE(fnGunshipBottom_Init, 0x80, 1u << 15, PSP_GLOW_SHIP_RED)
 // the darker orange).
 // His own tiles are the 0x100 after his first one.
 GLOW_ENEMY_SPRITE(fnCeresRidley_Init, 0x100, (1u << 12) | (1u << 13) | (1u << 14), PSP_GLOW_SPR_EYE)
+// Space Pirates: six palette variants, shared 128x96 graphics (0xC0 tiles); eye colours D/E/F.
+GLOW_ENEMY_SPRITE(fnWalkingSpacePirates_Init, 0x0C0, (1u << 13) | (1u << 14) | (1u << 15), PSP_GLOW_SPR_EYE)
+GLOW_ENEMY_SPRITE(fnWallSpacePirates_Init,    0x0C0, (1u << 13) | (1u << 14) | (1u << 15), PSP_GLOW_SPR_EYE)
+GLOW_ENEMY_SPRITE(fnNinjaSpacePirates_Init,   0x0C0, (1u << 13) | (1u << 14) | (1u << 15), PSP_GLOW_SPR_EYE)
 // To glow something else, add a line: GLOW_SPRITE(5, first_tile, last_tile, (1u << 2) | (1u << 3), PSP_GLOW_SPRITES)
 // or, for an enemy: GLOW_ENEMY_SPRITE(fn<Name>_Init, 0x40, 1u << 6, PSP_GLOW_SPRITES)
 
