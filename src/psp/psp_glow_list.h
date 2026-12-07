@@ -18,6 +18,10 @@
 //                            palette and its first tile and the next tiles - 1 (0x40 covers a large one).
 //   GLOW_SPRITE_IF(init, pal, tile_lo, tile_hi, colours, class)
 //                            GLOW_SPRITE, only while an enemy of that species (init as GLOW_ENEMY) is in the room.
+//   GLOW_PLM_DRAW(init, draw, class)
+//                            GLOW_PLM, only while the PLM's current draw instruction is `draw` (its instruction list picks the frame).
+//   GLOW_SAMUS_LOADING(colours, class)
+//                            Samus's own sprites (OBJ palette 4), those colours only, while a "Samus loading" palette FX object is alive.
 //   GLOW_M7_RECT(room, x0, y0, x1, y1, class)
 //                            a rectangle of the Mode 7 plane (plane pixels, x1 / y1 exclusive; tile = 8 pixels), while room (the room id, $79B) is
 //                            loaded in Mode 7: its screen position follows the Mode 7 matrix. Taken from the finished picture, so the class must
@@ -122,14 +126,22 @@ GLOW_GATES(PSP_GLOW_GATE)
 GLOW_PLM(fnPlmSetup_C836_DownwardsGateShootblock, PSP_GLOW_GATE)
 GLOW_PLM(fnPlmSetup_C73A_UpwardsGateShootblock, PSP_GLOW_GATE)
 
-// Save stations (PLM $B76F, setup $84:B5EE; the instruction list $AFE8 swaps its draw between the idle frame $9A3F and the saving flashes
-// $9A9F / $9A6F, so the box is the whole 2 x 6 block station and its lights glow through the saving animation and back to idle).
-GLOW_PLM(fnPlmSetup_B76F_SaveStation, PSP_GLOW_STATION)
+// Save stations (PLM $B76F, setup $84:B5EE, instruction list $AFE8): only the saving animation ($AFFA) glows, its red and yellow lights (draw $9A9F,
+// blocks $5A / $5C, every other 4 frames). The idle draw ($9A3F) and the $9A6F frames in between do not. 2 x 6 block box.
+GLOW_PLM_DRAW(fnPlmSetup_B76F_SaveStation, 0x9A9F, PSP_GLOW_SAVE_FLASH)
+
+// Samus coming back from a save: starting or loading a game puts her at the save station or on her ship (Samus command 9, $90:F23C) with the
+// "Samus loading" palette FX ($8D:E1F4 power, $E1F8 varia, $E1FC gravity suit: lists $DB62..$DF93, about 4.5 s). It rewrites Samus's palette (OBJ palette 4)
+// every 3 frames between the suit and a bright set where colours 4 (vivid green, cyan in the bright set), 5, 7, 8, 12 and 13 are the green / cyan energy.
+// Only those colours glow, only while the FX is alive. Which sprite pixels use them is in Samus's graphics, not the disassembly: edit the colours here.
+GLOW_SAMUS_LOADING(0x31B0u, PSP_GLOW_SAMUS_LOADING)
+
+// Ceres Station elevator pad (the orange one Samus rides down at the start of the game): enemy projectile $A387, spritemaps $8D:B1BA / B1D0,
+// 4 sprites each, tiles $6C..$6E, palette bits 5 (common sprites), glows like the other elevator pads (PSP_GLOW_ELEVATOR). The platform tiles of the
+// rotating shaft room (Mode 7, $A6:F8F1) do not glow.
+GLOW_SPRITE(5, 0x06C, 0x06E, 0xFFFEu, PSP_GLOW_ELEVATOR)
 
 // Ceres Station, the rotating elevator shaft (room $DF45, Mode 7: the plane is 1024 x 1024 pixels, 128 x 128 tiles).
-// The platform's lights: the game ($A6:F8F1, every other frame) swaps the 4 tile map cells at VRAM $060E (cells 14..17 of row 12: plane pixels
-// x 112..143, y 96..103) between the light ($68 $69 $69 $78) and the dark ($8D $8E $8E $79) tiles. Samus stands on it at Y 48h = 96 - 24.
-GLOW_M7_RECT(0xDF45, 112, 96, 144, 104, PSP_GLOW_CERES_PLATFORM)
 // The yellow beacon below it: the "elevator beacon" palette animation ($A6:F871, every 8 frames) rewrites BG palette 2 colours 9..Eh = CGRAM $29..$2E.
 // Mode 7 pixels are CGRAM indices, so the tiles that hold those colours are the beacon: found in VRAM, not in the disassembly.
 GLOW_M7_COLOURS(0xDF45, 0x29, 0x2E, PSP_GLOW_CERES_BEACON)

@@ -31,7 +31,8 @@
 //   SHIP_GREEN  the Crateria gunship's cockpit glass (green)
 //   SHIP_RED    the gunship's flashing red bands
 //   ELEVATOR    the elevator platform (PLM) and the elevator itself (enemy)
-//   CERES_PLATFORM the Ceres Station elevator platform's lights (Mode 7, from the picture: GLOW_K_ALL)
+//   SAVE_FLASH  the save station's red and yellow lights while it saves
+//   SAMUS_LOADING Samus's green energy as she returns from a save (starting or loading a game)
 //   CERES_BEACON   the Ceres Station elevator beacon, the yellow light below the platform (Mode 7, from the picture: GLOW_K_ALL)
 //   LAVA        the layer-3 pixels of lava and acid rooms
 //   RAIN        the lightning of a rain room: BG palette 5 colours 4..11 while it strikes   (always GLOW_K_ALL)
@@ -58,5 +59,6 @@ GLOW_CLASS(ELEVATOR,   GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN
 GLOW_CLASS(SPR_BOOM,   GLOW_K_ALL,    0, 300)    // explosions and fireballs: the same as the beam shots (SPR_BEAM)
 GLOW_CLASS(SPR_BOMB,   GLOW_K_LIGHTS,    0, 400)
 GLOW_CLASS(SPR_EYE,    GLOW_K_HOT,    0, 400)    // Ridley's orange eye (psp_glow_list.h picks its colour)    // the bomb ball: its own colours only (psp_glow_list.h picks them)
-GLOW_CLASS(CERES_PLATFORM, GLOW_K_ALL, 80, 300)  // Mode 7 things come from the picture, so ALL: the threshold picks the lit pixels
-GLOW_CLASS(CERES_BEACON,   GLOW_K_HOT, 120, 400)  // yellow (the palette's brightest steps are about 255, 255, 180): a lower threshold than the platform's
+GLOW_CLASS(SAVE_FLASH, GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
+GLOW_CLASS(SAMUS_LOADING, GLOW_K_ALL, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)  // like SPR_ABILITY: Samus herself, from the picture's sprite colours
+GLOW_CLASS(CERES_BEACON, GLOW_K_ALL, 120, 400) 

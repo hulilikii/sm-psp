@@ -348,24 +348,28 @@ static int PspGlow_GateTriggerMode(void) {
   int mode = -1;
 #define GLOW_PLM(fn, m)
 #define GLOW_PLM_LIST(il, m)
+#define GLOW_PLM_DRAW(fn, draw, m)
 #define GLOW_ENEMY(fn, m)
 #define GLOW_GATES(m) mode = (m);
 #define GLOW_M7_RECT(room, x0, y0, x1, y1, m)
 #define GLOW_M7_COLOURS(room, lo, hi, m)
 #define GLOW_SPRITE(pal, lo, hi, cols, cls)
 #define GLOW_SAMUS_SPECIAL(cols, cls)
+#define GLOW_SAMUS_LOADING(cols, cls)
 #define GLOW_ENEMY_SPRITE(fn, span, cols, cls)
 #define GLOW_SPRITE_IF(fn, pal, lo, hi, cols, cls)
 #include "src/psp/psp_glow_list.h"
 #undef GLOW_SPRITE_IF
 #undef GLOW_PLM
 #undef GLOW_PLM_LIST
+#undef GLOW_PLM_DRAW
 #undef GLOW_ENEMY
 #undef GLOW_GATES
 #undef GLOW_M7_RECT
 #undef GLOW_M7_COLOURS
 #undef GLOW_SPRITE
 #undef GLOW_SAMUS_SPECIAL
+#undef GLOW_SAMUS_LOADING
 #undef GLOW_ENEMY_SPRITE
   return mode;
 }
@@ -422,24 +426,28 @@ int PspGlow_ListBoxes(PspGlowBox *out, uint8_t *classes, int max) {
     int mode = -1;
 #define GLOW_PLM(fn, m) if (setup == (uint16)((fn) & 0xFFFF)) mode = (m); else
 #define GLOW_PLM_LIST(il, m) if (ilist == (uint16)(il)) mode = (m); else
+#define GLOW_PLM_DRAW(fn, draw, m) if (setup == (uint16)((fn) & 0xFFFF) && plm_instruction_draw_ptr[i] == (uint16)(draw)) mode = (m); else
 #define GLOW_ENEMY(fn, m)
 #define GLOW_GATES(m)
 #define GLOW_M7_RECT(room, x0, y0, x1, y1, m)
 #define GLOW_M7_COLOURS(room, lo, hi, m)
 #define GLOW_SPRITE(pal, lo, hi, cols, cls)
 #define GLOW_SAMUS_SPECIAL(cols, cls)
+#define GLOW_SAMUS_LOADING(cols, cls)
 #define GLOW_ENEMY_SPRITE(fn, span, cols, cls)
 #define GLOW_SPRITE_IF(fn, pal, lo, hi, cols, cls)
 #include "src/psp/psp_glow_list.h"
 #undef GLOW_SPRITE_IF
 #undef GLOW_PLM
 #undef GLOW_PLM_LIST
+#undef GLOW_PLM_DRAW
 #undef GLOW_ENEMY
 #undef GLOW_GATES
 #undef GLOW_M7_RECT
 #undef GLOW_M7_COLOURS
 #undef GLOW_SPRITE
 #undef GLOW_SAMUS_SPECIAL
+#undef GLOW_SAMUS_LOADING
 #undef GLOW_ENEMY_SPRITE
     {}
     if (mode < 0)
@@ -490,10 +498,12 @@ int PspGlow_ListBoxes(PspGlowBox *out, uint8_t *classes, int max) {
   {  // Mode 7 rooms (Ceres Station's rotating elevator shaft): plane rectangles and colours, as boxes of the picture
 #define GLOW_PLM(fn, m)
 #define GLOW_PLM_LIST(il, m)
+#define GLOW_PLM_DRAW(fn, draw, m)
 #define GLOW_ENEMY(fn, m)
 #define GLOW_GATES(m)
 #define GLOW_SPRITE(pal, lo, hi, cols, cls)
 #define GLOW_SAMUS_SPECIAL(cols, cls)
+#define GLOW_SAMUS_LOADING(cols, cls)
 #define GLOW_ENEMY_SPRITE(fn, span, cols, cls)
 #define GLOW_SPRITE_IF(fn, pal, lo, hi, cols, cls)
 #define GLOW_M7_RECT(room, px0, py0, px1, py1, m) \
@@ -509,10 +519,12 @@ int PspGlow_ListBoxes(PspGlowBox *out, uint8_t *classes, int max) {
 #undef GLOW_SPRITE_IF
 #undef GLOW_PLM
 #undef GLOW_PLM_LIST
+#undef GLOW_PLM_DRAW
 #undef GLOW_ENEMY
 #undef GLOW_GATES
 #undef GLOW_SPRITE
 #undef GLOW_SAMUS_SPECIAL
+#undef GLOW_SAMUS_LOADING
 #undef GLOW_ENEMY_SPRITE
 #undef GLOW_M7_RECT
 #undef GLOW_M7_COLOURS
@@ -527,24 +539,28 @@ int PspGlow_ListBoxes(PspGlowBox *out, uint8_t *classes, int max) {
     int mode = -1;
 #define GLOW_PLM(fn, m)
 #define GLOW_PLM_LIST(il, m)
+#define GLOW_PLM_DRAW(fn, draw, m)
 #define GLOW_ENEMY(fn, m) if (init == (uint32)(fn)) mode = (m); else
 #define GLOW_GATES(m)
 #define GLOW_M7_RECT(room, x0, y0, x1, y1, m)
 #define GLOW_M7_COLOURS(room, lo, hi, m)
 #define GLOW_SPRITE(pal, lo, hi, cols, cls)
 #define GLOW_SAMUS_SPECIAL(cols, cls)
+#define GLOW_SAMUS_LOADING(cols, cls)
 #define GLOW_ENEMY_SPRITE(fn, span, cols, cls)
 #define GLOW_SPRITE_IF(fn, pal, lo, hi, cols, cls)
 #include "src/psp/psp_glow_list.h"
 #undef GLOW_SPRITE_IF
 #undef GLOW_PLM
 #undef GLOW_PLM_LIST
+#undef GLOW_PLM_DRAW
 #undef GLOW_ENEMY
 #undef GLOW_GATES
 #undef GLOW_M7_RECT
 #undef GLOW_M7_COLOURS
 #undef GLOW_SPRITE
 #undef GLOW_SAMUS_SPECIAL
+#undef GLOW_SAMUS_LOADING
 #undef GLOW_ENEMY_SPRITE
     {}
     if (mode < 0)
@@ -568,6 +584,16 @@ static bool PspGlow_EnemyInRoom(uint32 init) {
       continue;
     const EnemyDef *ed = get_EnemyDef_A2(e->enemy_ptr);
     if (((uint32)ed->bank << 16 | ed->ai_init) == init)
+      return true;
+  }
+  return false;
+}
+
+// A "Samus loading" palette FX object ($8D:E1F4 / E1F8 / E1FC: power / varia / gravity suit) is alive: Samus is coming back from a save.
+static bool PspGlow_SamusLoading(void) {
+  for (int i = 0; i < 8; i++) {
+    const uint16 id = palettefx_ids[i];
+    if (id == 0xE1F4 || id == 0xE1F8 || id == 0xE1FC)
       return true;
   }
   return false;
@@ -599,24 +625,28 @@ int PspGlow_SpriteRules(PspGlowSprRule *out, int max) {
   }
 #define GLOW_PLM(fn, m)
 #define GLOW_PLM_LIST(il, m)
+#define GLOW_PLM_DRAW(fn, draw, m)
 #define GLOW_ENEMY(fn, m)
 #define GLOW_GATES(m)
 #define GLOW_M7_RECT(room, x0, y0, x1, y1, m)
 #define GLOW_M7_COLOURS(room, lo, hi, m)
 #define GLOW_SPRITE(pal, lo, hi, cols, cls) if (n < max) out[n++] = (PspGlowSprRule){(uint16_t)(lo), (uint16_t)(hi), (uint16_t)(cols), (uint8_t)(pal), (uint8_t)(cls)};
 #define GLOW_SAMUS_SPECIAL(cols, cls) if (n < max && PspRenderer_SamusSpecialActive()) out[n++] = (PspGlowSprRule){0, 0x1FF, (uint16_t)(cols), 4, (uint8_t)(cls)};
+#define GLOW_SAMUS_LOADING(cols, cls) if (n < max && PspGlow_SamusLoading()) out[n++] = (PspGlowSprRule){0, 0x1FF, (uint16_t)(cols), 4, (uint8_t)(cls)};
 #define GLOW_ENEMY_SPRITE(fn, span, cols, cls)
 #define GLOW_SPRITE_IF(fn, pal, lo, hi, cols, cls) if (n < max && PspGlow_EnemyInRoom((uint32)(fn))) out[n++] = (PspGlowSprRule){(uint16_t)(lo), (uint16_t)(hi), (uint16_t)(cols), (uint8_t)(pal), (uint8_t)(cls)};
 #include "src/psp/psp_glow_list.h"
 #undef GLOW_SPRITE_IF
 #undef GLOW_PLM
 #undef GLOW_PLM_LIST
+#undef GLOW_PLM_DRAW
 #undef GLOW_ENEMY
 #undef GLOW_GATES
 #undef GLOW_M7_RECT
 #undef GLOW_M7_COLOURS
 #undef GLOW_SPRITE
 #undef GLOW_SAMUS_SPECIAL
+#undef GLOW_SAMUS_LOADING
 #undef GLOW_ENEMY_SPRITE
   const int ne = num_enemies_in_room < 32 ? num_enemies_in_room : 32;
   for (int i = 0; i < ne && n < max; i++) {
@@ -629,12 +659,14 @@ int PspGlow_SpriteRules(PspGlowSprRule *out, int max) {
     (void)init, (void)base;
 #define GLOW_PLM(fn, m)
 #define GLOW_PLM_LIST(il, m)
+#define GLOW_PLM_DRAW(fn, draw, m)
 #define GLOW_ENEMY(fn, m)
 #define GLOW_GATES(m)
 #define GLOW_M7_RECT(room, x0, y0, x1, y1, m)
 #define GLOW_M7_COLOURS(room, lo, hi, m)
 #define GLOW_SPRITE(p, lo, hi, cols, cls)
 #define GLOW_SAMUS_SPECIAL(cols, cls)
+#define GLOW_SAMUS_LOADING(cols, cls)
 #define GLOW_ENEMY_SPRITE(fn, span, cols, cls) \
   if (init == (uint32)(fn) && n < max) \
     out[n++] = (PspGlowSprRule){base, (uint16_t)(base + (span) - 1 > 0x1FF ? 0x1FF : base + (span) - 1), (uint16_t)(cols), 8, (uint8_t)(cls)};  /* any palette: the tiles are the enemy's own, and its spritemaps pick the palette */
@@ -643,12 +675,14 @@ int PspGlow_SpriteRules(PspGlowSprRule *out, int max) {
 #undef GLOW_SPRITE_IF
 #undef GLOW_PLM
 #undef GLOW_PLM_LIST
+#undef GLOW_PLM_DRAW
 #undef GLOW_ENEMY
 #undef GLOW_GATES
 #undef GLOW_M7_RECT
 #undef GLOW_M7_COLOURS
 #undef GLOW_SPRITE
 #undef GLOW_SAMUS_SPECIAL
+#undef GLOW_SAMUS_LOADING
 #undef GLOW_ENEMY_SPRITE
   }
   return n;
