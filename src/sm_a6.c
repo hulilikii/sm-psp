@@ -4,6 +4,7 @@
 #include "sm_rtl.h"
 #include "funcs.h"
 #include "enemy_types.h"
+#include "src/psp/psp_renderer.h"
 
 #define g_byte_A6E269 ((uint8*)RomFixedPtr(0xa6e269))
 #define g_word_A6E2AA ((unaligned_uint16*)RomFixedPtr(0xa6e2aa))
@@ -1581,10 +1582,58 @@ void CeresRidley_Func_22(void) {  // 0xA6A971
     CeresRidley_A994();
 }
 
+#if SM_PSP_GE_HAZE_LIGHT
+// Ceres Ridley's real retreat: the game waits 64 frames after Ridley has left the room (CeresRidley_Func_23) and then writes the dark palettes
+// of the escape (the room's blue-lit BG1/2 palettes 5 and 2 and the sprite palette 7) in one frame. With the haze light the room is lit blue
+// until then; so that the blue fades out and the tiles darken with it, those palettes are crossfaded over the wait (the palette buffer only: the
+// timer, the final writes and everything else are the game's own), and CeresRidley_PspHazeLevel gives sm_88.c the blue light's level.
+static const struct { uint16 off, n, src; } kRetreatPal[3] = {{0xA2, 15, addr_word_A6A9E3}, {0x42, 8, addr_word_A6AA01}, {0x1E2, 8, addr_word_A6AA01}};
+static uint16 g_retreat_from[15 + 8 + 8];
+
+static void CeresRidley_RetreatFadeStart(void) {
+  int k = 0;
+  for (int g = 0; g < 3; g++)
+    for (int i = 0; i < kRetreatPal[g].n; i++)
+      g_retreat_from[k++] = palette_buffer[(kRetreatPal[g].off >> 1) + i];
+}
+
+static void CeresRidley_RetreatFadeStep(unsigned t) {  // t = 1..64 of 64: how far toward the escape palettes
+  int k = 0;
+  for (int g = 0; g < 3; g++) {
+    const uint8 *dst = RomPtr_A6(kRetreatPal[g].src);
+    for (int i = 0; i < kRetreatPal[g].n; i++, k++) {
+      const uint16 a = g_retreat_from[k], b = GET_WORD(dst + 2 * i);
+      uint16 c = 0;
+      for (int sh = 0; sh < 15; sh += 5) {
+        const int ca = (a >> sh) & 31, cb = (b >> sh) & 31;
+        c |= (uint16)((ca + ((cb - ca) * (int)t) / 64) << sh);
+      }
+      palette_buffer[(kRetreatPal[g].off >> 1) + i] = c;
+    }
+  }
+}
+
+// The blue haze light's level (0..16) in the Ceres Ridley room: full, fading out over the wait before the escape palettes, none after them
+// (the getaway cutscene) until the timer starts and the red alarm light takes over (sm_88.c).
+unsigned CeresRidley_PspHazeLevel(void) {
+  const Enemy_CeresRidley *E = Get_CeresRidley(0);
+  if (E->base.enemy_ptr != 0xE13F)  // not Ceres Ridley's room
+    return 16;
+  if (E->cry_var_A == FUNC16(CeresRidley_Func_23)) {
+    const int f = (int16)E->cry_var_F;
+    return f < 0 ? 0u : (unsigned)(f > 63 ? 63 : f) * 16u / 64u;
+  }
+  return ceres_status == 1 ? 0u : 16u;
+}
+#endif
+
 void CeresRidley_A994(void) {  // 0xA6A994
   Enemy_CeresRidley *E = Get_CeresRidley(0);
   E->cry_var_A = FUNC16(CeresRidley_Func_23);
   E->cry_var_F = 64;
+#if SM_PSP_GE_HAZE_LIGHT
+  CeresRidley_RetreatFadeStart();
+#endif
   CeresRidley_Func_23();
 }
 
@@ -1600,6 +1649,11 @@ void CeresRidley_Func_23(void) {  // 0xA6A9A0
     WriteColorsToPalette(0x42, 0xa6, addr_word_A6AA01, 8);
     WriteColorsToPalette(0x1E2, 0xa6, addr_word_A6AA01, 8);
   }
+#if SM_PSP_GE_HAZE_LIGHT
+  else {
+    CeresRidley_RetreatFadeStep(64u - (E->cry_var_F & 0xFFu));
+  }
+#endif
 }
 
 void CeresRidley_Func_24(void) {  // 0xA6AA11

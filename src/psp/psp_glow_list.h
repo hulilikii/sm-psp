@@ -16,6 +16,8 @@
 //   GLOW_ENEMY_SPRITE(init, tiles, colours, class)
 //                            the same for an enemy species (init as GLOW_ENEMY): each enemy of it in the room is matched by its own OBJ
 //                            palette and its first tile and the next tiles - 1 (0x40 covers a large one).
+//   GLOW_SPRITE_IF(init, pal, tile_lo, tile_hi, colours, class)
+//                            GLOW_SPRITE, only while an enemy of that species (init as GLOW_ENEMY) is in the room.
 //   GLOW_GATES(class)        the gate triggers: the shootable level blocks (BTS 46h..4Dh) that are the lamps of the blue (beam), red (missile),
 //                            green (super missile) and yellow (power bomb) switches of the gates.
 //
@@ -56,6 +58,9 @@ GLOW_SPRITE(5, 0x044, 0x046, 0xFFFEu, PSP_GLOW_SPR_ENERGY)
 // Ridley's fireball (enemy projectile $9642 with room graphics, spritemaps $8D:80CA..80DF, OBJ palette 0, tiles 0x1C8 / 0x1CA): before the
 // white-flash rule, which would take it with the weaker class.
 GLOW_SPRITE(0, 0x1C8, 0x1CB, 0xFFFEu, PSP_GLOW_SPR_BOOM)
+// Ceres Ridley's fireballs (the same enemy projectile, $86:9642): drawn with whatever palette the room has put them in, so in any palette
+// while a Ridley is in the room (both Ridleys share the init routine $A6:A0F5).
+GLOW_SPRITE_IF(fnCeresRidley_Init, 8, 0x1C8, 0x1CB, 0xFFFEu, PSP_GLOW_SPR_BOOM)
 // The abilities: Samus's special palettes (bank $91 $D9B2..$DB93, tables in $9B) replace her suit palette: all her colours glow while one is on.
 GLOW_SAMUS_SPECIAL(0xFFFEu, PSP_GLOW_SPR_ABILITY)
 // A damaged enemy or boss is drawn with palette_index 0 on alternate frames while its flash timer runs ($A0 enemy drawing, flash_timer): OBJ
@@ -69,6 +74,10 @@ GLOW_ENEMY_SPRITE(fnGunshipTop_Init, 0x80, (1u << 9) | (1u << 10), PSP_GLOW_SHIP
 GLOW_ENEMY_SPRITE(fnGunshipBottom_Init, 0x80, (1u << 9) | (1u << 10), PSP_GLOW_SHIP_GREEN)
 GLOW_ENEMY_SPRITE(fnGunshipTop_Init, 0x80, 1u << 15, PSP_GLOW_SHIP_RED)
 GLOW_ENEMY_SPRITE(fnGunshipBottom_Init, 0x80, 1u << 15, PSP_GLOW_SHIP_RED)
+// Ridley (Ceres and Norfair: one init routine, $A6:A0F5; OBJ palette 7, $A6:E14F): the eye is the bright orange, colour 12 (031F; colour 13, 01DA, is
+// the darker orange). Which tiles it is drawn with is in the sprite graphics, not in the disassembly: if the glow is off, change the colour numbers.
+// His own tiles are the 0x100 after his first one.
+GLOW_ENEMY_SPRITE(fnCeresRidley_Init, 0x100, 1u << 12, PSP_GLOW_SPR_EYE)
 // To glow something else, add a line: GLOW_SPRITE(5, first_tile, last_tile, (1u << 2) | (1u << 3), PSP_GLOW_SPRITES)
 // or, for an enemy: GLOW_ENEMY_SPRITE(fn<Name>_Init, 0x40, 1u << 6, PSP_GLOW_SPRITES)
 

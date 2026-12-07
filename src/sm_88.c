@@ -2444,6 +2444,8 @@ void HdmaobjPreInstr_BombTorizoHazeColorMathBgColor(uint16 k) {  // 0x88DD43
 #endif
 }
 
+unsigned CeresRidley_PspHazeLevel(void);  // sm_a6.c
+
 void FxTypeFunc_2C_Haze(void) {  // 0x88DDC7
   static const SpawnHdmaObject_Args unk_88DDD4 = { 0x40, 0x32, 0xded3 };
   static const SpawnHdmaObject_Args unk_88DDDD = { 0x40, 0x32, 0xdeeb };
@@ -2476,12 +2478,25 @@ void sub_88DE18(uint16 k, uint16 a) {  // 0x88DE18
 // the state machine are untouched, so timing and every other effect of the haze object are as in the game.
 static void PspHazeLight(uint16 k) {
   const int v = (uint8)k >> 1;
-  unsigned mask = (uint8)hdma_object_B[v];
-  // Ceres Ridley's room: the escape timer starts (Ridley_Func_58 sets timer_status and the Ceres boss bit together) and the alarm sounds, but
-  // the room keeps the blue haze object it spawned with. Light it with the alarm's red from that moment, as every later Ceres room is.
-  if (mask == 0x80 && (CheckBossBitForCurArea(1) & 1))
-    mask = 0x20;
-  PspRenderer_SetHazeLight(hdma_object_A[v], mask);
+  unsigned mask = (uint8)hdma_object_B[v], level = 16;
+  static uint16 red_in;  // frames the red alarm light has been on in Ceres Ridley's room
+  // Ceres Ridley's room keeps the blue haze object it spawned with. The blue light fades out as Ridley's getaway ends (the room's palettes
+  // fade to the escape's dark ones then, CeresRidley_PspHazeLevel) and is off through the cutscene; when the escape timer starts and the alarm
+  // sounds (Ridley_Func_58 sets timer_status and the Ceres boss bit together) the red light swells in, as it does in every later Ceres room.
+  if (mask == 0x80) {
+    if (CheckBossBitForCurArea(1) & 1) {
+      mask = 0x20;
+      if (red_in < 60)
+        red_in++;
+      level = red_in * 16u / 60u;
+    } else {
+      red_in = 0;
+      level = CeresRidley_PspHazeLevel();
+    }
+  } else {
+    red_in = 0;
+  }
+  PspRenderer_SetHazeLight(level, mask);
 }
 #define HAZE_TABLE_VALUE(r20, v1) (r20)
 #else
