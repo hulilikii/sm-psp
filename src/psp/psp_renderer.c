@@ -6498,10 +6498,16 @@ static void GlowLog(int why, int srow0) {
 
 /* The Mode 7 plane's tiles that hold a pixel of colour index lo..hi (psp_glow_list.h, GLOW_M7_COLOURS), as one box of plane pixels. A Mode 7
  * VRAM word is a tile map cell in its low byte (word = y * 128 + x) and a tile pixel in its high byte (word = tile * 64 + row * 8 + column),
- * as ppu.c reads them. Tile 0 is the empty cell and the field outside the plane, so it never counts. The result is kept for 64 frames. */
+ * as ppu.c reads them. Tile 0 is the empty cell and the field outside the plane, so it never counts.
+ * The colour indices are shared with other art (Ceres Station's elevator shaft uses BG palette 2 colours 9..Eh for the beacon and for the
+ * orange / yellow of the platform and the machinery), so the box of all of them is a large part of the plane. The cells are therefore
+ * grouped (cells within 2 of each other are one group: a lamp, a platform) and the box is the LOWEST group of at least kMinPixels
+ * pixels of the colours: the beacon is the light below the elevator. The groups are logged (SM_PSP_LOG) to check the choice against a
+ * real run. The result is kept for 64 frames. */
 bool PspRenderer_M7ColourRect(unsigned lo, unsigned hi, int *x0, int *y0, int *x1, int *y1) {
-  enum { kSlots = 4, kRescan = 64 };
+  enum { kSlots = 4, kRescan = 64, kStack = 512, kMinPixels = 16, kReach = 2 };
   static struct { bool valid, found; uint16_t lo, hi, room; uint32_t frame; int16_t r[4]; } c[kSlots];
+  static uint8_t seen[0x4000 / 8];  /* cells already in a group (2 KB; the scan is not re-entered) */
   const unsigned room = GameRam16(0x79B);
   int i = 0;
   while (i < kSlots && !(c[i].valid && c[i].lo == lo && c[i].hi == hi))
@@ -6513,34 +6519,77 @@ bool PspRenderer_M7ColourRect(unsigned lo, unsigned hi, int *x0, int *y0, int *x
     c[i].valid = false;
   }
   if (!c[i].valid || c[i].room != room || g_frame - c[i].frame >= (uint32_t)kRescan) {
-    uint8_t hit[256];
-    memset(hit, 0, sizeof(hit));
+    uint8_t cnt[256];  /* pixels of colour lo..hi in each tile (at most 64) */
+    memset(cnt, 0, sizeof(cnt));
     for (int t = 1; t < 256; t++) {
       const uint16_t *w = &g_vram[t * 64];
+      unsigned n = 0;
       for (int k = 0; k < 64; k++) {
         const unsigned px = w[k] >> 8;
-        if (px >= lo && px <= hi) {
-          hit[t] = 1;
-          break;
+        n += (px >= lo && px <= hi);
+      }
+      cnt[t] = (uint8_t)n;
+    }
+    memset(seen, 0, sizeof(seen));
+    int bx0 = 0, by0 = 0, bx1 = 0, by1 = 0;
+    bool have = false;
+    unsigned bpx = 0;
+    for (int cell = 0; cell < 0x4000; cell++) {
+      if (!cnt[g_vram[cell] & 0xFF] || (seen[cell >> 3] >> (cell & 7) & 1u))
+        continue;
+      uint16_t st[kStack];  /* flood fill of one group */
+      int sp = 0;
+      int gx0 = 1 << 20, gy0 = 1 << 20, gx1 = -1, gy1 = -1;
+      unsigned gpx = 0;
+      seen[cell >> 3] |= (uint8_t)(1u << (cell & 7));
+      st[sp++] = (uint16_t)cell;
+      while (sp > 0) {
+        const int cur = st[--sp], cx = cur & 127, cy = cur >> 7;
+        const int tx = cx * 8, ty = cy * 8;
+        gx0 = tx < gx0 ? tx : gx0;
+        gy0 = ty < gy0 ? ty : gy0;
+        gx1 = tx + 8 > gx1 ? tx + 8 : gx1;
+        gy1 = ty + 8 > gy1 ? ty + 8 : gy1;
+        gpx += cnt[g_vram[cur] & 0xFF];
+        for (int dy = -kReach; dy <= kReach; dy++) {
+          for (int dx = -kReach; dx <= kReach; dx++) {
+            const int nx = cx + dx, ny = cy + dy;
+            if (nx < 0 || nx > 127 || ny < 0 || ny > 127)
+              continue;
+            const int nc = ny * 128 + nx;
+            if (sp >= kStack || !cnt[g_vram[nc] & 0xFF] || (seen[nc >> 3] >> (nc & 7) & 1u))
+              continue;  /* a full stack leaves the cell unmarked: it becomes a group of its own */
+            seen[nc >> 3] |= (uint8_t)(1u << (nc & 7));
+            st[sp++] = (uint16_t)nc;
+          }
         }
       }
-    }
-    int bx0 = 1 << 20, by0 = 1 << 20, bx1 = -1, by1 = -1;
-    for (int cell = 0; cell < 0x4000; cell++) {
-      if (!hit[g_vram[cell] & 0xFF])
+#if SM_PSP_LOG
+      {
+        static unsigned nlog;
+        if (nlog < 48) {
+          nlog++;
+          PspLog("glow: m7 colours %02x..%02x room=%04x group x=%d..%d y=%d..%d px=%u", lo, hi, room, gx0, gx1, gy0, gy1, gpx);
+        }
+      }
+#endif
+      if (gpx < (unsigned)kMinPixels)
         continue;
-      const int tx = (cell & 127) * 8, ty = (cell >> 7) * 8;
-      bx0 = tx < bx0 ? tx : bx0;
-      by0 = ty < by0 ? ty : by0;
-      bx1 = tx + 8 > bx1 ? tx + 8 : bx1;
-      by1 = ty + 8 > by1 ? ty + 8 : by1;
+      if (!have || gy1 > by1 || (gy1 == by1 && gpx > bpx)) {  /* the lowest group; the larger one when level */
+        have = true;
+        bx0 = gx0;
+        by0 = gy0;
+        bx1 = gx1;
+        by1 = gy1;
+        bpx = gpx;
+      }
     }
     c[i].valid = true;
     c[i].lo = (uint16_t)lo;
     c[i].hi = (uint16_t)hi;
     c[i].room = (uint16_t)room;
     c[i].frame = g_frame;
-    c[i].found = bx1 > bx0 && by1 > by0;
+    c[i].found = have;
     c[i].r[0] = (int16_t)bx0;
     c[i].r[1] = (int16_t)by0;
     c[i].r[2] = (int16_t)bx1;
