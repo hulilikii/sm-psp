@@ -1588,8 +1588,14 @@ void CeresRidley_Func_22(void) {  // 0xA6A971
 // the one it loads when you come back) is tileset 14h, "White Ceres Ridley's room": the same tiles, its own palette. So that the tiles darken as the
 // blue haze light fades out, all BG palettes are crossfaded over the wait from what they are to that palette (palette buffer only: the timer, the
 // final writes and everything else are the game's own), and CeresRidley_PspHazeLevel gives sm_88.c the blue light's level.
-static uint16 g_retreat_from[128], g_retreat_to[128];
+// The door is a sprite (enemy $E23F, parameter 3: sprite palette 2); the room you come back to gives it the escape colours $A6:F50E, so sprite
+// palette 2 is faded to those. Entries 0..127 below are CGRAM 0..127, entries 128..143 are CGRAM 160..175.
+static uint16 g_retreat_from[128 + 16], g_retreat_to[128 + 16];
 static bool g_retreat_ok;
+
+static inline int CeresRidley_RetreatCgram(int i) {
+  return i < 128 ? i : 160 + (i - 128);
+}
 
 static void CeresRidley_RetreatFadeStart(void) {
   static uint8 pal[0x400];  // the decompressed palette is at most 200h bytes (the game decompresses it to $7E:C200..C3FF); the rest is margin
@@ -1599,9 +1605,10 @@ static void CeresRidley_RetreatFadeStart(void) {
     return;
   const TileSet *TS = get_TileSet(((const unaligned_uint16 *)RomFixedPtr(0x8fe7a7))[gs]);  // $8F:E7A7: tileset pointers
   DecompressToMem(Load24(&TS->palette_ptr), pal);
-  for (int i = 0; i < 128; i++) {
-    g_retreat_from[i] = palette_buffer[i];
-    g_retreat_to[i] = GET_WORD(pal + 2 * i);
+  const uint8 *door = RomFixedPtr(0xa6f50c);  // $A6:F50C: the Ceres door's palette during the escape
+  for (int i = 0; i < 128 + 16; i++) {
+    g_retreat_from[i] = palette_buffer[CeresRidley_RetreatCgram(i)];
+    g_retreat_to[i] = i < 128 ? GET_WORD(pal + 2 * i) : GET_WORD(door + 2 * (i - 128));
   }
   g_retreat_ok = true;
 }
@@ -1609,7 +1616,7 @@ static void CeresRidley_RetreatFadeStart(void) {
 static void CeresRidley_RetreatFadeStep(unsigned t) {  // t = 1..64 of 64: how far toward the white room's palette
   if (!g_retreat_ok)
     return;
-  for (int i = 1; i < 128; i++) {
+  for (int i = 1; i < 128 + 16; i++) {
     if ((i & 15) == 0)  // colour 0 of a palette is transparent
       continue;
     const uint16 a = g_retreat_from[i], b = g_retreat_to[i];
@@ -1618,8 +1625,17 @@ static void CeresRidley_RetreatFadeStep(unsigned t) {  // t = 1..64 of 64: how f
       const int ca = (a >> sh) & 31, cb = (b >> sh) & 31;
       c |= (uint16)((ca + ((cb - ca) * (int)t) / 64) << sh);
     }
-    palette_buffer[i] = c;
+    palette_buffer[CeresRidley_RetreatCgram(i)] = c;
   }
+}
+
+// The walls' colours (BG palette 2, colours 1..8) as the white room has them. The game rewrites those, and sprite palette 7 (the cutscene's
+// own wall sprites), with the blue ones ($A6:AA01) when the wait ends.
+static void CeresRidley_RetreatWalls(unsigned cgram) {
+  if (!g_retreat_ok)
+    return;
+  for (int i = 0; i < 8; i++)
+    palette_buffer[cgram + i] = g_retreat_to[33 + i];
 }
 
 // The blue haze light's level (0..16) in the Ceres Ridley room: full, fading out over the wait before the escape palettes, none after them
@@ -1657,6 +1673,10 @@ void CeresRidley_Func_23(void) {  // 0xA6A9A0
     WriteColorsToPalette(0xA2, 0xa6, addr_word_A6A9E3, 0xF);
     WriteColorsToPalette(0x42, 0xa6, addr_word_A6AA01, 8);
     WriteColorsToPalette(0x1E2, 0xa6, addr_word_A6AA01, 8);
+#if SM_PSP_GE_HAZE_LIGHT
+    CeresRidley_RetreatWalls(33);   // BG palette 2
+    CeresRidley_RetreatWalls(241);  // sprite palette 7
+#endif
   }
 #if SM_PSP_GE_HAZE_LIGHT
   else {
@@ -1700,6 +1720,10 @@ void CeresRidley_Func_27(void) {  // 0xA6AA54
   reg_BG1VOFS = 32;
   E->cry_var_30 = 2048;
   E->cry_var_31 = 1024;
+#if SM_PSP_GE_HAZE_LIGHT
+  // Mode 7 now: BG2's walls are not shown, and BG palette 2 colours 1..7 are Mode 7 Ridley's. Give them back the game's values.
+  WriteColorsToPalette(0x42, 0xa6, addr_word_A6AA01, 8);
+#endif
 }
 
 void HandleCeresRidleyGetawayCutscene(void) {  // 0xA6AAAF
@@ -1722,6 +1746,9 @@ void CeresRidley_Func_28(void) {  // 0xA6AABD
   if (g_word_A6AE4D[v2] == 0xFFFF) {
     ++E->cry_var_32;
     reg_BGMODE_fake = 9;
+#if SM_PSP_GE_HAZE_LIGHT
+    CeresRidley_RetreatWalls(33);  // BG2 is back
+#endif
     reg_M7SEL = 0;
     reg_M7A = 0;
     reg_M7B = 0;

@@ -395,14 +395,16 @@ static bool PspGlow_M7Screen(PspGlowBox *out, int px0, int py0, int px1, int py1
   const float det = (float)A * (float)D - (float)B * (float)C;
   if (det > -256.0f && det < 256.0f)  // no inverse
     return false;
+  // The 1024 pixel plane repeats and the picture shows less than 512 pixels of it around its centre (128, 112): the rectangle's first corner is
+  // taken to the repeat nearest that centre and the other corners keep their distance from it. (Wrapping every corner on its own splits a rectangle
+  // that crosses the wrap point into two copies about 1000 pixels apart: a box over the whole picture, flashing as the scroll or the rotation passes.)
+  const int XC = X0 + A * 128 + B * 112, YC = Y0 + C * 128 + D * 112;  // the texture position of the picture's centre
+  const int dX0 = (((px0 * 256 - XC) + 0x20000) & 0x3FFFF) - 0x20000, dY0 = (((py0 * 256 - YC) + 0x20000) & 0x3FFFF) - 0x20000;
   float fx0 = 1e9f, fy0 = 1e9f, fx1 = -1e9f, fy1 = -1e9f;
   for (int k = 0; k < 4; k++) {
-    const int px = (k & 1) ? px1 : px0, py = (k & 2) ? py1 : py0;
-    int dX = px * 256 - X0, dY = py * 256 - Y0;
-    dX = ((dX + 0x10000) & 0x3FFFF) - 0x10000;  // the 1024 pixel plane wraps; the picture spans about 0..0x30000 from its origin
-    dY = ((dY + 0x10000) & 0x3FFFF) - 0x10000;
-    const float x = ((float)D * (float)dX - (float)B * (float)dY) / det;
-    const float y = ((float)A * (float)dY - (float)C * (float)dX) / det;
+    const int dX = dX0 + ((k & 1) ? (px1 - px0) * 256 : 0), dY = dY0 + ((k & 2) ? (py1 - py0) * 256 : 0);
+    const float x = ((float)D * (float)dX - (float)B * (float)dY) / det + 128.0f;
+    const float y = ((float)A * (float)dY - (float)C * (float)dX) / det + 112.0f;
     fx0 = x < fx0 ? x : fx0;
     fx1 = x > fx1 ? x : fx1;
     fy0 = y < fy0 ? y : fy0;

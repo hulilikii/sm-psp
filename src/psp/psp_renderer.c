@@ -182,6 +182,10 @@ enum {
   kVramGlow1 = kVramTintEnd, kVramGlow2 = kVramGlow1 + kGlowW1 * kGlowW1 * 4, kVramGlow3 = kVramGlow2 + kGlowW2 * kGlowW2 * 4,
   kVramGlowEnd = kVramGlow3 + kGlowS3 * kGlowW3 * 4,
 };
+/* Scratch for the subscreen's emitters: the scene depth buffer's memory, free once GlowPrep has made its last depth-tested draw into the
+ * emitter image (every scene clears it again). 256 wide, 5650, 8 KB aligned. */
+enum { kVramGlowSub = 512 * 272 * 4 };
+_Static_assert(kVramGlowSub % 8192 == 0 && kGameWidth * kGameHeight * 2 <= 512 * 272 * 2, "glow subscreen scratch");
 _Static_assert(kVramGlow1 % 2048 == 0 && kVramGlow2 % 2048 == 0 && kVramGlow3 % 2048 == 0 && kVramGlowEnd <= 2 * 1024 * 1024,
                "glow buffers do not fit the eDRAM");
 
@@ -427,12 +431,7 @@ static int g_nobjseg;
 typedef struct ObjRec { uint16_t first, n; uint8_t k, pal; } ObjRec;
 static ObjRec g_objrec[128 * kMaxObjBands * 2];
 static int g_nobjrec;
-/* The subscreen's sprites (water rooms and other colour math with sprites on the subscreen: the main geometry has none) a second time, at
- * the scene rectangle's offset, for the glow: it draws into the draw buffer, not into the subscreen target. One band, one span: one record
- * per sprite. */
-static ObjSeg g_sgobjseg[128];
-static int g_nsgobjseg;
-static BgVert *g_sgobjbase;
+/* The subscreen's sprites (records into g_sobjbase, the subscreen target's geometry). One band, one span: one record per sprite. */
 static ObjRec g_sobjrec[128];
 static int g_nsobjrec;
 #endif
@@ -2164,6 +2163,7 @@ static uint16_t g_img_cw[kImgSlots][kImgCells];         /* tilemap word each ima
 static uint32_t g_img_cv[kImgSlots][kImgCells];         /* tile version it was built from, 0xffffffff = invalid */
 static uint32_t g_climg[kImgSlots][2][256] __attribute__((aligned(64)));
 static uint16_t g_climg_stamp[kImgSlots];
+static uint32_t g_climgv[2][256] __attribute__((aligned(64)));  /* the lava glow of a layer-3 image: g_climg through its class */
 static uint8_t *g_img_tex[kImgSlots];                   /* uncached VRAM */
 static bool g_img_ok = SM_PSP_LAYER_IMG;                /* cleared if the first verified frames differ from software */
 static bool g_imgh_ok = SM_PSP_LAYER_IMG >= 2;          /* gate 5m: 32x64 tilemaps; cleared if the first verified such frames differ */
@@ -2328,6 +2328,7 @@ enum { kDsMaxWaitB = 8, kDsMaxHaveA = 4 };
 CASSERT(kImgBytes >= 256 * 256 * 2);  /* a snapshot is described to the GE as 256x256 RGB565 and must fit its slot */
 static uint8_t g_ds_state, g_ds_frames, g_ds_dir, g_ds_n;  /* g_ds_n: slide length in steps (DsStepsForSpeed) */
 static uint16_t g_ds_step;
+static bool g_ds_walkin;  /* the slide has ended: the walk-in frames (still game state $B) keep the glow */
 static int16_t g_ds_align;
 static bool g_ds_ok, g_ds_saved_img_ok, g_ds_saved_imgh_ok, g_ds_saved_skip_ok;
 
@@ -2418,6 +2419,7 @@ void PspRenderer_DoorSnapArm(unsigned direction) {
   g_ds_saved_skip_ok = g_img_skip_ok;
   g_img_ok = g_imgh_ok = g_img_skip_ok = false;  /* no layer image (main or subscreen) may use either slot */
   g_ds_state = kDsArmed;
+  g_ds_walkin = false;
   g_ds_frames = 0;
 #else
   (void)direction;
@@ -2477,6 +2479,7 @@ bool PspRenderer_DoorSnapHold(void) {
      * destination; the frame after it is the first live one. */
     if (g_ds_step >= (unsigned)g_ds_n) {
       DoorSnapRelease();
+      g_ds_walkin = true;
       return false;
     }
     g_ds_step++;
@@ -3631,7 +3634,7 @@ static int BuildObjGeom(const ObjBand *bands, int nb, int ox, int oy, ObjSeg *se
   int sa[kMaxObjBands][2], sb[kMaxObjBands][2], ns[kMaxObjBands];
   *base_out = NULL;
 #if SM_PSP_GE_GLOW
-  ObjRec *rec = segs == g_objseg ? g_objrec : segs == g_sgobjseg ? g_sobjrec : NULL;  /* the sprite records the glow draws from */
+  ObjRec *rec = segs == g_objseg ? g_objrec : segs == g_sobjseg ? g_sobjrec : NULL;  /* the sprite records the glow draws from */
   int *nrec = segs == g_objseg ? &g_nobjrec : &g_nsobjrec;
   const int caprec = segs == g_objseg ? (int)(sizeof(g_objrec) / sizeof(g_objrec[0])) : (int)(sizeof(g_sobjrec) / sizeof(g_sobjrec[0]));
   if (rec)
@@ -6250,6 +6253,7 @@ static int8_t g_glow_sprr[128];  /* per sprite of g_spr: the rule it matches, -1
 static uint32_t g_clutrule[kGlowRuleMax][8][16] __attribute__((aligned(64)));
 static int g_glow_nbox, g_glow_ux0, g_glow_uy0, g_glow_ux1, g_glow_uy1;
 static bool g_glow_obj, g_glow_bg3, g_glow_live;
+static bool g_glow_in_list;  /* GlowPrep is already in the open list (FrameListStart clears it) */
 static bool g_glow_wide;  /* a lightning strike is lit this frame: ComposeGlowAdd adds the wider halo */
 #if SM_PSP_LOG
 static unsigned g_glow_probe_room;
@@ -6259,7 +6263,23 @@ static TileVert *g_glow_vc;  /* the two additive quads of the last step, built i
 static void DrawBgPass(int l, int pr);
 static void DrawObjSegs(const ObjSeg *segs, int n, const BgVert *base, int bright, bool only_excluded, int mathmask);
 
-static inline bool GlowStateOk(void) { return g_glow_ok && GameRam16(0x998) == 8; /* kGameState_8_MainGameplay */ }
+static inline bool GlowStateOk(void) {
+  if (!g_glow_ok)
+    return false;
+  const unsigned gs = GameRam16(0x998);
+  if (gs == 8) {  /* kGameState_8_MainGameplay */
+#if SM_PSP_DOOR_SNAP
+    g_ds_walkin = false;
+#endif
+    return true;
+  }
+#if SM_PSP_DOOR_SNAP
+  /* the door slide: the frames up to and including the two that are snapshotted, and Samus's walk-in after it */
+  if (g_ds_state == kDsArmed || g_ds_state == kDsHaveA || g_ds_state == kDsWaitB || (g_ds_walkin && gs == 0x0B))
+    return true;
+#endif
+  return false;
+}
 /* The Ceres Station explosion (cinematic functions $8B:C345, $C5CA, $C610: the build-up, the explosions, the gunship leaving) glows through
  * its explosion sprites only, as the gameplay explosions do (SPR_BOOM). The same functions run in the opening cinematic (game state 1), after
  * the self-destruct (state 34, CeresGoesBoom) and when the time is up (state 37, CeresGoesBoomWithSamus). No glow for the gunships (flying to
@@ -6503,7 +6523,7 @@ static void GlowLog(int why, int srow0) {
   nlog++;
   PspLog("glow: why=%d room=%04x area=%02x gs=%04x fx=%04x ok=%d boxes=%d obj=%d(n=%d seg=%d rules=%d hit=%d) sub=%d/%d ms=%d bg3=%d srow0=%d f=%u", why, room,
          (unsigned)g_ram[0x79F], (unsigned)GameRam16(0x998), (unsigned)GameRam16(0x196E), (int)g_glow_ok, g_glow_nbox, (int)g_glow_obj, g_glow_obj_n,
-         g_nobjseg, g_glow_nrule, g_glow_nhit, g_nsgobjseg, g_nsobjrec, (int)g_frame_multisub, (int)g_glow_bg3, srow0, (unsigned)g_frame);
+         g_nobjseg, g_glow_nrule, g_glow_nhit, g_nsobjseg, g_nsobjrec, (int)g_frame_multisub, (int)g_glow_bg3, srow0, (unsigned)g_frame);
 }
 #endif
 
@@ -6629,7 +6649,7 @@ static bool GlowCollect(int srow0, bool ge_scene) {
   if (!GlowStateOk()) {
 #if SM_PSP_GE_GLOW_SRC & 1
     g_glow_nrule = g_glow_nhit = 0;
-    if (ge_scene && GlowCineBoomOn() && ((g_nobjseg > 0 && g_nobjrec > 0) || (g_nsgobjseg > 0 && g_nsobjrec > 0))) {  /* the Ceres explosion: its sprites */
+    if (ge_scene && GlowCineBoomOn() && ((g_nobjseg > 0 && g_nobjrec > 0) || (g_nsobjseg > 0 && g_nsobjrec > 0))) {  /* the Ceres explosion: its sprites */
       for (int i = 0; i < (int)(sizeof(kGlowCineRules) / sizeof(kGlowCineRules[0])) && g_glow_nrule < kGlowRuleMax; i++)
         g_glow_rule[g_glow_nrule++] = kGlowCineRules[i];
       for (int i = 0; i < g_glow_obj_n && i < 128; i++) {
@@ -6725,9 +6745,9 @@ static bool GlowCollect(int srow0, bool ge_scene) {
         GlowAddLight(0, srow0, kGameWidth, kSrcRows, srow0, PSP_GLOW_RAIN);
         g_glow_wide = true;
       }
-    } else if (ge_scene && (fx == 0x02 || fx == 0x04) && surf < 0x4000 && !g_img_on[2] && !g_mos[2].on) {  /* lava, acid: the layer-3 pixels */
+    } else if (ge_scene && fx == 0x02 && surf < 0x4000 && (int)surf - cy - 8 < kSrcRows && !g_mos[2].on) {  /* lava (not acid): the layer-3 pixels, tiles or image */
       g_glow_bg3 = true;
-      GlowBBox(0, (int)surf - cy > 32 ? (int)surf - cy : 32, kGameWidth, kSrcRows, srow0);
+      GlowBBox(0, (int)surf - cy - 8 > 32 ? (int)surf - cy - 8 : 32, kGameWidth, kSrcRows, srow0);  /* 8: the surface waves */
     }
 #if SM_PSP_LOG
     if (fx == 0x02 || fx == 0x04) {  /* once per room: what a lava / acid room gives the glow (GE scene or fallback, the layer-3 path, the sprite geometry) */
@@ -6737,7 +6757,7 @@ static bool GlowCollect(int srow0, bool ge_scene) {
         last_room = room;
         nlog++;
         PspLog("glow: lava room=%04x fx=%04x ge=%d surf=%04x cy=%d img3=%d mos3=%d bg3=%d obj=%d/%d sub=%d/%d ms=%d f=%u", room, fx, (int)ge_scene, surf, cy,
-               (int)g_img_on[2], (int)g_mos[2].on, (int)g_glow_bg3, g_nobjseg, g_nobjrec, g_nsgobjseg, g_nsobjrec, (int)g_frame_multisub, (unsigned)g_frame);
+               (int)g_img_on[2], (int)g_mos[2].on, (int)g_glow_bg3, g_nobjseg, g_nobjrec, g_nsobjseg, g_nsobjrec, (int)g_frame_multisub, (unsigned)g_frame);
       }
     }
 #endif
@@ -6745,7 +6765,7 @@ static bool GlowCollect(int srow0, bool ge_scene) {
 #endif
 #if SM_PSP_GE_GLOW_SRC & 1
   g_glow_nrule = g_glow_nhit = 0;
-  if (ge_scene && ((g_nobjseg > 0 && g_nobjrec > 0) || (g_nsgobjseg > 0 && g_nsobjrec > 0))) {  /* only the whitelisted sprites (psp_glow_list.h) emit */
+  if (ge_scene && ((g_nobjseg > 0 && g_nobjrec > 0) || (g_nsobjseg > 0 && g_nsobjrec > 0))) {  /* only the whitelisted sprites (psp_glow_list.h) emit */
     PspGlowSprRule rl[kGlowRuleMax];
     const int nr = PspGlow_SpriteRules(rl, kGlowRuleMax);
     for (int i = 0; i < nr; i++)
@@ -6981,14 +7001,16 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
     for (int b = 0; b < g_glow_nlt; b++)
       used |= 1u << g_glow_lt[b].cls;
     GlowBuildClasses(used, gmax);
+    if (g_glow_bg3 && g_img_on[2]) {
+      const GlowCls *cl = &kGlowCls[PSP_GLOW_LAVA];
+      for (int pr = 0; pr < 2; pr++)
+        for (int e = 0; e < 256; e++)
+          g_climgv[pr][e] = GlowClassEntry(g_climg[1][pr][e], cl->lights, cl->thr, cl->gain * 256 / gmax);
+      sceKernelDcacheWritebackRange(g_climgv, sizeof(g_climgv));
+    }
     if (g_glow_obj) {  /* the whitelisted sprites, each through its rule's colours */
       GlowBuildRules(gmax);
       GlowDrawSprites(g_objrec, g_nobjrec, g_objbase);
-      if (g_nsobjrec > 0 && g_nsgobjseg > 0) {  /* the subscreen's sprites: this buffer has no marker of their own (the main geometry has none), but it has the main layers'. */
-        sceGuDepthFunc(GU_GEQUAL);  /* GEQUAL: a sprite shows unless a main layer of a higher level covers it, so a foreground wall hides its glow */
-        GlowDrawSprites(g_sobjrec, g_nsobjrec, g_sgobjbase);
-        sceGuDepthFunc(GU_EQUAL);
-      }
     }
     if (g_glow_bg3) {  /* rows 32.. only: the HUD is layer 3 too */
       g_clut_var = PSP_GLOW_LAVA + 1;
@@ -7082,6 +7104,46 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
       sceGuBlendFunc(GU_REVERSE_SUBTRACT, GU_FIX, GU_FIX, 0x00ffffffu, (uint32_t)sc * 0x010101u);
       GeDraw(kVtColor, 2, q);
     }
+  }
+  /* The subscreen's sprites (layer blends $18 / $1E: lava, acid and some water rooms have BG1, BG2 and the sprites there). Drawn with
+   * EQUAL against the subscreen composite's own depth buffer, which still holds its markers, so a floor or wall tile that hides a sprite
+   * hides its light too. That buffer has the target's coordinates (256 wide, origin 0,0): draw into the scratch with the same ones, then
+   * merge into the emitter image with MAX (a sprite that is on both screens is not doubled). Last: the scratch is the scene's depth. */
+  if (g_glow_obj && g_nsobjseg > 0 && g_nsobjrec > 0) {
+    TileVert *sv = sceGuGetMemory((int)(2 * COMPOSE_STRIPS(kGameWidth) * sizeof(TileVert)));
+    ColorVert *clr = sceGuGetMemory(2 * sizeof(ColorVert));
+    clr[0] = (ColorVert){0xff000000u, 0, 0, 0};
+    clr[1] = (ColorVert){0xff000000u, kGameWidth, kSrcRows, 0};
+    sceGuDisable(GU_BLEND);
+    sceGuDisable(GU_TEXTURE_2D);
+    sceGuDrawBufferList(GU_PSM_5650, (void *)(uintptr_t)kVramGlowSub, 256);
+    sceGuDepthBuffer((void *)kVramSubZ, 256);
+    GlowScissor(0, 0, kGameWidth, kSrcRows);
+    GeDraw(kVtColor, 2, clr);  /* depth test off: no depth is written */
+    sceGuEnable(GU_TEXTURE_2D);
+    sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGBA);
+    sceGuTexFilter(GU_NEAREST, GU_NEAREST);
+    sceGuEnable(GU_ALPHA_TEST);
+    sceGuAlphaFunc(GU_GREATER, 0, 0xff);
+    sceGuEnable(GU_DEPTH_TEST);
+    sceGuDepthFunc(GU_EQUAL);
+    sceGuDepthMask(GU_TRUE);  /* GU_TRUE masks depth writes */
+    GlowDrawSprites(g_sobjrec, g_nsobjrec, g_sobjbase);
+    sceGuDepthMask(GU_FALSE);
+    sceGuDisable(GU_DEPTH_TEST);
+    sceGuDisable(GU_ALPHA_TEST);
+    sceGuDrawBufferList(GU_PSM_5650, (void *)(uintptr_t)g_draw_off, 512);
+    sceGuDepthBuffer((void *)(512 * 272 * 4), 512);
+    GlowScissor(kLeft, kTop + srow0, kLeft + kGameWidth, kTop + kSrcRows);
+    sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
+    sceGuTexMode(GU_PSM_5650, 0, 0, GU_FALSE);
+    sceGuTexImage(0, 256, 256, 256, g_vram_u + kVramGlowSub);
+    sceGuTexFlush();
+    sceGuTexSync();  /* the scratch has been rendered by the GE */
+    sceGuEnable(GU_BLEND);
+    sceGuBlendFunc(GU_MAX, GU_FIX, GU_FIX, 0, 0);
+    GeDraw(kVtTile, ComposeQuadStrips(sv, 0.0f, 0.0f, (float)kGameWidth, (float)kSrcRows, kLeft, kTop, kGameWidth, kSrcRows), sv);
+    sceGuDisable(GU_BLEND);
   }
 
   /* 1. bright pass: half resolution */
@@ -7212,6 +7274,44 @@ static void ComposeGlowAdd(const ComposeSrc *s, int srow0) {
   sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
   sceGuTexFilter(GU_LINEAR, GU_LINEAR);
 }
+
+#if SM_PSP_DOOR_SNAP
+/* A door snapshot slides over the composition, so the glow added there is under it: the same light is added to the snapshot itself
+ * (256x192 RGB565, source rows 32-223), right after the scene was copied into it. Reads the glow targets, writes the slot only. */
+static void DsBakeGlow(const ComposeSrc *s, int slot) {
+  if (!g_glow_live)
+    return;
+  const int h = kSrcRows - kHudRowsMax;
+  TileVert *v = sceGuGetMemory((int)(2 * 2 * COMPOSE_STRIPS(kGameWidth) * sizeof(TileVert)));
+  const int n3 = ComposeQuadStrips(v, 0.5f / 8, 0.5f / 8, 255.5f / 8, ((float)h - 0.5f) / 8, 0, 0, kGameWidth, h);
+  sceGuDrawBufferList(GU_PSM_5650, (void *)(uintptr_t)(kVramImg0 + slot * kImgBytes), kGameWidth);
+  GlowScissor(0, 0, kGameWidth, h);
+  sceGuEnable(GU_TEXTURE_2D);
+  sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
+  sceGuTexFilter(GU_LINEAR, GU_LINEAR);
+  sceGuTexMode(GU_PSM_8888, 0, 0, GU_FALSE);
+  sceGuTexImage(0, kGlowW3, kGlowW3, kGlowS3, g_vram_u + kVramGlow3);
+  sceGuTexFlush();
+  sceGuTexSync();
+  sceGuEnable(GU_BLEND);
+  sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, 0x00ffffffu, 0x00ffffffu);
+  GeDraw(kVtTile, n3, v);
+#if SM_PSP_GE_GLOW_CORE > 0
+  const int n1 = ComposeQuadStrips(v + n3, 0.5f / 2, 0.5f / 2, 255.5f / 2, ((float)h - 0.5f) / 2, 0, 0, kGameWidth, h);
+  sceGuTexImage(0, kGlowW1, kGlowW1, kGlowW1, g_vram_u + kVramGlow1);
+  sceGuTexFlush();
+  sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, (uint32_t)(SM_PSP_GE_GLOW_CORE * 255 / 100) * 0x010101u, 0x00ffffffu);
+  GeDraw(kVtTile, n1, v + n3);
+#endif
+  sceGuDisable(GU_BLEND);
+  sceGuDrawBufferList(GU_PSM_5650, (void *)(uintptr_t)g_draw_off, 512);
+  sceGuScissor(0, 0, kPspWidth, kPspHeight);
+  sceGuTexMode(s->psm, 0, 0, GU_FALSE);
+  sceGuTexImage(0, s->w, s->h, s->stride, s->ptr);
+  sceGuTexFlush();
+  sceGuTexSync();  /* the slot has been rendered by the GE: it is sampled next */
+}
+#endif
 #endif
 
 /* Appends the composition of the source image s (256 wide, rows 0-223 valid) to the open list: black panel, then Layout A
@@ -7416,6 +7516,7 @@ static void ComposeDraw(const ComposeSrc *s) {
   sceGuDisable(GU_TEXTURE_2D);
 #if SM_PSP_GE_GLOW
   GlowPrep(s, srow0);  /* while the draw buffer still holds the scene and its depth markers; leaves this state as it found it */
+  g_glow_in_list = true;
 #endif
   sceGuClearColor(0xff000000);
   sceGuClear(GU_COLOR_BUFFER_BIT);  /* the 60 px panels, and whatever the scene left outside the gameplay rectangle */
@@ -7463,6 +7564,9 @@ static void ComposeDraw(const ComposeSrc *s) {
     }
     g_ds_top_ready = false;
     sceGuTexSync();
+#if SM_PSP_GE_GLOW
+    DsBakeGlow(s, slot);
+#endif
     if (slot == 0) {
       g_ds_state = kDsHaveA;
     } else {
@@ -7657,6 +7761,9 @@ static uint32_t g_gl_aborts, g_gl_start_fail;  /* frame lists abandoned after a 
 
 /* Starts a frame list; false (logged, counted) if the GE would not take it: the caller draws nothing. */
 static bool FrameListStart(void *list, uint32_t cap, const char *what) {
+#if SM_PSP_GE_GLOW
+  g_glow_in_list = false;
+#endif
   if (GlStart(list, cap) >= 0)
     return true;
   if (g_gl_start_fail++ < 16)
@@ -7825,7 +7932,13 @@ static uint32_t ComposeBytesBound(uint32_t *mem_out, uint32_t *calls_out) {
   calls += kDsMaxCalls;
 #endif
 #if SM_PSP_GE_GLOW
-  if (GlowStateOk() || GlowCineBoomOn()) {  /* worst case of GlowPrep + ComposeGlowAdd: the box list is only known inside ComposeDraw */
+  /* GlowPrep already in this list (DsListFits, which runs inside ComposeDraw): it is counted in CurListUsed; only what follows is left */
+  const bool glow_built = g_glow_in_list;
+  if (GlowStateOk() || GlowCineBoomOn()) {  /* the subscreen pass, ComposeGlowAdd and DsBakeGlow beyond the sum below */
+    mem += GuMem(2 * COMPOSE_STRIPS(kGameWidth) * sizeof(TileVert)) + GuMem(2 * sizeof(ColorVert)) + GuMem(4 * COMPOSE_STRIPS(kGameWidth) * sizeof(TileVert));
+    calls += 72u;
+  }
+  if (!glow_built && (GlowStateOk() || GlowCineBoomOn())) {  /* worst case of GlowPrep + ComposeGlowAdd: the box list is only known inside ComposeDraw */
     mem += GuMem((uint32_t)(kGlowMaxBoxes * 2 * COMPOSE_STRIPS(kGameWidth) + 2 * COMPOSE_STRIPS(kGlowW1) + 4 * 2 * COMPOSE_STRIPS(kGlowW2) +
                             4 * 2 * COMPOSE_STRIPS(kGlowW3) + 4 * kComposeStrips + 4 + 8 * kComposeStrips) * sizeof(TileVert)) + GuMem((8 + 2 * kGlowMaxBoxes) * sizeof(ColorVert));
     calls += kGlowCalls + 3u * kGlowMaxBoxes + 8u;  /* + a blend function and a draw per box's class quad; + the lightning's four halo draws, a wrap, a blend function */
@@ -7848,6 +7961,7 @@ static uint32_t ComposeBytesBound(uint32_t *mem_out, uint32_t *calls_out) {
         for (int p = 0; p < 8; p++)
           if (g_geom[2][i][pr][p].n)
             calls += 6u;
+    calls += 20u;  /* ... or as an image: DrawImgPass per priority */
 #endif
   }
 #endif
@@ -8144,7 +8258,7 @@ static void DrawImgPass(int l, int pr) {
   int slot = l - 1, iw = g_img[slot].wide ? 512 : 256, ih = g_img[slot].high ? 512 : 256;
   PROF(g_c_clut++;)
   sceGuClutMode(GU_PSM_8888, 0, 0xff, 0);
-  sceGuClutLoad(32, g_climg[slot][pr]);
+  sceGuClutLoad(32, g_clut_var ? g_climgv[pr] : g_climg[slot][pr]);  /* g_clut_var: only the lava glow draws an image */
   sceGuTexMode(GU_PSM_T8, 0, 0, GU_FALSE);
   sceGuTexImage(0, iw, ih, iw, g_img_tex[slot]);
   sceGuTexFlush();  /* the image is updated by the CPU between frames */
@@ -9008,8 +9122,6 @@ static __attribute__((noinline)) bool DrawGeBody(void) {
 #if SM_PSP_GE_GLOW
   g_nobjrec = 0;
   g_nsobjrec = 0;
-  g_nsgobjseg = 0;
-  g_sgobjbase = NULL;
 #endif
   g_objbase = NULL;
   g_nsobjseg = 0;
@@ -9357,10 +9469,6 @@ static __attribute__((noinline)) bool DrawGeBody(void) {
   g_nobjseg = BuildObjGeom(g_objband, g_nobjband, kLeft, kTop, g_objseg, &g_objbase);
   ObjBand sband = {(uint16_t)s0, (uint16_t)s1, 0, 0, 0};
   g_nsobjseg = sobj ? BuildObjGeom(&sband, 1, 0, 0, g_sobjseg, &g_sobjbase) : 0;
-#if SM_PSP_GE_GLOW
-  if (g_nsobjseg > 0 && g_glow_ok)  /* the same sprites at the scene rectangle's offset, for the glow (GlowDrawSprites) */
-    g_nsgobjseg = BuildObjGeom(&sband, 1, kLeft, kTop, g_sgobjseg, &g_sgobjbase);
-#endif
 
   /* Mode 7 geometry (z = SNES level 5: above OBJ priority 0, below priorities 1-3). */
   g_m7v = NULL;
