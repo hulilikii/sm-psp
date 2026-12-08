@@ -138,8 +138,13 @@ GLOW_SAMUS_LOADING(0x31B0u, PSP_GLOW_SAMUS_LOADING)
 
 // Ceres Station elevator pad (the orange one Samus rides down at the start of the game): enemy projectile $A387, spritemaps $8D:B1BA / B1D0,
 // 4 sprites each, tiles $6C..$6E, palette bits 5 (common sprites), glows through its own class (PSP_GLOW_CERES_PAD: lights, low threshold: its colours are the dark orange / yellow of OBJ palette 5 colours 2..4). The platform tiles of the
-// rotating shaft room (Mode 7, $A6:F8F1) do not glow.
+// shaft room (Mode 7, $A6:F8F1) are the rule below.
 GLOW_SPRITE(5, 0x06C, 0x06E, 0xFFFEu, PSP_GLOW_CERES_PAD)
+// The same pad once it has arrived (Samus Y = $48): the pad sprite and the black concealer sprites ($A395, spritemap $8D:846D: tile $20, colour Fh,
+// which is 0 at the Ceres start, $82:8130) delete themselves ($86:A34A..A35C) and the Mode 7 platform shows: the 4 tile map cells at VRAM word $060E =
+// (14..17, 12), plane pixels 112..143 x 96..103, which $A6:F8F1 flips between light (68 69 69 78) and dark (8D 8E 8E 79) every other 2 frames. While the
+// pad rides down the concealer is drawn over it (black), so the picture has nothing bright there and nothing glows.
+GLOW_M7_RECT(0xDF45, 112, 96, 144, 104, PSP_GLOW_CERES_PAD_REST)
 
 // Ceres Station, the rotating elevator shaft (room $DF45, Mode 7: the plane is 1024 x 1024 pixels, 128 x 128 tiles).
 // The yellow beacon below it: the "elevator beacon" palette animation ($A6:F871, every 8 frames) rewrites BG palette 2 colours 9..Eh = CGRAM $29..$2E.

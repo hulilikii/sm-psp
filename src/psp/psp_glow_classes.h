@@ -34,6 +34,7 @@
 //   SAVE_FLASH  the save station's red and yellow lights while it saves
 //   SAMUS_LOADING Samus's green energy as she returns from a save (starting or loading a game)
 //   CERES_PAD   the Ceres Station elevator pad, the orange one Samus rides down at the start (sprites; a small one, so a low threshold)
+//   CERES_PAD_REST the Ceres Station platform once the pad has arrived (its Mode 7 tiles, from the picture: GLOW_K_ALL)
 //   CERES_BEACON   the Ceres Station elevator beacon, the yellow light below the platform (Mode 7, from the picture: GLOW_K_ALL)
 //   LAVA        the layer-3 pixels of lava and acid rooms
 //   RAIN        the lightning of a rain room: BG palette 5 colours 4..11 while it strikes   (always GLOW_K_ALL)
@@ -62,5 +63,6 @@ GLOW_CLASS(SPR_BOMB,   GLOW_K_LIGHTS,    0, 400)
 GLOW_CLASS(SPR_EYE,    GLOW_K_HOT,    0, 400)    // Ridley's orange eye (psp_glow_list.h picks its colour)    // the bomb ball: its own colours only (psp_glow_list.h picks them)
 GLOW_CLASS(SAVE_FLASH, GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(SAMUS_LOADING, GLOW_K_ALL, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)  // like SPR_ABILITY: Samus herself, from the picture's sprite colours
-GLOW_CLASS(CERES_BEACON, GLOW_K_ALL, 120, 400) 
+GLOW_CLASS(CERES_BEACON, GLOW_K_ALL, 48, 400)  // the yellow / orange pulse of the beacon: a low threshold, so the dim steps of the pulse still light
 GLOW_CLASS(CERES_PAD, GLOW_K_LIGHTS, 64, 400)  // a 28 x 8 pixel sprite: the ELEVATOR class (threshold 144) leaves almost nothing of its dark orange
+GLOW_CLASS(CERES_PAD_REST, GLOW_K_ALL, 48, 400)  // the platform at rest: the same strength as the pad sprite (CERES_PAD) on the way down
