@@ -63,6 +63,6 @@ GLOW_CLASS(SPR_BOMB,   GLOW_K_LIGHTS,    0, 400)
 GLOW_CLASS(SPR_EYE,    GLOW_K_HOT,    0, 400)    // Ridley's orange eye (psp_glow_list.h picks its colour)    // the bomb ball: its own colours only (psp_glow_list.h picks them)
 GLOW_CLASS(SAVE_FLASH, GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(SAMUS_LOADING, GLOW_K_ALL, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)  // like SPR_ABILITY: Samus herself, from the picture's sprite colours
-GLOW_CLASS(CERES_BEACON, GLOW_K_ALL, 48, 400)  // the yellow / orange pulse of the beacon: a low threshold, so the dim steps of the pulse still light
+GLOW_CLASS(CERES_BEACON, GLOW_K_ALL, 64, 300)  // the yellow / orange pulse of the beacon: a low threshold, so the dim steps of the pulse still light
 GLOW_CLASS(CERES_PAD, GLOW_K_LIGHTS, 64, 400)  // a 28 x 8 pixel sprite: the ELEVATOR class (threshold 144) leaves almost nothing of its dark orange
-GLOW_CLASS(CERES_PAD_REST, GLOW_K_ALL, 48, 400)  // the platform at rest: the same strength as the pad sprite (CERES_PAD) on the way down
+GLOW_CLASS(CERES_PAD_REST, GLOW_K_ALL, 64, 400)  // the platform at rest: the same strength as the pad sprite (CERES_PAD) on the way down

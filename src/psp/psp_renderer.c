@@ -6221,6 +6221,16 @@ static int GlowGainHw(void) {
 }
 typedef struct GlowBox { int16_t x0, y0, x1, y1; uint8_t cls; } GlowBox;
 static GlowBox g_glow_box[kGlowMaxBoxes];
+/* Mode 7 emitters (psp_glow_list.h, GLOW_M7_RECT_COLOURS): a box of g_glow_box whose pixels are not the scene copy's but those of a small
+ * RGB565 texture built on the CPU (GlowBuildMask): only the picture pixels that show the mask's plane rectangle with a colour index in its
+ * range. g_glow_boxmask[b]: the box's mask, -1 for a box of the scene copy. The textures are for the compose list's emitter pass only and are
+ * double-buffered by frame parity: the CPU writes the one the GE read the frame before (SM_PSP_ASYNC queues one frame), never the one it is
+ * reading. 64-byte aligned and sized, written back before the draw. */
+enum { kGlowMaskMax = 2, kGlowMaskDim = 64 };
+static int8_t g_glow_boxmask[kGlowMaxBoxes];
+static PspGlowM7Mask g_glow_mask[kGlowMaskMax];
+static int g_glow_nmask;
+static uint16_t g_glow_masktex[2][kGlowMaskMax][kGlowMaskDim * kGlowMaskDim] __attribute__((aligned(64)));
 /* The whitelist's "lights" things in view (src/psp/psp_glow_list.h): drawn from their own tiles / sprites, coloured pixels only */
 enum { kGlowLtMax = 16, kGlowListMax = 12 };  /* doors (<= kGlowDoorMax) and the whitelist's things */
 #ifndef SM_PSP_GE_GLOW_SAT
@@ -6316,6 +6326,7 @@ static void GlowAddBox(int x0, int y0, int x1, int y1, int srow0, int cls) {
   y1 = y1 > kSrcRows ? kSrcRows : y1;
   if (x1 <= x0 || y1 <= y0 || g_glow_nbox >= kGlowMaxBoxes)
     return;
+  g_glow_boxmask[g_glow_nbox] = -1;
   g_glow_box[g_glow_nbox++] = (GlowBox){(int16_t)x0, (int16_t)y0, (int16_t)x1, (int16_t)y1, (uint8_t)cls};
   GlowBBox(x0, y0, x1, y1, srow0);
 }
@@ -6606,6 +6617,7 @@ bool PspRenderer_M7ColourRect(unsigned lo, unsigned hi, int *x0, int *y0, int *x
 
 static bool GlowCollect(int srow0, bool ge_scene) {
   g_glow_nbox = 0;
+  g_glow_nmask = 0;
   g_glow_nlt = 0;
   g_glow_obj = g_glow_bg3 = false;
 #if SM_PSP_GE_HAZE_LIGHT
@@ -6680,6 +6692,20 @@ static bool GlowCollect(int srow0, bool ge_scene) {
         GlowAddBox(lb[i].x0, lb[i].y0, lb[i].x1, lb[i].y1, srow0, lm[i]);
       else if (ge_scene)  /* the lights are redrawn from the GE scene's geometry: not from a software frame */
         GlowAddLight(lb[i].x0, lb[i].y0, lb[i].x1, lb[i].y1, srow0, lm[i]);
+    }
+    PspGlowM7Mask mk[kGlowMaskMax];  /* the Mode 7 emitters: a box each, its pixels filled in GlowPrep */
+    const int nm = PspGlow_ListM7Masks(mk, kGlowMaskMax);
+    for (int i = 0; i < nm; i++) {
+      if (mk[i].cls >= PSP_GLOW_CLASS_COUNT || kGlowCls[mk[i].cls].lights || g_glow_nmask >= kGlowMaskMax)
+        continue;
+      if (mk[i].box.x1 - mk[i].box.x0 > kGlowMaskDim || mk[i].box.y1 - mk[i].box.y0 > kGlowMaskDim)  /* a rotation made it too big for its texture */
+        continue;
+      const int b = g_glow_nbox;
+      GlowAddBox(mk[i].box.x0, mk[i].box.y0, mk[i].box.x1, mk[i].box.y1, srow0, mk[i].cls);
+      if (g_glow_nbox > b) {
+        g_glow_boxmask[b] = (int8_t)g_glow_nmask;
+        g_glow_mask[g_glow_nmask++] = mk[i];
+      }
     }
 #if SM_PSP_LOG
     static int last_n = -1;
@@ -6818,6 +6844,68 @@ static void GlowProbe(void) {
 }
 #endif
 
+/* The emitter texture of a Mode 7 mask: the picture pixels of the box (bx, clamped to the picture) that show a plane pixel inside the mask's
+ * rectangle with a colour index lo..hi, in their CGRAM colour (kClutBright, as the sprites' glow); every other texel black. The plane position
+ * of each pixel is the PPU's, row by row from the row's own snapshot (g_lines[r], as M7RenderRow draws the row), so it follows the matrix, flips,
+ * mosaic and the field's edge exactly; the pixel is read from g_vram as the row renderer does. Rows that are not Mode 7 rows stay black.
+ * Returns the pixel count. CPU only, 64 x 64 texels at most. */
+static unsigned GlowBuildMask(const PspGlowM7Mask *mk, const GlowBox *bx, uint16_t *tex) {
+  const int w = bx->x1 - bx->x0, h = bx->y1 - bx->y0;
+  uint16_t pal[256];
+  for (unsigned j = mk->lo; j <= mk->hi; j++) {
+    const uint32_t c = BakeColor(g_cgram[j], kClutBright, false);  /* 0xAABBGGRR */
+    pal[j] = (uint16_t)(((c & 0xffu) >> 3) | (((c >> 8 & 0xffu) >> 2) << 5) | (((c >> 16 & 0xffu) >> 3) << 11));
+  }
+  memset(tex, 0, (size_t)h * kGlowMaskDim * sizeof(uint16_t));
+  unsigned hits = 0;
+  for (int ty = 0; ty < h; ty++) {
+    const int r = bx->y0 + ty;
+    if (r < 0 || r >= g_line_count || !g_lines[r].m7on)
+      continue;
+    const LineSnap *ls = &g_lines[r];
+    const int16_t *m = ls->m7m;
+    const unsigned fl = ls->m7fl;
+    const int xCenter = ((int16_t)(m[4] << 3)) >> 3, yCenter = ((int16_t)(m[5] << 3)) >> 3;
+    const int hScroll = ((int16_t)(m[6] << 3)) >> 3, vScroll = ((int16_t)(m[7] << 3)) >> 3;
+    int clippedH = hScroll - xCenter, clippedV = vScroll - yCenter;
+    clippedH = (clippedH & 0x2000) ? (clippedH | ~1023) : (clippedH & 1023);
+    clippedV = (clippedV & 0x2000) ? (clippedV | ~1023) : (clippedV & 1023);
+    const int size = ls->mossize;
+    const bool mos = (fl & 32) && size > 1;
+    int y = r + 1;  /* the PPU's line, as M7RenderRow(&g_lines[r], r + 1, ...) */
+    if (mos)
+      y -= (y - (int)ls->mosstart) % size;
+    const uint32_t ry = (fl & 8) ? (uint32_t)(255 - y) : (uint32_t)y;
+    const uint32_t a = (uint32_t)(int32_t)m[0], c = (uint32_t)(int32_t)m[2];
+    const uint32_t X0 = (uint32_t)((m[0] * clippedH) & ~63) + (uint32_t)((m[1] * (int)ry) & ~63) + (uint32_t)((m[1] * clippedV) & ~63) +
+                        ((uint32_t)xCenter << 8);
+    const uint32_t Y0 = (uint32_t)((m[2] * clippedH) & ~63) + (uint32_t)((m[3] * (int)ry) & ~63) + (uint32_t)((m[3] * clippedV) & ~63) +
+                        ((uint32_t)yCenter << 8);
+    const uint32_t outside = (fl & 1) ? 0x3ffffu : 0xffffffffu;
+    const bool xf = (fl & 4) != 0;
+    for (int tx = 0; tx < w; tx++) {
+      const int x = bx->x0 + tx;
+      if (x < 0 || x >= 256)
+        continue;
+      const int xq = mos ? x - x % size : x;  /* a mosaic block takes the position of its first pixel */
+      const uint32_t rx = xf ? (uint32_t)(255 - xq) : (uint32_t)xq;
+      const uint32_t xpos = X0 + a * rx, ypos = Y0 + c * rx;
+      if ((xpos | ypos) > outside)  /* outside the field: the backdrop or the character fill, never the mask's pixels */
+        continue;
+      const int px = (int)(xpos >> 8 & 1023u), py = (int)(ypos >> 8 & 1023u);
+      if (px < mk->px0 || px >= mk->px1 || py < mk->py0 || py >= mk->py1)
+        continue;
+      const unsigned tile = g_vram[(py >> 3) * 128 + (px >> 3)] & 0xffu;
+      const unsigned idx = g_vram[tile * 64 + (py & 7) * 8 + (px & 7)] >> 8;
+      if (idx < mk->lo || idx > mk->hi)
+        continue;
+      tex[ty * kGlowMaskDim + tx] = pal[idx];
+      hits++;
+    }
+  }
+  return hits;
+}
+
 static bool GlowPrep(const ComposeSrc *s, int srow0) {
   /* The threshold is applied per class, to each class's own pixels as they are drawn (CLUT entries; a quad over a box), together with the
    * class's share of the gain: so the hardware's bright pass subtracts nothing and its final stage applies the strongest class's gain. */
@@ -6931,18 +7019,53 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
     sceGuDisable(GU_DEPTH_TEST);
     sceGuDisable(GU_ALPHA_TEST);
   }
-  if (g_glow_nbox) {  /* door caps, rain: the exact blocks of the scene copy, 1:1 */
+  if (g_glow_nbox) {  /* door caps, rain: the exact blocks of the scene copy, 1:1; the Mode 7 masks: their own texture, below */
     int nv = 0;
     for (int b = 0; b < g_glow_nbox; b++) {
       const GlowBox *bx = &g_glow_box[b];
+      if (g_glow_boxmask[b] >= 0)
+        continue;
       nv += ComposeQuadStrips(vb + nv, (float)bx->x0 + 0.5f, (float)bx->y0 + 0.5f, (float)bx->x1 - 0.5f, (float)bx->y1 - 0.5f,
                               kLeft + bx->x0, kTop + bx->y0, bx->x1 - bx->x0, bx->y1 - bx->y0);
     }
     sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
-    sceGuTexMode(s->psm, 0, 0, GU_FALSE);
-    sceGuTexImage(0, s->w, s->h, s->stride, s->ptr);
-    sceGuTexFlush();
-    GeDraw(kVtTile, nv, vb);
+    if (nv > 0) {
+      sceGuTexMode(s->psm, 0, 0, GU_FALSE);
+      sceGuTexImage(0, s->w, s->h, s->stride, s->ptr);
+      sceGuTexFlush();
+      GeDraw(kVtTile, nv, vb);
+    }
+    for (int b = 0; b < g_glow_nbox; b++) {  /* the Mode 7 masks: built now (the registers and VRAM of this frame), written back, then read by the GE */
+      const GlowBox *bx = &g_glow_box[b];
+      const int mi = g_glow_boxmask[b];
+      if (mi < 0)
+        continue;
+      uint16_t *tex = g_glow_masktex[g_frame & 1u][mi];
+      const unsigned hits = GlowBuildMask(&g_glow_mask[mi], bx, tex);
+#if SM_PSP_LOG
+      {
+        static unsigned last_hits = ~0u, nlog;
+        if (hits != last_hits && nlog < 24) {  /* 0 hits for a beacon that is in view: the rectangle or the colours do not match the plane */
+          nlog++;
+          PspLog("glow: m7 mask room=%04x plane=%d,%d..%d,%d idx=%02x..%02x hits=%u box=%d,%d..%d,%d f=%u", (unsigned)GameRam16(0x79B),
+                 g_glow_mask[mi].px0, g_glow_mask[mi].py0, g_glow_mask[mi].px1, g_glow_mask[mi].py1, (unsigned)g_glow_mask[mi].lo,
+                 (unsigned)g_glow_mask[mi].hi, hits, bx->x0, bx->y0, bx->x1, bx->y1, (unsigned)g_frame);
+        }
+        last_hits = hits;
+      }
+#else
+      (void)hits;
+#endif
+      sceKernelDcacheWritebackRange(tex, (unsigned)(kGlowMaskDim * kGlowMaskDim * sizeof(uint16_t)));
+      TileVert *vm = vb + nv;
+      const int w = bx->x1 - bx->x0, h = bx->y1 - bx->y0;
+      const int nvm = ComposeQuadStrips(vm, 0.5f, 0.5f, (float)w - 0.5f, (float)h - 0.5f, kLeft + bx->x0, kTop + bx->y0, w, h);
+      nv += nvm;
+      sceGuTexMode(GU_PSM_5650, 0, 0, GU_FALSE);
+      sceGuTexImage(0, kGlowMaskDim, kGlowMaskDim, kGlowMaskDim, tex);
+      sceGuTexFlush();
+      GeDraw(kVtTile, nvm, vm);
+    }
     /* each box's class: the scene copy replaced the box's pixels whole, so one quad turns them into (pixel - thresh) * gain / the hardware's
      * gain: dst * sc - thresh * sc, with sc = gain / gmax (reverse subtract, fixed factors; the same trick as the bright pass's). */
     sceGuDisable(GU_TEXTURE_2D);

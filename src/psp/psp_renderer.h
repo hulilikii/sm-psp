@@ -44,6 +44,11 @@ enum PspGlowClass {
 int PspGlow_DoorBoxes(PspGlowBox *out, uint8_t *classes, int max);
 // sm_84.c: boxes of the whitelist's things in view (src/psp/psp_glow_list.h): out[i], classes[i] = the entry's glow class.
 int PspGlow_ListBoxes(PspGlowBox *out, uint8_t *classes, int max);
+// sm_84.c: Mode 7 emitters of the whitelist (psp_glow_list.h, GLOW_M7_RECT_COLOURS): only the pixels of the picture that show a rectangle of the
+// Mode 7 plane (plane pixels, x1 / y1 exclusive) AND have a colour index lo..hi (inclusive) glow. box: where the rectangle can be in the picture
+// (picture pixels); cls: the glow class (a GLOW_K_ALL one). At most max; returns how many.
+typedef struct PspGlowM7Mask { PspGlowBox box; int16_t px0, py0, px1, py1; uint8_t lo, hi, cls; } PspGlowM7Mask;
+int PspGlow_ListM7Masks(PspGlowM7Mask *out, int max);
 // psp_renderer.c: the Mode 7 plane's tiles (VRAM words 0..0x3FFF: tile map in the low bytes, tile pixels in the high bytes) that hold a pixel
 // of colour index lo..hi, as one box in plane pixels (x1 / y1 exclusive). Rescanned every 64 frames and when the room changes. false: none.
 bool PspRenderer_M7ColourRect(unsigned lo, unsigned hi, int *x0, int *y0, int *x1, int *y1);

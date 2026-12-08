@@ -29,6 +29,10 @@
 //   GLOW_M7_COLOURS(room, first, last, class)
 //                            the Mode 7 tiles that hold pixels of colour index first..last (CGRAM index 0..255: palette p colour c = p * 16 + c),
 //                            found in VRAM while the room is loaded, as one box. Same class rule.
+//   GLOW_M7_RECT_COLOURS(room, x0, y0, x1, y1, first, last, class)
+//                            only the pixels of the picture that show the plane rectangle (plane pixels, x1 / y1 exclusive) AND whose Mode 7 colour
+//                            index (CGRAM 0..255) is first..last glow, as a mask of the picture: nothing else in the rectangle does. Same room rule
+//                            and a GLOW_K_ALL class.
 //   GLOW_GATES(class)        the gate triggers: the shootable level blocks (BTS 46h..4Dh) that are the lamps of the blue (beam), red (missile),
 //                            green (super missile) and yellow (power bomb) switches of the gates.
 //
@@ -149,4 +153,6 @@ GLOW_M7_RECT(0xDF45, 112, 96, 144, 104, PSP_GLOW_CERES_PAD_REST)
 // Ceres Station, the rotating elevator shaft (room $DF45, Mode 7: the plane is 1024 x 1024 pixels, 128 x 128 tiles).
 // The yellow beacon below it: the "elevator beacon" palette animation ($A6:F871, every 8 frames) rewrites BG palette 2 colours 9..Eh = CGRAM $29..$2E.
 // Mode 7 pixels are CGRAM indices, so the tiles that hold those colours are the beacon: found in VRAM, not in the disassembly.
-GLOW_M7_COLOURS(0xDF45, 0x29, 0x2E, PSP_GLOW_CERES_BEACON)
+// Only the beacon's own pixels: the plane rectangle (112,120)-(144,128), 4 x 1 tiles below the platform, and the colours $29..$2E in it. The
+// rectangle is the beacon's place in the plane, not measured here: the renderer logs the pixels it finds ("glow: m7 mask ... hits=").
+GLOW_M7_RECT_COLOURS(0xDF45, 112, 120, 144, 128, 0x29, 0x2E, PSP_GLOW_CERES_BEACON)
