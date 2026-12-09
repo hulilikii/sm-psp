@@ -63,6 +63,11 @@ bool PspRenderer_SamusSpecialActive(void);
 // sm_84.c: the rules in force now: the fixed ones, and those of the whitelisted enemy species in the room (each enemy's own palette and
 // first tile). At most max; returns how many.
 int PspGlow_SpriteRules(PspGlowSprRule *out, int max);
+// sm_84.c: the whitelist's entry (GLOW_EPROJ) for the enemy projectile with this id (its bank $86 definition, eproj_id): its colour mask and glow class.
+bool PspGlow_EprojRule(uint16_t id, uint16_t *cols, uint8_t *cls);
+// sm_86.c DrawEprojs: the projectile `id` has just written the n OAM entries from first (0..127, wrapping) of the shadow OAM. If the whitelist has it, they
+// are the sprites that glow for it (a note per entry: its index and words, for the frame that is drawn from this OAM).
+void PspRenderer_GlowEproj(unsigned id, unsigned first, unsigned n);
 // sm_88.c, every frame the Ceres haze object runs: fade level 0..16 and colour channel (0x80 blue, 0x20 red) of the haze.
 void PspRenderer_SetHazeLight(unsigned level, unsigned mask);
 // The title screen's and the game over screen's light: level 0..16, coming on from nothing and following the level, eased; SM_PSP_GE_HAZE_MENU_GAIN.

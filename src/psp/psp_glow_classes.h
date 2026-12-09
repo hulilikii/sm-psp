@@ -25,6 +25,8 @@
 //   SPR_BEAM    Samus's beam shots and charge (GLOW_SPRITE on the beam palette)
 //   SPR_ABILITY Samus herself while a special palette is on: speed boosting, screw attack, the speed booster shine, shinesparking, crystal flash
 //   SPR_EYE     Ridley's eye
+//   EPROJ_BEAM  the enemies' beams, by the enemy projectile that draws them (GLOW_EPROJ): pirate / Mother Brain lasers, Mother Brain's rings, hand
+//               beam and rainbow beam, the work robots' lasers, Golden Torizo's eye beam
 //   SPR_BOMB    Samus's bombs (the ball's yellow and purple only, not its white)
 //   SPR_FLASH   an enemy or boss flashing white from a hit (the game draws it with OBJ palette 0, the white one)
 //   ITEM        item orbs and chozo balls: the flashing white (their PLMs)
@@ -58,6 +60,7 @@ GLOW_CLASS(SHIP_GREEN, GLOW_K_ALL,    100, 220)  // the cockpit glass: green, ab
 GLOW_CLASS(SHIP_RED,   GLOW_K_BOOST,  112, 400)  // the bands: the flashing palette entry ($8D:CA4E, red up to about 115) scaled to full, so it dims in and out with the graphics; the most gain
 GLOW_CLASS(SPR_ENERGY, GLOW_K_TINT,   0, 225)    // the energy drops: purple (a quarter less than the beam shots' 300)
 GLOW_CLASS(ELEVATOR,   GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
+GLOW_CLASS(EPROJ_BEAM, GLOW_K_ALL,    0, 300)    // the enemies' beams: the same as Samus's beam shots (SPR_BEAM)
 GLOW_CLASS(SPR_BOOM,   GLOW_K_ALL,    0, 300)    // explosions and fireballs: the same as the beam shots (SPR_BEAM)
 GLOW_CLASS(SPR_BOMB,   GLOW_K_LIGHTS,    0, 400)
 GLOW_CLASS(SPR_EYE,    GLOW_K_HOT,    0, 400)    // Ridley's orange eye (psp_glow_list.h picks its colour)    // the bomb ball: its own colours only (psp_glow_list.h picks them)

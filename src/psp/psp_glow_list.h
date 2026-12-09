@@ -16,6 +16,11 @@
 //   GLOW_ENEMY_SPRITE(init, tiles, colours, class)
 //                            the same for an enemy species (init as GLOW_ENEMY): each enemy of it in the room is matched by its own OBJ
 //                            palette and its first tile and the next tiles - 1 (0x40 covers a large one).
+//   GLOW_EPROJ(id, colours, class)
+//                            the sprites an enemy projectile draws, by the projectile's identity: id is its definition in bank $86 (the
+//                            addr_* of ida_types.h, what eproj_id holds), colours as GLOW_SPRITE. DrawEprojs notes which OAM entries each
+//                            projectile wrote; only those entries glow (checked against the OAM the frame is drawn from), whatever their
+//                            palette and tiles, so a sprite that merely shares them does not. Takes the sprite before the GLOW_SPRITE rules.
 //   GLOW_SPRITE_IF(init, pal, tile_lo, tile_hi, colours, class)
 //                            GLOW_SPRITE, only while an enemy of that species (init as GLOW_ENEMY) is in the room.
 //   GLOW_PLM_DRAW(init, draw, class)
@@ -97,6 +102,20 @@ GLOW_ENEMY_SPRITE(fnCeresRidley_Init, 0x100, (1u << 12) | (1u << 13) | (1u << 14
 GLOW_ENEMY_SPRITE(fnWalkingSpacePirates_Init, 0x0C0, (1u << 13) | (1u << 14) | (1u << 15), PSP_GLOW_SPR_EYE)
 GLOW_ENEMY_SPRITE(fnWallSpacePirates_Init,    0x0C0, (1u << 13) | (1u << 14) | (1u << 15), PSP_GLOW_SPR_EYE)
 GLOW_ENEMY_SPRITE(fnNinjaSpacePirates_Init,   0x0C0, (1u << 13) | (1u << 14) | (1u << 15), PSP_GLOW_SPR_EYE)
+// The enemies' beams (enemy projectiles, bank $86; spritemaps bank $8D, mostly OBJ palette 5 with tiles shared with the explosions, which is why they
+// are taken by the projectile and not by palette and tile). One line per definition; a shared one ($A17B) glows for every enemy that fires it.
+GLOW_EPROJ(addr_stru_86A17B,                          0xFFFEu, PSP_GLOW_EPROJ_BEAM)  // pirate / Mother Brain laser ($A17B)
+GLOW_EPROJ(addr_kEproj_MotherBrainBlueRingLasers,     0xFFFEu, PSP_GLOW_EPROJ_BEAM)  // Mother Brain's blue rings ($CB4B)
+GLOW_EPROJ(addr_kEproj_MotherBrainDeathBeamCharging,  0xFFFEu, PSP_GLOW_EPROJ_BEAM)  // her hand beam, charging ($CB67)
+GLOW_EPROJ(addr_kEproj_MotherBrainDeathBeamFired,     0xFFFEu, PSP_GLOW_EPROJ_BEAM)  // her hand beam, fired ($CB75)
+GLOW_EPROJ(addr_kEproj_MotherBrainRainbowBeamCharging, 0xFFFEu, PSP_GLOW_EPROJ_BEAM) // her rainbow beam, charging ($CB83; the beam itself is HDMA, $88:E748)
+GLOW_EPROJ(addr_kEproj_MotherBrainRainbowBeamExplosion, 0xFFFEu, PSP_GLOW_EPROJ_BEAM) // its explosions where it hits ($CBAD)
+GLOW_EPROJ(addr_kEproj_WreckedShipRobotLaserUpLeft,   0xFFFEu, PSP_GLOW_EPROJ_BEAM)  // work robot lasers ($D2A6, $D2B4, $D2C2, $D2D0, $D2DE)
+GLOW_EPROJ(addr_kEproj_WreckedShipRobotLaserHorizontal, 0xFFFEu, PSP_GLOW_EPROJ_BEAM)
+GLOW_EPROJ(addr_kEproj_WreckedShipRobotLaserDownLeft, 0xFFFEu, PSP_GLOW_EPROJ_BEAM)
+GLOW_EPROJ(addr_kEproj_WreckedShipRobotLaserUpRight,  0xFFFEu, PSP_GLOW_EPROJ_BEAM)
+GLOW_EPROJ(addr_kEproj_WreckedShipRobotLaserDownRight, 0xFFFEu, PSP_GLOW_EPROJ_BEAM)
+GLOW_EPROJ(addr_kEproj_GoldenTorizoEyeBeam,           0xFFFEu, PSP_GLOW_EPROJ_BEAM)  // Golden Torizo's eye beam ($B428)
 // To glow something else, add a line: GLOW_SPRITE(5, first_tile, last_tile, (1u << 2) | (1u << 3), PSP_GLOW_SPRITES)
 // or, for an enemy: GLOW_ENEMY_SPRITE(fn<Name>_Init, 0x40, 1u << 6, PSP_GLOW_SPRITES)
 

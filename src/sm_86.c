@@ -4,6 +4,7 @@
 #include "sm_rtl.h"
 #include "funcs.h"
 #include "enemy_types.h"
+#include "src/psp/psp_renderer.h"
 
 Rect16U eproj_spawn_rect;
 uint16 eproj_spawn_r22;
@@ -446,6 +447,9 @@ void DrawHighPriorityEprojs(void) {  // 0x8683B2
 
 void DrawEprojs(uint16 k, Point16U pt) {  // 0x8683D6
   int v1 = k >> 1;
+#if SM_PSP_GE_GLOW
+  const uint16 oam_first = oam_next_ptr;
+#endif
   uint16 v2 = eproj_spritemap_ptr[v1];
   uint16 r26 = LOBYTE(eproj_gfx_idx[v1]);
   uint16 R28 = eproj_gfx_idx[v1] & 0xFF00;
@@ -460,6 +464,9 @@ void DrawEprojs(uint16 k, Point16U pt) {  // 0x8683D6
       DrawEprojSpritemapWithBaseTile(0x8D, v2, r20, r18, r26, R28);
     }
   }
+#if SM_PSP_GE_GLOW
+  PspRenderer_GlowEproj(eproj_id[v1], oam_first >> 2, (((uint16)(oam_next_ptr - oam_first) & 0x1FF) >> 2));  // which OAM entries this projectile just wrote
+#endif
 }
 
 Point16U GetValuesForScreenShaking(void) {  // 0x868427

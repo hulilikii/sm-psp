@@ -359,7 +359,9 @@ static int PspGlow_GateTriggerMode(void) {
 #define GLOW_SAMUS_LOADING(cols, cls)
 #define GLOW_ENEMY_SPRITE(fn, span, cols, cls)
 #define GLOW_SPRITE_IF(fn, pal, lo, hi, cols, cls)
+#define GLOW_EPROJ(id, cols, cls)
 #include "src/psp/psp_glow_list.h"
+#undef GLOW_EPROJ
 #undef GLOW_SPRITE_IF
 #undef GLOW_PLM
 #undef GLOW_PLM_LIST
@@ -443,7 +445,9 @@ int PspGlow_ListM7Masks(PspGlowM7Mask *out, int max) {
     out[n].cls = (uint8_t)(m); \
     n++; \
   }
+#define GLOW_EPROJ(id, cols, cls)
 #include "src/psp/psp_glow_list.h"
+#undef GLOW_EPROJ
 #undef GLOW_SPRITE_IF
 #undef GLOW_PLM
 #undef GLOW_PLM_LIST
@@ -484,7 +488,9 @@ int PspGlow_ListBoxes(PspGlowBox *out, uint8_t *classes, int max) {
 #define GLOW_SAMUS_LOADING(cols, cls)
 #define GLOW_ENEMY_SPRITE(fn, span, cols, cls)
 #define GLOW_SPRITE_IF(fn, pal, lo, hi, cols, cls)
+#define GLOW_EPROJ(id, cols, cls)
 #include "src/psp/psp_glow_list.h"
+#undef GLOW_EPROJ
 #undef GLOW_SPRITE_IF
 #undef GLOW_PLM
 #undef GLOW_PLM_LIST
@@ -565,7 +571,9 @@ int PspGlow_ListBoxes(PspGlowBox *out, uint8_t *classes, int max) {
     if (PspRenderer_M7ColourRect((lo), (hi), &r[0], &r[1], &r[2], &r[3]) && PspGlow_M7Screen(&out[n], r[0], r[1], r[2], r[3])) \
       classes[n++] = (uint8_t)(m); \
   }
+#define GLOW_EPROJ(id, cols, cls)
 #include "src/psp/psp_glow_list.h"
+#undef GLOW_EPROJ
 #undef GLOW_SPRITE_IF
 #undef GLOW_PLM
 #undef GLOW_PLM_LIST
@@ -601,7 +609,9 @@ int PspGlow_ListBoxes(PspGlowBox *out, uint8_t *classes, int max) {
 #define GLOW_SAMUS_LOADING(cols, cls)
 #define GLOW_ENEMY_SPRITE(fn, span, cols, cls)
 #define GLOW_SPRITE_IF(fn, pal, lo, hi, cols, cls)
+#define GLOW_EPROJ(id, cols, cls)
 #include "src/psp/psp_glow_list.h"
+#undef GLOW_EPROJ
 #undef GLOW_SPRITE_IF
 #undef GLOW_PLM
 #undef GLOW_PLM_LIST
@@ -652,6 +662,50 @@ static bool PspGlow_SamusLoading(void) {
   return false;
 }
 
+// An enemy's own rule, unless an identical one is there already: the enemies of one species in a room (a room of Space Pirates) share their tiles, so
+// they give one rule, not one each (a rule that repeats an earlier one never matches: the first match wins).
+static void PspGlow_AddEnemyRule(PspGlowSprRule *out, int *n, int max, PspGlowSprRule r) {
+  for (int j = 0; j < *n; j++)
+    if (out[j].tile_lo == r.tile_lo && out[j].tile_hi == r.tile_hi && out[j].mask == r.mask && out[j].pal == r.pal && out[j].cls == r.cls)
+      return;
+  if (*n < max)
+    out[(*n)++] = r;
+}
+
+// The whitelist's enemy projectiles (GLOW_EPROJ), by their bank $86 definition: what the sprites they draw glow with.
+bool PspGlow_EprojRule(uint16_t id, uint16_t *cols, uint8_t *cls) {
+#define GLOW_PLM(fn, m)
+#define GLOW_PLM_LIST(il, m)
+#define GLOW_PLM_DRAW(fn, draw, m)
+#define GLOW_ENEMY(fn, m)
+#define GLOW_GATES(m)
+#define GLOW_M7_RECT(room, x0, y0, x1, y1, m)
+#define GLOW_M7_RECT_COLOURS(room, x0, y0, x1, y1, lo, hi, m)
+#define GLOW_M7_COLOURS(room, lo, hi, m)
+#define GLOW_SPRITE(pal, lo, hi, cols, cls)
+#define GLOW_SAMUS_SPECIAL(cols, cls)
+#define GLOW_SAMUS_LOADING(cols, cls)
+#define GLOW_ENEMY_SPRITE(fn, span, cols, cls)
+#define GLOW_SPRITE_IF(fn, pal, lo, hi, cols, cls)
+#define GLOW_EPROJ(eid, c, k) if (id == (uint16_t)(eid)) { *cols = (uint16_t)(c); *cls = (uint8_t)(k); return true; }
+#include "src/psp/psp_glow_list.h"
+#undef GLOW_EPROJ
+#undef GLOW_SPRITE_IF
+#undef GLOW_PLM
+#undef GLOW_PLM_LIST
+#undef GLOW_PLM_DRAW
+#undef GLOW_ENEMY
+#undef GLOW_GATES
+#undef GLOW_M7_RECT
+#undef GLOW_M7_RECT_COLOURS
+#undef GLOW_M7_COLOURS
+#undef GLOW_SPRITE
+#undef GLOW_SAMUS_SPECIAL
+#undef GLOW_SAMUS_LOADING
+#undef GLOW_ENEMY_SPRITE
+  return false;
+}
+
 int PspGlow_SpriteRules(PspGlowSprRule *out, int max) {
   int n = 0;
   /* A frozen enemy is drawn with OBJ palette 6 ($A0 WriteEnemyOams: palette_index 3072), the beam's: a rule without colours for each, first
@@ -689,7 +743,9 @@ int PspGlow_SpriteRules(PspGlowSprRule *out, int max) {
 #define GLOW_SAMUS_LOADING(cols, cls) if (n < max && PspGlow_SamusLoading()) out[n++] = (PspGlowSprRule){0, 0x1FF, (uint16_t)(cols), 4, (uint8_t)(cls)};
 #define GLOW_ENEMY_SPRITE(fn, span, cols, cls)
 #define GLOW_SPRITE_IF(fn, pal, lo, hi, cols, cls) if (n < max && PspGlow_EnemyInRoom((uint32)(fn))) out[n++] = (PspGlowSprRule){(uint16_t)(lo), (uint16_t)(hi), (uint16_t)(cols), (uint8_t)(pal), (uint8_t)(cls)};
+#define GLOW_EPROJ(id, cols, cls)
 #include "src/psp/psp_glow_list.h"
+#undef GLOW_EPROJ
 #undef GLOW_SPRITE_IF
 #undef GLOW_PLM
 #undef GLOW_PLM_LIST
@@ -724,10 +780,12 @@ int PspGlow_SpriteRules(PspGlowSprRule *out, int max) {
 #define GLOW_SAMUS_SPECIAL(cols, cls)
 #define GLOW_SAMUS_LOADING(cols, cls)
 #define GLOW_ENEMY_SPRITE(fn, span, cols, cls) \
-  if (init == (uint32)(fn) && n < max) \
-    out[n++] = (PspGlowSprRule){base, (uint16_t)(base + (span) - 1 > 0x1FF ? 0x1FF : base + (span) - 1), (uint16_t)(cols), 8, (uint8_t)(cls)};  /* any palette: the tiles are the enemy's own, and its spritemaps pick the palette */
+  if (init == (uint32)(fn)) \
+    PspGlow_AddEnemyRule(out, &n, max, (PspGlowSprRule){base, (uint16_t)(base + (span) - 1 > 0x1FF ? 0x1FF : base + (span) - 1), (uint16_t)(cols), 8, (uint8_t)(cls)});  /* any palette: the tiles are the enemy's own, and its spritemaps pick the palette */
 #define GLOW_SPRITE_IF(fn, pal, lo, hi, cols, cls)
+#define GLOW_EPROJ(id, cols, cls)
 #include "src/psp/psp_glow_list.h"
+#undef GLOW_EPROJ
 #undef GLOW_SPRITE_IF
 #undef GLOW_PLM
 #undef GLOW_PLM_LIST
