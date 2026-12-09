@@ -718,6 +718,14 @@ static bool PspGlow_SamusLoading(void) {
   return false;
 }
 
+// A palette FX object with this ID ($8D:F745 table: the object's ID, what palettefx_ids holds) is alive (Torizo belly: $F759 Bomb, $F75D Golden).
+static bool PspGlow_PaletteFxAlive(uint16 id) {
+  for (int i = 0; i < 8; i++)
+    if (palettefx_ids[i] == id)
+      return true;
+  return false;
+}
+
 // An enemy's own rule, unless an identical one is there already: the enemies of one species in a room (a room of Space Pirates) share their tiles, so
 // they give one rule, not one each (a rule that repeats an earlier one never matches: the first match wins).
 static void PspGlow_AddEnemyRule(PspGlowSprRule *out, int *n, int max, PspGlowSprRule r) {
@@ -861,12 +869,13 @@ int PspGlow_SpriteRules(PspGlowSprRule *out, int max) {
 #define GLOW_SAMUS_SPECIAL(cols, cls)
 #define GLOW_SAMUS_LOADING(cols, cls)
 /* span 0: all of the enemy's own tiles (its definition's tile data size / 32) */
-#define GLOW_ENEMY_RULE_(span, cols, cls) \
+#define GLOW_ENEMY_RULE_PAL_(pal, span, cols, cls) \
   { \
     const unsigned span_ = (span) ? (unsigned)(span) : (unsigned)(ed->tile_data_size >> 5); \
     if (span_) \
-      PspGlow_AddEnemyRule(out, &n, max, (PspGlowSprRule){base, (uint16_t)(base + span_ - 1u > 0x1FFu ? 0x1FFu : base + span_ - 1u), (uint16_t)(cols), 8, (uint8_t)(cls)});  /* any palette: the tiles are the enemy's own, and its spritemaps pick the palette */ \
+      PspGlow_AddEnemyRule(out, &n, max, (PspGlowSprRule){base, (uint16_t)(base + span_ - 1u > 0x1FFu ? 0x1FFu : base + span_ - 1u), (uint16_t)(cols), (uint8_t)(pal), (uint8_t)(cls)});  /* pal 8: any palette (the tiles are the enemy's own, and its spritemaps pick the palette) */ \
   }
+#define GLOW_ENEMY_RULE_(span, cols, cls) GLOW_ENEMY_RULE_PAL_(8, span, cols, cls)
 #define GLOW_ENEMY_SPRITE(fn, span, cols, cls) \
   if (init == (uint32)(fn) && ((uint32)(fn) != (uint32)fnBlueBrinstarFaceBlock_Init || (collected_items & 0x0004u))) \
     GLOW_ENEMY_RULE_(span, cols, cls)
@@ -874,6 +883,10 @@ int PspGlow_SpriteRules(PspGlowSprRule *out, int max) {
 #define GLOW_ENEMY_ID_SPRITE(id, span, cols, cls) \
   if (e->enemy_ptr == (id)) \
     GLOW_ENEMY_RULE_(span, cols, cls)
+/* The same for one OBJ palette only, and only while the palette FX object `fx` is alive (the Torizos' eyes and belly) */
+#define GLOW_ENEMY_ID_PAL_FX_SPRITE(id, pal, fx, span, cols, cls) \
+  if (e->enemy_ptr == (id) && PspGlow_PaletteFxAlive(fx)) \
+    GLOW_ENEMY_RULE_PAL_(pal, span, cols, cls)
 #define GLOW_SPRITE_IF(fn, pal, lo, hi, cols, cls)
 #define GLOW_EPROJ(id, cols, cls)
 #include "src/psp/psp_glow_list.h"
@@ -893,7 +906,9 @@ int PspGlow_SpriteRules(PspGlowSprRule *out, int max) {
 #undef GLOW_SAMUS_LOADING
 #undef GLOW_ENEMY_SPRITE
 #undef GLOW_ENEMY_ID_SPRITE
+#undef GLOW_ENEMY_ID_PAL_FX_SPRITE
 #undef GLOW_ENEMY_RULE_
+#undef GLOW_ENEMY_RULE_PAL_
   }
   return n;
 }

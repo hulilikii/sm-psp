@@ -6468,7 +6468,7 @@ static uint32_t GlowClassEntry(uint32_t c, int lights, int thr, int sc) {
 /* Builds the CLUTs of the classes in `mask` (bit n: class n). The GE reads them when the list runs, like g_clut2 / g_clut4. */
 static void GlowBuildClasses(unsigned mask, int gmax) {
   for (int k = 0; k < PSP_GLOW_CLASS_COUNT; k++) {
-    if (!(mask >> k & 1u))
+    if (k >= 32 || !(mask >> k & 1u))  /* `mask` has 32 bits: a class past them is a sprite / projectile class, built from its rules */
       continue;
     const GlowCls *cl = &kGlowCls[k];
     const int sc = cl->gain * 256 / gmax;

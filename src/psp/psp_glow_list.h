@@ -64,6 +64,9 @@ GLOW_SPRITE(5, 0x026, 0x027, 0xFFFEu, PSP_GLOW_SPR_BOOM)
 // frame is in the sprite graphics, not in the disassembly: if the glow is off, change the colour numbers here (bit n = colour n).
 GLOW_SPRITE(5, 0x04C, 0x04F, 0xFFFEu, PSP_GLOW_SPR_BOMB)
 GLOW_SPRITE(5, 0x05F, 0x05F, 0xFFFEu, PSP_GLOW_SPR_BOOM)
+// The small explosion's frames ($8D:8DA3..8DE5, tiles 0x60..0x63, OBJ palette 5 from the spritemap): what a Kago bug (enemy projectile $86:D02E, its shot
+// list $D064) and a Kraid rock burst into when shot, and the tiny explosion of a dud shot ($86:E17E). 0x5F, its first frame, was listed; these were not.
+GLOW_SPRITE(5, 0x060, 0x063, 0xFFFEu, PSP_GLOW_SPR_BOOM)
 GLOW_SPRITE(5, 0x070, 0x074, 0xFFFEu, PSP_GLOW_SPR_BOOM)
 GLOW_SPRITE(5, 0x07A, 0x07B, 0xFFFEu, PSP_GLOW_SPR_BOOM)
 GLOW_SPRITE(5, 0x08A, 0x08B, 0xFFFEu, PSP_GLOW_SPR_BOOM)
@@ -127,6 +130,13 @@ GLOW_EPROJ(addr_kEproj_WreckedShipRobotLaserUpRight,  0xFFFEu, PSP_GLOW_EPROJ_BE
 GLOW_EPROJ(addr_kEproj_WreckedShipRobotLaserDownRight, 0xFFFEu, PSP_GLOW_EPROJ_BEAM)
 GLOW_EPROJ(addr_kEproj_GoldenTorizoEyeBeam,           0xFFFEu, PSP_GLOW_EPROJ_BEAM)  // Golden Torizo's eye beam ($B428)
 GLOW_EPROJ(addr_kEproj_Sparks,                       0xFFFEu, PSP_GLOW_WRECKED_SPARK)  // falling Wrecked Ship sparks ($86:F498)
+// Norfair's fireballs (enemy projectiles, bank $86), glowing like the lava (all colours: the class's threshold drops the dark shades):
+GLOW_EPROJ(addr_kEproj_LavaSeahorseFireball,          0xFFFEu, PSP_GLOW_ENEMY_FIRE)  // dragon's fireball ($B5CB)
+GLOW_EPROJ(0x9E90,                                    0xFFFEu, PSP_GLOW_ENEMY_FIRE)  // alcoon's fireball ($9E90)
+GLOW_EPROJ(addr_stru_86DFBC,                          0xFFFEu, PSP_GLOW_ENEMY_FIRE)  // namihe's fireball ($DFBC)
+GLOW_EPROJ(addr_stru_86DFCA,                          0xFFFEu, PSP_GLOW_ENEMY_FIRE)  // fune's fireball ($DFCA)
+GLOW_EPROJ(addr_kEproj_LavaThrownByLavaman,           0xFFFEu, PSP_GLOW_ENEMY_FIRE)  // lava thrown by magdollite ($E0E0)
+GLOW_EPROJ(addr_kEproj_NuclearWaffleBody,             0xFFFEu, PSP_GLOW_ENEMY_FIRE)  // fire arc body ($BBC7)
 // To glow something else, add a line: GLOW_SPRITE(5, first_tile, last_tile, (1u << 2) | (1u << 3), PSP_GLOW_SPRITES)
 // or, for an enemy: GLOW_ENEMY_SPRITE(fn<Name>_Init, 0x40, 1u << 6, PSP_GLOW_SPRITES)
 
