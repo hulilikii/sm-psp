@@ -8130,6 +8130,8 @@ static uint32_t GlowLightsBound(void) {
       n += lc[i] < PSP_GLOW_CLASS_COUNT && kGlowCls[lc[i]].lights;
   }
 #if SM_PSP_GE_GLOW_SRC & 4
+  n += GlowWreckedShipLightsOn();
+  n += GlowBrinstarSporesOn();
   n += GameRam16(0x196E) == 0x0A;
 #endif
   return n < (uint32_t)kGlowLtMax ? n : (uint32_t)kGlowLtMax;
