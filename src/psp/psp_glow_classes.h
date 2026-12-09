@@ -44,6 +44,8 @@
 //   DOOR_LIGHT  red, green and yellow door caps
 //   STATION     map, energy and missile stations
 //   GATE        the lamps of the gate switches
+//   WRECKED_SHIP_BG the Wrecked Ship's two animated green background-lamp colours.
+//   WRECKED_SPARK the Wrecked Ship spark enemy, its falling projectiles and trail.
 GLOW_CLASS(SPRITES,    GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(LAVA,       GLOW_K_ALL,    64, 400)  // hot: the lava's reds and oranges, the most gain
 GLOW_CLASS(RAIN,       GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
@@ -69,3 +71,6 @@ GLOW_CLASS(SAMUS_LOADING, GLOW_K_ALL, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN
 GLOW_CLASS(CERES_BEACON, GLOW_K_ALL, 64, 300)  // the yellow / orange pulse of the beacon: a low threshold, so the dim steps of the pulse still light
 GLOW_CLASS(CERES_PAD, GLOW_K_LIGHTS, 64, 400)  // a 28 x 8 pixel sprite: the ELEVATOR class (threshold 144) leaves almost nothing of its dark orange
 GLOW_CLASS(CERES_PAD_REST, GLOW_K_ALL, 64, 400)  // the platform at rest: the same strength as the pad sprite (CERES_PAD) on the way down
+
+GLOW_CLASS(WRECKED_SHIP_BG, GLOW_K_ALL, 0, 300)  // BG palette 4 colours C/D while the Wrecked Ship power FX is active
+GLOW_CLASS(WRECKED_SPARK,  GLOW_K_ALL, 0, 300)  // Wrecked Ship sparks, falling projectiles and their trail

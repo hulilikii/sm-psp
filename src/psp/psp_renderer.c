@@ -88,8 +88,8 @@
 /* Glow (PSP_GE_GLOW=1, compile time, off by default; experimental, not verified on hardware): light spreading from selected parts of
  * the picture, made by the GE in the composition list (GlowPrep / ComposeGlowAdd), with no CPU pixel work. What emits (GlowCollect):
  * SM_PSP_GE_GLOW_SRC bit 0 = sprites (Samus, shots, enemies: their own visible pixels, found by redrawing them with the depth test
- * EQUAL, so what a foreground tile hides does not emit), bit 1 = door caps (their exact blocks), bit 2 = environment (lava / acid:
- * the layer-3 pixels; rain rooms: the lightning, BG palette 5 colours 4..11, only while it flashes). Room tiles, the pause screens and
+ * EQUAL, so what a foreground tile hides does not emit), bit 1 = door caps (their exact blocks), bit 2 = environment (lava / acid
+ * layer-3 pixels; rain lightning; Wrecked Ship BG palette-4 colours C/D while their palette FX is active). Room tiles, pause screens and
  * the intro never emit.
  * THRESH: per channel level (0..254) below which a pixel does not emit; GAIN: percent of emitted light that is spread (1..400;
  * 100 = as bright as the source above THRESH). Works with PSP_ASYNC 0, 1 and 2 (ComposeBytesBound counts its commands). */
@@ -6239,7 +6239,7 @@ static PspGlowM7Mask g_glow_mask[kGlowMaskMax];
 static int g_glow_nmask;
 static uint16_t g_glow_masktex[2][kGlowMaskMax][kGlowMaskDim * kGlowMaskDim] __attribute__((aligned(64)));
 /* The whitelist's "lights" things in view (src/psp/psp_glow_list.h): drawn from their own tiles / sprites, coloured pixels only */
-enum { kGlowLtMax = 16, kGlowListMax = 12 };  /* doors (<= kGlowDoorMax) and the whitelist's things */
+enum { kGlowLtMax = 17, kGlowListMax = 12 };  /* doors, whitelist lights and the Wrecked Ship room light */
 #ifndef SM_PSP_GE_GLOW_SAT
 #define SM_PSP_GE_GLOW_SAT 72 /* how coloured (max channel - min channel, 0..255) a palette entry must be to be a "light" */
 #endif
@@ -6327,6 +6327,17 @@ static bool GlowLightningOn(void) {
     const unsigned c = g_cgram[5 * 16 + j], mx = (c & 31u) > (c >> 5 & 31u) ? ((c & 31u) > (c >> 10 & 31u) ? (c & 31u) : (c >> 10 & 31u))
                                                                           : ((c >> 5 & 31u) > (c >> 10 & 31u) ? (c >> 5 & 31u) : (c >> 10 & 31u));
     if (mx * 255u / 31u > (unsigned)kGlowCls[PSP_GLOW_RAIN].thr)
+      return true;
+  }
+  return false;
+}
+
+/* The Wrecked Ship green lamps are the BG1/2 palette FX object $8D:F76D (with its unused clone $F771).
+ * Its live CGRAM values animate the two BG palette-4 colours C/D; no game state or palette is changed here. */
+static bool GlowWreckedShipLightsOn(void) {
+  for (int i = 0; i < 8; i++) {
+    const unsigned id = GameRam16(0x1E7D + 2 * i);
+    if (id == 0xF76Du || id == 0xF771u)
       return true;
   }
   return false;
@@ -6440,6 +6451,15 @@ static void GlowBuildClasses(unsigned mask, int gmax) {
         for (int j = 0; j < 16; j++) {
           g_clutobjv[k][pal][j] = 0;
           if (pal != 5 || j < 4 || j > 11)
+            g_clut4v[k][pal][j] = 0;
+        }
+        for (int j = 0; j < 8; j++)
+          g_clut2v[k][pal][j] = 0;
+      }
+      else if (k == PSP_GLOW_WRECKED_SHIP_BG) {  /* only BG palette 4 colours C/D; never OBJ or 2bpp */
+        for (int j = 0; j < 16; j++) {
+          g_clutobjv[k][pal][j] = 0;
+          if (pal != 4 || (j != 12 && j != 13))
             g_clut4v[k][pal][j] = 0;
         }
         for (int j = 0; j < 8; j++)
@@ -6792,6 +6812,8 @@ static bool GlowCollect(int srow0, bool ge_scene) {
   }
 #if SM_PSP_GE_GLOW_SRC & 4
   {
+    if (ge_scene && GlowWreckedShipLightsOn())
+      GlowAddLight(0, srow0, kGameWidth, kSrcRows, srow0, PSP_GLOW_WRECKED_SHIP_BG);
     const unsigned fx = GameRam16(0x196E), surf = GameRam16(0x1962);  /* fx_type, lava_acid_y_pos */
     if (fx == 0x0A) {  /* rain: only the lightning's own pixels, only while it strikes (redrawn from the GE scene, like the lights) */
       if (ge_scene && GlowLightningOn()) {
@@ -7096,7 +7118,7 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
           if (!g_img_on[1] && !g_mos[1].on)
             DrawBgPass(1, pr);
         }
-        if (g_nobjseg > 0 && bx->cls != PSP_GLOW_RAIN)  /* the lightning is the background's */
+        if (g_nobjseg > 0 && bx->cls != PSP_GLOW_RAIN && bx->cls != PSP_GLOW_WRECKED_SHIP_BG)  /* these classes emit BG only */
           DrawObjSegs(g_objseg, g_nobjseg, g_objbase, kClutBright, false, 0);
       }
       g_clut_var = 0;

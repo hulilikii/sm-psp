@@ -102,6 +102,11 @@ GLOW_ENEMY_SPRITE(fnCeresRidley_Init, 0x100, (1u << 12) | (1u << 13) | (1u << 14
 GLOW_ENEMY_SPRITE(fnWalkingSpacePirates_Init, 0x0C0, (1u << 13) | (1u << 14) | (1u << 15), PSP_GLOW_SPR_EYE)
 GLOW_ENEMY_SPRITE(fnWallSpacePirates_Init,    0x0C0, (1u << 13) | (1u << 14) | (1u << 15), PSP_GLOW_SPR_EYE)
 GLOW_ENEMY_SPRITE(fnNinjaSpacePirates_Init,   0x0C0, (1u << 13) | (1u << 14) | (1u << 15), PSP_GLOW_SPR_EYE)
+
+// Wrecked Ship spark enemy ($A8:E637): its 16 tiles use OBJ colours 1..5. The falling-spark trail is sprite object 30h,
+// whose spritemaps use tiles $107..$10A; it exists only while this enemy species is in the room.
+GLOW_ENEMY_SPRITE(fnWreckedShipSpark_Init, 0x10, 0x003Eu, PSP_GLOW_WRECKED_SPARK)
+GLOW_SPRITE_IF(fnWreckedShipSpark_Init, 8, 0x107, 0x10A, 0xFFFEu, PSP_GLOW_WRECKED_SPARK)
 // The enemies' beams (enemy projectiles, bank $86; spritemaps bank $8D, mostly OBJ palette 5 with tiles shared with the explosions, which is why they
 // are taken by the projectile and not by palette and tile). One line per definition; a shared one ($A17B) glows for every enemy that fires it.
 GLOW_EPROJ(addr_stru_86A17B,                          0xFFFEu, PSP_GLOW_EPROJ_BEAM)  // pirate / Mother Brain laser ($A17B)
@@ -116,6 +121,7 @@ GLOW_EPROJ(addr_kEproj_WreckedShipRobotLaserDownLeft, 0xFFFEu, PSP_GLOW_EPROJ_BE
 GLOW_EPROJ(addr_kEproj_WreckedShipRobotLaserUpRight,  0xFFFEu, PSP_GLOW_EPROJ_BEAM)
 GLOW_EPROJ(addr_kEproj_WreckedShipRobotLaserDownRight, 0xFFFEu, PSP_GLOW_EPROJ_BEAM)
 GLOW_EPROJ(addr_kEproj_GoldenTorizoEyeBeam,           0xFFFEu, PSP_GLOW_EPROJ_BEAM)  // Golden Torizo's eye beam ($B428)
+GLOW_EPROJ(addr_kEproj_Sparks,                       0xFFFEu, PSP_GLOW_WRECKED_SPARK)  // falling Wrecked Ship sparks ($86:F498)
 // To glow something else, add a line: GLOW_SPRITE(5, first_tile, last_tile, (1u << 2) | (1u << 3), PSP_GLOW_SPRITES)
 // or, for an enemy: GLOW_ENEMY_SPRITE(fn<Name>_Init, 0x40, 1u << 6, PSP_GLOW_SPRITES)
 
