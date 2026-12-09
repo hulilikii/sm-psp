@@ -3202,7 +3202,7 @@ static int SubAddRows(int rlo, int rhi, TileVert *out) {
 
 #if !SM_PSP_MOS_GE
 /* Gate 4q: samples layer l at the mosaic block origins into g_mosd[l][tile priority], as ppu.c does: column
-+ * x - x % size, line y - (y - start) % size (1-based lines), then the scroll of the layer. */
+ * x - x % size, line y - (y - start) % size (1-based lines), then the scroll of the layer. */
 static void MosBuild(int l, const BgSnap *s, int size, int start) {
   MosLayer *m = &g_mos[l];
   bool bpp4 = l < 2;
@@ -6836,7 +6836,7 @@ static bool GlowCollect(int srow0, bool ge_scene) {
     if (ge_scene && GlowWreckedShipLightsOn())
       GlowAddLight(0, srow0, kGameWidth, kSrcRows, srow0, PSP_GLOW_WRECKED_SHIP_BG);
     if (ge_scene && GlowBrinstarSporesOn())
-      GlowAddLight(0, srow0, kGameWidth, kSrcRows, srow0, PSP_GLOW_BRINSTAR_SPORES_BG)
+      GlowAddLight(0, srow0, kGameWidth, kSrcRows, srow0, PSP_GLOW_BRINSTAR_SPORES_BG);
     const unsigned fx = GameRam16(0x196E), surf = GameRam16(0x1962);  /* fx_type, lava_acid_y_pos */
     if (fx == 0x0A) {  /* rain: only the lightning's own pixels, only while it strikes (redrawn from the GE scene, like the lights) */
       if (ge_scene && GlowLightningOn()) {
