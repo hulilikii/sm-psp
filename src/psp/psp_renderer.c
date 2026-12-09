@@ -6308,6 +6308,13 @@ static const PspGlowSprRule kGlowCineRules[] = {
     {0x09E, 0x09E, 0xFFFEu, 5, PSP_GLOW_SPR_BOOM}, {0x0B0, 0x0BB, 0xFFFEu, 5, PSP_GLOW_SPR_BOOM}, {0x0C2, 0x0C2, 0xFFFEu, 5, PSP_GLOW_SPR_BOOM},
 };
 
+/* The title screen (Mode 7, $8B:8000): the baby metroid's tube light glows like the Ceres Station beacon, through its Mode 7 pixels only
+ * (PspGlow_ListTitleM7Masks: palette FX object $8D:E1A0 alive, BG colours $2A..$2D). Nothing else of the title glows. */
+static inline bool GlowTitleOn(void) {
+  PspGlowM7Mask mk[1];
+  return g_glow_ok && PspGlow_ListTitleM7Masks(mk, 1) > 0;
+}
+
 static uint32_t g_samus_special_frame;
 /* sm_91.c Samus_HandlePalette: Samus wears a special palette now (speed boosting, screw attack, the speed booster shine, shinesparking, crystal
  * flash): the abilities' glow (psp_glow_list.h, GLOW_SAMUS_SPECIAL). */
@@ -6729,6 +6736,22 @@ bool PspRenderer_M7ColourRect(unsigned lo, unsigned hi, int *x0, int *y0, int *x
   return true;
 }
 
+/* The Mode 7 emitters (the whitelist's and the title's): a box each, its pixels filled in GlowPrep */
+static void GlowAddM7Masks(const PspGlowM7Mask *mk, int nm, int srow0) {
+  for (int i = 0; i < nm; i++) {
+    if (mk[i].cls >= PSP_GLOW_CLASS_COUNT || kGlowCls[mk[i].cls].lights || g_glow_nmask >= kGlowMaskMax)
+      continue;
+    if (mk[i].box.x1 - mk[i].box.x0 > kGlowMaskDim || mk[i].box.y1 - mk[i].box.y0 > kGlowMaskDim)  /* a rotation made it too big for its texture */
+      continue;
+    const int b = g_glow_nbox;
+    GlowAddBox(mk[i].box.x0, mk[i].box.y0, mk[i].box.x1, mk[i].box.y1, srow0, mk[i].cls);
+    if (g_glow_nbox > b) {
+      g_glow_boxmask[b] = (int8_t)g_glow_nmask;
+      g_glow_mask[g_glow_nmask++] = mk[i];
+    }
+  }
+}
+
 static bool GlowCollect(int srow0, bool ge_scene) {
   g_glow_nbox = 0;
   g_glow_nmask = 0;
@@ -6763,6 +6786,12 @@ static bool GlowCollect(int srow0, bool ge_scene) {
       return g_glow_ux1 > g_glow_ux0 && g_glow_uy1 > g_glow_uy0;
     }
 #endif
+    {  /* the title screen: the tube light's Mode 7 pixels (no sprites, lights or boxes of the scene copy) */
+      PspGlowM7Mask tk[kGlowMaskMax];
+      GlowAddM7Masks(tk, g_glow_ok ? PspGlow_ListTitleM7Masks(tk, kGlowMaskMax) : 0, srow0);
+      if (g_glow_nbox > 0)
+        return g_glow_ux1 > g_glow_ux0 && g_glow_uy1 > g_glow_uy0;
+    }
 #if SM_PSP_LOG
     GlowLog(0, srow0);
 #endif
@@ -6808,19 +6837,7 @@ static bool GlowCollect(int srow0, bool ge_scene) {
         GlowAddLight(lb[i].x0, lb[i].y0, lb[i].x1, lb[i].y1, srow0, lm[i]);
     }
     PspGlowM7Mask mk[kGlowMaskMax];  /* the Mode 7 emitters: a box each, its pixels filled in GlowPrep */
-    const int nm = PspGlow_ListM7Masks(mk, kGlowMaskMax);
-    for (int i = 0; i < nm; i++) {
-      if (mk[i].cls >= PSP_GLOW_CLASS_COUNT || kGlowCls[mk[i].cls].lights || g_glow_nmask >= kGlowMaskMax)
-        continue;
-      if (mk[i].box.x1 - mk[i].box.x0 > kGlowMaskDim || mk[i].box.y1 - mk[i].box.y0 > kGlowMaskDim)  /* a rotation made it too big for its texture */
-        continue;
-      const int b = g_glow_nbox;
-      GlowAddBox(mk[i].box.x0, mk[i].box.y0, mk[i].box.x1, mk[i].box.y1, srow0, mk[i].cls);
-      if (g_glow_nbox > b) {
-        g_glow_boxmask[b] = (int8_t)g_glow_nmask;
-        g_glow_mask[g_glow_nmask++] = mk[i];
-      }
-    }
+    GlowAddM7Masks(mk, PspGlow_ListM7Masks(mk, kGlowMaskMax), srow0);
 #if SM_PSP_LOG
     static int last_n = -1;
     static unsigned nlog;
@@ -8149,11 +8166,11 @@ static uint32_t ComposeBytesBound(uint32_t *mem_out, uint32_t *calls_out) {
 #if SM_PSP_GE_GLOW
   /* GlowPrep already in this list (DsListFits, which runs inside ComposeDraw): it is counted in CurListUsed; only what follows is left */
   const bool glow_built = g_glow_in_list;
-  if (GlowStateOk() || GlowCineBoomOn()) {  /* ComposeGlowAdd and DsBakeGlow beyond the sum below */
+  if (GlowStateOk() || GlowCineBoomOn() || GlowTitleOn()) {  /* ComposeGlowAdd and DsBakeGlow beyond the sum below */
     mem += GuMem(2 * COMPOSE_STRIPS(kGameWidth) * sizeof(TileVert)) + GuMem(2 * sizeof(ColorVert)) + GuMem(4 * COMPOSE_STRIPS(kGameWidth) * sizeof(TileVert));
     calls += 72u;
   }
-  if (!glow_built && (GlowStateOk() || GlowCineBoomOn())) {  /* worst case of GlowPrep + ComposeGlowAdd: the box list is only known inside ComposeDraw */
+  if (!glow_built && (GlowStateOk() || GlowCineBoomOn() || GlowTitleOn())) {  /* worst case of GlowPrep + ComposeGlowAdd: the box list is only known inside ComposeDraw */
     mem += GuMem((uint32_t)(kGlowMaxBoxes * 2 * COMPOSE_STRIPS(kGameWidth) + 2 * COMPOSE_STRIPS(kGlowW1) + 4 * 2 * COMPOSE_STRIPS(kGlowW2) +
                             4 * 2 * COMPOSE_STRIPS(kGlowW3) + 4 * kComposeStrips + 4 + 8 * kComposeStrips) * sizeof(TileVert)) + GuMem((8 + 2 * kGlowMaxBoxes) * sizeof(ColorVert));
     calls += kGlowCalls + 3u * kGlowMaxBoxes + 8u;  /* + a blend function and a draw per box's class quad; + the lightning's four halo draws, a wrap, a blend function */

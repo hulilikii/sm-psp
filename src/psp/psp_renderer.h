@@ -49,6 +49,9 @@ int PspGlow_ListBoxes(PspGlowBox *out, uint8_t *classes, int max);
 // (picture pixels); cls: the glow class (a GLOW_K_ALL one). At most max; returns how many.
 typedef struct PspGlowM7Mask { PspGlowBox box; int16_t px0, py0, px1, py1; uint8_t lo, hi, cls; } PspGlowM7Mask;
 int PspGlow_ListM7Masks(PspGlowM7Mask *out, int max);
+// sm_84.c: the title screen's Mode 7 emitter: the baby metroid's tube light (palette FX object $8D:E1A0, BG colours $2A..$2D), glowing like the Ceres
+// Station beacon. Only while that palette FX object is alive and the picture is Mode 7; found in the plane's VRAM (PspRenderer_M7ColourRect).
+int PspGlow_ListTitleM7Masks(PspGlowM7Mask *out, int max);
 // psp_renderer.c: the Mode 7 plane's tiles (VRAM words 0..0x3FFF: tile map in the low bytes, tile pixels in the high bytes) that hold a pixel
 // of colour index lo..hi, as one box in plane pixels (x1 / y1 exclusive). Rescanned every 64 frames and when the room changes. false: none.
 bool PspRenderer_M7ColourRect(unsigned lo, unsigned hi, int *x0, int *y0, int *x1, int *y1);

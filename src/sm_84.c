@@ -464,6 +464,27 @@ int PspGlow_ListM7Masks(PspGlowM7Mask *out, int max) {
   return n;
 }
 
+// The title screen's baby metroid tube light: the "title screen baby metroid tube light" palette FX object ($8D:E1A0, list $8D:C7FA) rewrites
+// colour index $54 / 2 = $2A..$2D (4 colours: orange, yellow, dark orange), a Mode 7 picture pixel being a CGRAM index. The tiles that hold those
+// colours are found in VRAM (the lowest group, as for the beacon) and only their pixels of those colours glow, through the beacon's class.
+int PspGlow_ListTitleM7Masks(PspGlowM7Mask *out, int max) {
+  bool fx = false;
+  for (int i = 0; i < 8; i++)
+    fx |= palettefx_ids[i] == 0xE1A0;
+  int r[4];
+  if (max < 1 || !fx || (reg_BGMODE & 7) != 7 || !PspRenderer_M7ColourRect(0x2A, 0x2D, &r[0], &r[1], &r[2], &r[3]) ||
+      !PspGlow_M7Screen(&out[0].box, r[0], r[1], r[2], r[3]))
+    return 0;
+  out[0].px0 = (int16_t)r[0];
+  out[0].py0 = (int16_t)r[1];
+  out[0].px1 = (int16_t)r[2];
+  out[0].py1 = (int16_t)r[3];
+  out[0].lo = 0x2A;
+  out[0].hi = 0x2D;
+  out[0].cls = (uint8_t)PSP_GLOW_CERES_BEACON;
+  return 1;
+}
+
 int PspGlow_ListBoxes(PspGlowBox *out, uint8_t *classes, int max) {
   const int w = room_width_in_blocks, h = room_height_in_blocks, cx = layer1_x_pos, cy = layer1_y_pos;
   int n = 0;
