@@ -182,10 +182,6 @@ enum {
   kVramGlow1 = kVramTintEnd, kVramGlow2 = kVramGlow1 + kGlowW1 * kGlowW1 * 4, kVramGlow3 = kVramGlow2 + kGlowW2 * kGlowW2 * 4,
   kVramGlowEnd = kVramGlow3 + kGlowS3 * kGlowW3 * 4,
 };
-/* Scratch for the subscreen's emitters: the scene depth buffer's memory, free once GlowPrep has made its last depth-tested draw into the
- * emitter image (every scene clears it again). 256 wide, 5650, 8 KB aligned. */
-enum { kVramGlowSub = 512 * 272 * 4 };
-_Static_assert(kVramGlowSub % 8192 == 0 && kGameWidth * kGameHeight * 2 <= 512 * 272 * 2, "glow subscreen scratch");
 _Static_assert(kVramGlow1 % 2048 == 0 && kVramGlow2 % 2048 == 0 && kVramGlow3 % 2048 == 0 && kVramGlowEnd <= 2 * 1024 * 1024,
                "glow buffers do not fit the eDRAM");
 
@@ -567,6 +563,9 @@ static float g_uvh[2] = {0.5f, 0.5f}; /* texture coordinate offset in pixels at 
 static bool g_verify_now, g_audit_now;
 static bool g_multisub_ok = true;   /* cleared if the first verified multi-layer subscreen frames differ from software */
 static bool g_frame_multisub, g_want_ms_verify;
+static bool g_msub_geom;       /* this frame's subscreen geometry is in subscreen target coordinates (origin 0,0) */
+static bool g_glow_geom_lost;  /* the open compose list has overwritten the scene's vertices: glow from the scene copy only */
+static uint32_t g_scene_list_used;  /* bytes of g_gu_list the scene wrote (its vertex data is in there) */
 /* Spacing of the software-PPU verification frames (see EndDraw): a verification frame costs 25-65 ms, and the first frames of
  * a new class (kM7BVerify = 24 for the Mode 7 block path, 8 for most others) used to run on every second frame, which is a
  * pause of about a second. */
@@ -4833,6 +4832,8 @@ static bool ComposeGeAsync(void);
 static void Present(bool ge_scene) {
   uint32_t t = Now();
   g_build_us = t - g_t_list_start;
+  g_glow_geom_lost = false;
+  g_scene_list_used = ge_scene ? (uint32_t)sceGuCheckList() : 0u;  /* before any compose command */
 #if SM_PSP_ASYNC == 2
   /* One list: the compose commands follow the scene commands in the same list (ComposeGeAsync appends them while the
    * list is still open, or returns false having emitted nothing). */
@@ -6268,6 +6269,7 @@ static TileVert *g_glow_vc;  /* the two additive quads of the last step, built i
 
 static void DrawBgPass(int l, int pr);
 static void DrawObjSegs(const ObjSeg *segs, int n, const BgVert *base, int bright, bool only_excluded, int mathmask);
+static void DrawBlendBgs(bool half, unsigned layers);
 
 static inline bool GlowStateOk(void) {
   if (!g_glow_ok)
@@ -7021,6 +7023,23 @@ static unsigned GlowBuildMask(const PspGlowM7Mask *mk, const GlowBox *bx, uint16
   return hits;
 }
 
+/* Layer blends $18 / $1E / $30 (lava, acid, fog, some water) put BG1, BG2 and the sprites on the subscreen: the main screen's depth
+ * markers know nothing about them, so their emitters need the subscreen's markers (GlowPrep, stage 1b). Not when the main screen has
+ * sprites of its own below the HUD (blends 6 / 8): the main screen's pass is then the one that knows what hides a sprite. */
+static bool GlowSubNeeded(void) {
+  if (!g_msub_geom || (!g_glow_obj && !g_glow_nlt))
+    return false;
+  for (int b = 0; b < g_nobjband; b++)
+    if (g_objband[b].r1 > 40)  /* more than the HUD's rows */
+      return false;
+  if (g_nsobjseg > 0)
+    return true;
+  for (int i = 0; i < g_nbruns; i++)
+    if (g_bruns[i].l == 0)
+      return true;
+  return false;
+}
+
 static bool GlowPrep(const ComposeSrc *s, int srow0) {
   /* The threshold is applied per class, to each class's own pixels as they are drawn (CLUT entries; a quad over a box), together with the
    * class's share of the gain: so the hardware's bright pass subtracts nothing and its final stage applies the strongest class's gain. */
@@ -7048,7 +7067,7 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
     }
   }
 #endif
-  if (!GlowCollect(srow0, ge_scene))
+  if (!GlowCollect(srow0, ge_scene && !g_glow_geom_lost))
     return false;
   const int nr = (kSrcRows - srow0) / 2;  /* half-resolution rows covering the source rows the picture shows */
   const int nr2 = (nr + 1) / 2;           /* quarter-resolution rows */
@@ -7200,47 +7219,6 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
       GeDraw(kVtColor, 2, q);
     }
   }
-  /* The subscreen's sprites (layer blends $18 / $1E: lava, acid and some water rooms have BG1, BG2 and the sprites there). Drawn with
-   * EQUAL against the subscreen composite's own depth buffer, which still holds its markers, so a floor or wall tile that hides a sprite
-   * hides its light too. That buffer has the target's coordinates (256 wide, origin 0,0): draw into the scratch with the same ones, then
-   * merge into the emitter image with MAX (a sprite that is on both screens is not doubled). Last: the scratch is the scene's depth. */
-  if (g_glow_obj && g_nsobjseg > 0 && g_nsobjrec > 0) {
-    TileVert *sv = sceGuGetMemory((int)(2 * COMPOSE_STRIPS(kGameWidth) * sizeof(TileVert)));
-    ColorVert *clr = sceGuGetMemory(2 * sizeof(ColorVert));
-    clr[0] = (ColorVert){0xff000000u, 0, 0, 0};
-    clr[1] = (ColorVert){0xff000000u, kGameWidth, kSrcRows, 0};
-    sceGuDisable(GU_BLEND);
-    sceGuDisable(GU_TEXTURE_2D);
-    sceGuDrawBufferList(GU_PSM_5650, (void *)(uintptr_t)kVramGlowSub, 256);
-    sceGuDepthBuffer((void *)kVramSubZ, 256);
-    GlowScissor(0, 0, kGameWidth, kSrcRows);
-    GeDraw(kVtColor, 2, clr);  /* depth test off: no depth is written */
-    sceGuEnable(GU_TEXTURE_2D);
-    sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGBA);
-    sceGuTexFilter(GU_NEAREST, GU_NEAREST);
-    sceGuEnable(GU_ALPHA_TEST);
-    sceGuAlphaFunc(GU_GREATER, 0, 0xff);
-    sceGuEnable(GU_DEPTH_TEST);
-    sceGuDepthFunc(GU_EQUAL);
-    sceGuDepthMask(GU_TRUE);  /* GU_TRUE masks depth writes */
-    GlowDrawSprites(g_sobjrec, g_nsobjrec, g_sobjbase);
-    sceGuDepthMask(GU_FALSE);
-    sceGuDisable(GU_DEPTH_TEST);
-    sceGuDisable(GU_ALPHA_TEST);
-    sceGuDrawBufferList(GU_PSM_5650, (void *)(uintptr_t)g_draw_off, 512);
-    sceGuDepthBuffer((void *)(512 * 272 * 4), 512);
-    GlowScissor(kLeft, kTop + srow0, kLeft + kGameWidth, kTop + kSrcRows);
-    sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
-    sceGuTexMode(GU_PSM_5650, 0, 0, GU_FALSE);
-    sceGuTexImage(0, 256, 256, 256, g_vram_u + kVramGlowSub);
-    sceGuTexFlush();
-    sceGuTexSync();  /* the scratch has been rendered by the GE */
-    sceGuEnable(GU_BLEND);
-    sceGuBlendFunc(GU_MAX, GU_FIX, GU_FIX, 0, 0);
-    GeDraw(kVtTile, ComposeQuadStrips(sv, 0.0f, 0.0f, (float)kGameWidth, (float)kSrcRows, kLeft, kTop, kGameWidth, kSrcRows), sv);
-    sceGuDisable(GU_BLEND);
-  }
-
   /* 1. bright pass: half resolution */
   sceGuDisable(GU_BLEND);
   sceGuDisable(GU_TEXTURE_2D);
@@ -7266,6 +7244,64 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
   if (g_haze_via_glow)  /* the glow chain multiplies by the hardware's gain / 100: feed the share divided by it */
     HazeDrawMesh((float)SM_PSP_GE_HAZE_GLOW / (float)gmax, (float)kGlowW1, (float)nr, 0.0f, 0.0f, false, srow0);
 #endif
+
+  /* 1b. The subscreen's emitters. The main emitter image has been read into the half-resolution target, and nothing depth-tests against
+   * the main screen's markers any more: the top left of the draw buffer and its own depth buffer are free (the composition overwrites
+   * the colour, the next scene clears both). The subscreen's markers are rebuilt there from its geometry with colour writes off, then
+   * its emitters are drawn with EQUAL, so a floor or wall that hides a thing hides its light. The same draw buffer / depth buffer pair as
+   * the scene: no depth values are expected to follow from one render target to another. Merged into the half-resolution target (MAX). */
+  if (GlowSubNeeded()) {
+    TileVert *sv = sceGuGetMemory((int)(nvq * sizeof(TileVert)));
+    sceGuDisable(GU_BLEND);
+    sceGuDrawBufferList(GU_PSM_5650, (void *)(uintptr_t)g_draw_off, 512);
+    sceGuDepthBuffer((void *)(512 * 272 * 4), 512);
+    GlowScissor(0, 0, kGameWidth, kSrcRows);
+    sceGuDepthMask(GU_FALSE);  /* GU_FALSE: depth is written */
+    sceGuClearColor(0xff000000);
+    sceGuClearDepth(0);
+    sceGuClear(GU_COLOR_BUFFER_BIT | GU_DEPTH_BUFFER_BIT);
+    sceGuEnable(GU_TEXTURE_2D);
+    sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGBA);
+    sceGuTexFilter(GU_NEAREST, GU_NEAREST);
+    sceGuTexWrap(GU_CLAMP, GU_CLAMP);
+    sceGuEnable(GU_ALPHA_TEST);
+    sceGuAlphaFunc(GU_GREATER, 0, 0xff);
+    sceGuEnable(GU_DEPTH_TEST);
+    sceGuPixelMask(0xffffffffu);  /* the markers only, as the scene pass built them */
+    sceGuDepthFunc(GU_ALWAYS);
+    DrawObjSegs(g_sobjseg, g_nsobjseg, g_sobjbase, kClutBright, false, 0);
+    sceGuDepthFunc(GU_GEQUAL);
+    DrawBlendBgs(g_sh_frame, 7u);
+    sceGuPixelMask(0);
+    sceGuDepthFunc(GU_EQUAL);
+    sceGuDepthMask(GU_TRUE);  /* GU_TRUE masks depth writes */
+    if (g_glow_obj)
+      GlowDrawSprites(g_sobjrec, g_nsobjrec, g_sobjbase);
+    for (int b = 0; b < g_glow_nlt; b++) {  /* the lights: BG1, BG2 (tiles, not a layer image) and the sprites inside each box */
+      const GlowBox *bx = &g_glow_lt[b];
+      g_clut_var = bx->cls + 1;
+      GlowScissor(bx->x0, bx->y0, bx->x1, bx->y1);
+      DrawBlendBgs(false, g_simg_on[1] ? 1u : 3u);
+      if (bx->cls != PSP_GLOW_RAIN)
+        DrawObjSegs(g_sobjseg, g_nsobjseg, g_sobjbase, kClutBright, false, 0);
+    }
+    g_clut_var = 0;
+    sceGuDepthMask(GU_FALSE);
+    sceGuDisable(GU_DEPTH_TEST);
+    sceGuDisable(GU_ALPHA_TEST);
+    sceGuScissor(0, 0, kPspWidth, kPspHeight);
+    sceGuDrawBufferList(GU_PSM_8888, (void *)(uintptr_t)kVramGlow1, kGlowW1);
+    sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
+    sceGuTexFilter(GU_LINEAR, GU_LINEAR);
+    sceGuTexMode(GU_PSM_5650, 0, 0, GU_FALSE);
+    sceGuTexImage(0, 512, 512, 512, g_vram_u + g_draw_off);
+    sceGuTexFlush();
+    sceGuTexSync();  /* the subscreen's emitters have been rendered by the GE */
+    sceGuEnable(GU_BLEND);
+    sceGuBlendFunc(GU_MAX, GU_FIX, GU_FIX, 0, 0);
+    GeDraw(kVtTile, ComposeQuadStrips(sv, 1.0f, (float)(srow0 + 1), 255.0f, (float)(srow0 + 2 * nr - 1), 0, 0, kGlowW1, nr), sv);
+    sceGuDisable(GU_TEXTURE_2D);
+  }
 
   /* 2. quarter-resolution blur */
   sceGuDisable(GU_BLEND);
@@ -7881,11 +7917,18 @@ static bool g_compose_copied, g_compose_resume;
 
 /* GE scene: it is complete in the draw buffer (previous list synced, so the multisub / mosaic users of the texture region are
  * done). Copy its 256x224 to the texture region, wait for the copy (TexSync), then compose into the same draw buffer from the
- * copy. Own short list; g_gu_list is idle here. */
+ * copy. Own short list; g_gu_list is idle here. It starts behind the scene's commands, whose vertex data the glow draws again;
+ * if too little of the list is left there, it starts at the front and the glow uses the scene copy only. */
+enum { kSyncComposeMin = 128 * 1024 };
 static void ComposeGeFrame(void) {
   const bool resume = g_compose_resume;
   g_compose_resume = false;
-  if (!FrameListStart(g_gu_list, kListBytes, "compose"))
+  uint32_t off = (g_scene_list_used + 256u + 63u) & ~63u;  /* 256: FINISH / END behind the scene */
+  if (off + (uint32_t)kSyncComposeMin > (uint32_t)kListBytes) {
+    off = 0;
+    g_glow_geom_lost = true;
+  }
+  if (!FrameListStart(g_gu_list + off / 4u, kListBytes - off, "compose"))
     return;
   if (setjmp(g_gl_jb)) {
     GlAborted("compose");  /* the draw buffer shows what the GE drew: one frame, not flipped back */
@@ -8018,6 +8061,66 @@ static void MsgRunBound(const char *s, const char *e, uint32_t *mem, uint32_t *c
   *calls += (uint32_t)ni * 5;
 }
 
+#if SM_PSP_GE_GLOW
+/* Draws DrawBgPass(l, 0) and (l, 1) issue: the runs of one priority and palette that follow on in memory are one draw. */
+static uint32_t GlowBgDraws(int l) {
+  uint32_t n = 0;
+  for (int pr = 0; pr < 2; pr++)
+    for (int p = 0; p < 8; p++) {
+      const BgVert *end = NULL;
+      for (int i = 0; i < g_nruns[l]; i++) {
+        const Geom *g = &g_geom[l][i][pr][p];
+        if (g->n == 0)
+          continue;
+        n += g->v != end;
+        end = g->v + g->n;
+      }
+    }
+  return n;
+}
+
+/* The same for DrawBlendBgs over all layers (tile geometry). */
+static uint32_t GlowSubDraws(void) {
+  uint32_t n = 0;
+  for (int l = 0; l < kLayers; l++)
+    for (int pr = 0; pr < 2; pr++)
+      for (int p = 0; p < 8; p++) {
+        const BgVert *end = NULL;
+        for (int i = 0; i < g_nbruns; i++) {
+          const Geom *g = &g_bgeom[i][pr][p];
+          if (g_bruns[i].l != l || g->n == 0)
+            continue;
+          n += g->v != end;
+          end = g->v + g->n;
+        }
+      }
+  return n;
+}
+
+/* At least the lights GlowCollect will list this frame (the same calls on the same game state, and the rain's). */
+static uint32_t GlowLightsBound(void) {
+  uint32_t n = 0;
+#if SM_PSP_GE_GLOW_SRC & 2
+  PspGlowBox box[kGlowDoorMax];
+  uint8_t cls[kGlowDoorMax];
+  const int k = PspGlow_DoorBoxes(box, cls, kGlowDoorMax);
+  for (int i = 0; i < k; i++)
+    n += cls[i] < PSP_GLOW_CLASS_COUNT && kGlowCls[cls[i]].lights;
+#endif
+  {
+    PspGlowBox lb[kGlowListMax];
+    uint8_t lc[kGlowListMax];
+    const int nl = PspGlow_ListBoxes(lb, lc, kGlowListMax);
+    for (int i = 0; i < nl; i++)
+      n += lc[i] < PSP_GLOW_CLASS_COUNT && kGlowCls[lc[i]].lights;
+  }
+#if SM_PSP_GE_GLOW_SRC & 4
+  n += GameRam16(0x196E) == 0x0A;
+#endif
+  return n < (uint32_t)kGlowLtMax ? n : (uint32_t)kGlowLtMax;
+}
+#endif
+
 static uint32_t ComposeBytesBound(uint32_t *mem_out, uint32_t *calls_out) {
   uint32_t mem = GuMem((kComposeStrips + kHudRectN + 2) * 2 * sizeof(TileVert)) + GuMem(2 * sizeof(TileVert)) +
                  GuMem(2 * sizeof(ColorVert)) + GuMem(2 * sizeof(ColorVert)) + GuMem(kGuClearBytes);
@@ -8029,7 +8132,7 @@ static uint32_t ComposeBytesBound(uint32_t *mem_out, uint32_t *calls_out) {
 #if SM_PSP_GE_GLOW
   /* GlowPrep already in this list (DsListFits, which runs inside ComposeDraw): it is counted in CurListUsed; only what follows is left */
   const bool glow_built = g_glow_in_list;
-  if (GlowStateOk() || GlowCineBoomOn()) {  /* the subscreen pass, ComposeGlowAdd and DsBakeGlow beyond the sum below */
+  if (GlowStateOk() || GlowCineBoomOn()) {  /* ComposeGlowAdd and DsBakeGlow beyond the sum below */
     mem += GuMem(2 * COMPOSE_STRIPS(kGameWidth) * sizeof(TileVert)) + GuMem(2 * sizeof(ColorVert)) + GuMem(4 * COMPOSE_STRIPS(kGameWidth) * sizeof(TileVert));
     calls += 72u;
   }
@@ -8040,22 +8143,18 @@ static uint32_t ComposeBytesBound(uint32_t *mem_out, uint32_t *calls_out) {
 #if SM_PSP_GE_GLOW_SRC & 1
     calls += 6u * (uint32_t)(g_nobjrec + g_nsobjrec) + 2u;  /* GlowDrawSprites: per sprite clut mode, clut load, texture mode, texture image, draw; + the subscreen's depth function twice */
 #endif
-    {  /* the whitelist's lights, worst case kGlowLtMax boxes: layers 1 and 2 (both priorities) and the sprites in each */
-      uint32_t per = 2u + 6u * (uint32_t)g_nobjseg;  /* + the box's scissor */
-      for (int l = 0; l < 2; l++)
-        for (int i = 0; i < g_nruns[l]; i++)
-          for (int pr = 0; pr < 2; pr++)
-            for (int p = 0; p < 8; p++)
-              if (g_geom[l][i][pr][p].n)
-                per += 6u;
-      calls += (uint32_t)kGlowLtMax * per;
+    const uint32_t nlt = GlowStateOk() ? GlowLightsBound() : 0u;
+    {  /* the lights: layers 1 and 2 and the sprites in each box */
+      const uint32_t per = 2u + 6u * (uint32_t)g_nobjseg + 6u * (GlowBgDraws(0) + GlowBgDraws(1));  /* 2: the box's scissor */
+      calls += nlt * per;
+    }
+    if (g_msub_geom) {  /* stage 1b: state, the markers (sprites, tiles, layer images), the lights again from the subscreen */
+      const uint32_t occ = 6u * (uint32_t)g_nsobjseg + 6u * GlowSubDraws();
+      mem += GuMem(2 * COMPOSE_STRIPS(kGlowW1) * sizeof(TileVert)) + GuMem(kGuClearBytes);
+      calls += 48u + occ + 40u + nlt * (2u + occ);
     }
 #if SM_PSP_GE_GLOW_SRC & 4
-    for (int i = 0; i < g_nruns[2]; i++)  /* DrawBgPass(2, 0 / 1) again (GlowCollect skips an image / mosaic layer 3): bind + draw per cell */
-      for (int pr = 0; pr < 2; pr++)
-        for (int p = 0; p < 8; p++)
-          if (g_geom[2][i][pr][p].n)
-            calls += 6u;
+    calls += 6u * GlowBgDraws(2);  /* DrawBgPass(2, 0 / 1) again (GlowCollect skips an image / mosaic layer 3) */
     calls += 20u;  /* ... or as an image: DrawImgPass per priority */
 #endif
   }
@@ -8415,8 +8514,10 @@ static void DrawSubImgPass(int l, int pr, bool half) {
 }
 
 /* Same merging for the subscreen blend runs (grouped by layer; depth markers or disjoint rows decide overlaps). */
-static void DrawBlendBgs(bool half) {
+static void DrawBlendBgs(bool half, unsigned layers) {  /* layers: bit l = BG(l+1) */
   for (int l = 0; l < kLayers; l++) {
+    if (!(layers >> l & 1u))
+      continue;
     if (g_simg_on[l]) {  /* gate 5p: the layer comes from its image, one strip per run */
       for (int pr = 0; pr < 2; pr++)
         DrawSubImgPass(l, pr, half && l == 2);
@@ -8767,6 +8868,7 @@ static __attribute__((noinline)) bool DrawGeBody(void) {
   g_bright_rows = 0;
   g_win_rows = 0;
   g_frame_multisub = false;
+  g_msub_geom = false;
   g_mos_frame = false;
   g_nbband = 0;
   g_prev_rows = 0;
@@ -9012,6 +9114,7 @@ static __attribute__((noinline)) bool DrawGeBody(void) {
     g_frame_subnoop = false;
   }
   g_frame_multisub = blend && multisub && !subfix;
+  g_msub_geom = blend && multisub;
   g_sf_frame = blend && subfix && !subhalf;
   g_sf_zero = g_sf_frame && (subfixc & 0x7fff) == 0;  /* bit 15 only marks a subfix row */
   g_sfo_frame = g_sf_frame && sobj;
@@ -9735,7 +9838,7 @@ static __attribute__((noinline)) bool DrawGeBody(void) {
         sceGuStencilFunc(GU_ALWAYS, 0x80, 0xff);
         sceGuStencilOp(GU_KEEP, GU_KEEP, GU_REPLACE);
       }
-      DrawBlendBgs(subhalf);
+      DrawBlendBgs(subhalf, 7u);
       if (nsubmask) {  /* window masks of the subscreen layer (gate 4t-c) */
         sceGuDepthFunc(GU_ALWAYS);
         if (subhalf) {  /* hidden BG3 spans: no subscreen pixel again */
@@ -9778,7 +9881,7 @@ static __attribute__((noinline)) bool DrawGeBody(void) {
       /* Blend the subscreen layer over everything it covers (colour math adds or subtracts the subscreen
        * pixel; fixed colour is 0 so uncovered pixels are unchanged). */
       sceGuBlendFunc(bneg ? GU_REVERSE_SUBTRACT : GU_ADD, GU_FIX, GU_FIX, 0x00ffffff, 0x00ffffff);
-      DrawBlendBgs(false);
+      DrawBlendBgs(false, 7u);
     }
     sceGuDisable(GU_BLEND);
     if (g_nbband > 1) {  /* each band restores the layers its own colour-math mask excludes */
