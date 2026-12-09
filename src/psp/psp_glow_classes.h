@@ -47,6 +47,7 @@
 //   WRECKED_SHIP_BG the Wrecked Ship's two animated green background-lamp colours.
 //   WRECKED_SPARK the Wrecked Ship spark enemy, its falling projectiles and trail.
 //   BRINSTAR_SPORES_BG Green Brinstar and Spore Spawn's animated blue background spores.
+//   ENEMY_BODY  enemy bodies and large coloured parts (psp_glow_enemies.h): every pixel of the listed colours glows, as for the beam shots.
 GLOW_CLASS(SPRITES,    GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(LAVA,       GLOW_K_ALL,    64, 400)  // hot: the lava's reds and oranges, the most gain
 GLOW_CLASS(RAIN,       GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
@@ -77,3 +78,4 @@ GLOW_CLASS(WRECKED_SHIP_BG, GLOW_K_ALL, 0, 200)  // BG palette 4 colours C/D whi
 GLOW_CLASS(WRECKED_SPARK,  GLOW_K_ALL, 0, 300)  // Wrecked Ship sparks, falling projectiles and their trail
 GLOW_CLASS(BRINSTAR_SPORES_BG, GLOW_K_ALL, 0, 225)  // BG palette 7 colours 1..3; follows the original palette pulse
 GLOW_CLASS(KOMA, GLOW_K_ALL, 0, 225)  // Koma face-block inner glow: animated OBJ palette colours 9..12
+GLOW_CLASS(ENEMY_BODY, GLOW_K_ALL, 0, 300)  // enemy bodies / large parts: the same as the beam shots (SPR_BEAM); lower the gain here if they are too strong

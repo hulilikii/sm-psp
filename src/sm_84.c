@@ -754,8 +754,9 @@ int PspGlow_SpriteRules(PspGlowSprRule *out, int max) {
 
   /* Work robot ($A8:E8FF, tiles $B1:D000, 96 tiles; OBJ palette 1 or 3 per room's enemy set, never 6). Rules are first-match and palette-independent (8), and they
    * come before the whitelist, so no other rule (the spark trail's absolute tiles, the beam palette) can take the robot's own sprites.
-   * Eye = sprite whose first tile is n=$20 (the only head tile with colours 9..C: pixels 9, A, B, C), colours 9..C only. The palette animation
-   * ($A8:CC67) pulses them; a deactivated robot (animation timer 0) has them fixed dark, so no glow. Everything else of the robot: no glow. */
+   * Eye = sprite whose first tile is n=$20 (the only head tile with colours 9..C: pixels 9, A, B, C), colours 9..C only, glowing as Ridley's and the
+   * pirates' eyes do (PSP_GLOW_SPR_EYE). The palette animation ($A8:CC67) pulses them; a deactivated robot (animation timer 0) has them fixed dark, so
+   * no glow. Everything else of the robot: no glow. */
   {
     const int ne = num_enemies_in_room < 32 ? num_enemies_in_room : 32;
     for (int i = 0; i < ne && n < max; i++) {
@@ -770,7 +771,7 @@ int PspGlow_SpriteRules(PspGlowSprRule *out, int max) {
       const unsigned cnt = ed->tile_data_size >> 5;
       const uint16 hi = (uint16)(base + (cnt ? cnt : 0x60u) - 1u > 0x1FFu ? 0x1FFu : base + (cnt ? cnt : 0x60u) - 1u);
       if (wrecked_ship_robot_palanim_timer != 0)
-        PspGlow_AddEnemyRule(out, &n, max, (PspGlowSprRule){(uint16)(base + 0x20u), (uint16)(base + 0x20u), (1u << 9) | (1u << 10) | (1u << 11) | (1u << 12), 8, PSP_GLOW_SPR_BEAM});
+        PspGlow_AddEnemyRule(out, &n, max, (PspGlowSprRule){(uint16)(base + 0x20u), (uint16)(base + 0x20u), (1u << 9) | (1u << 10) | (1u << 11) | (1u << 12), 8, PSP_GLOW_SPR_EYE});
       PspGlow_AddEnemyRule(out, &n, max, (PspGlowSprRule){base, hi, 0, 8, 0});
     }
   }
@@ -824,12 +825,24 @@ int PspGlow_SpriteRules(PspGlowSprRule *out, int max) {
 #define GLOW_SPRITE(p, lo, hi, cols, cls)
 #define GLOW_SAMUS_SPECIAL(cols, cls)
 #define GLOW_SAMUS_LOADING(cols, cls)
+/* span 0: all of the enemy's own tiles (its definition's tile data size / 32) */
+#define GLOW_ENEMY_RULE_(span, cols, cls) \
+  { \
+    const unsigned span_ = (span) ? (unsigned)(span) : (unsigned)(ed->tile_data_size >> 5); \
+    if (span_) \
+      PspGlow_AddEnemyRule(out, &n, max, (PspGlowSprRule){base, (uint16_t)(base + span_ - 1u > 0x1FFu ? 0x1FFu : base + span_ - 1u), (uint16_t)(cols), 8, (uint8_t)(cls)});  /* any palette: the tiles are the enemy's own, and its spritemaps pick the palette */ \
+  }
 #define GLOW_ENEMY_SPRITE(fn, span, cols, cls) \
   if (init == (uint32)(fn) && ((uint32)(fn) != (uint32)fnBlueBrinstarFaceBlock_Init || (collected_items & 0x0004u))) \
-    PspGlow_AddEnemyRule(out, &n, max, (PspGlowSprRule){base, (uint16_t)(base + (span) - 1 > 0x1FF ? 0x1FF : base + (span) - 1), (uint16_t)(cols), 8, (uint8_t)(cls)});  /* any palette: the tiles are the enemy's own, and its spritemaps pick the palette */
+    GLOW_ENEMY_RULE_(span, cols, cls)
+/* One species by its enemy ID ($A0 header address) where several share an init routine (mellow / mella / memu) */
+#define GLOW_ENEMY_ID_SPRITE(id, span, cols, cls) \
+  if (e->enemy_ptr == (id)) \
+    GLOW_ENEMY_RULE_(span, cols, cls)
 #define GLOW_SPRITE_IF(fn, pal, lo, hi, cols, cls)
 #define GLOW_EPROJ(id, cols, cls)
 #include "src/psp/psp_glow_list.h"
+#include "src/psp/psp_glow_enemies.h"
 #undef GLOW_EPROJ
 #undef GLOW_SPRITE_IF
 #undef GLOW_PLM
@@ -844,6 +857,8 @@ int PspGlow_SpriteRules(PspGlowSprRule *out, int max) {
 #undef GLOW_SAMUS_SPECIAL
 #undef GLOW_SAMUS_LOADING
 #undef GLOW_ENEMY_SPRITE
+#undef GLOW_ENEMY_ID_SPRITE
+#undef GLOW_ENEMY_RULE_
   }
   return n;
 }
