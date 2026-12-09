@@ -6240,7 +6240,7 @@ static PspGlowM7Mask g_glow_mask[kGlowMaskMax];
 static int g_glow_nmask;
 static uint16_t g_glow_masktex[2][kGlowMaskMax][kGlowMaskDim * kGlowMaskDim] __attribute__((aligned(64)));
 /* The whitelist's "lights" things in view (src/psp/psp_glow_list.h): drawn from their own tiles / sprites, coloured pixels only */
-enum { kGlowLtMax = 17, kGlowListMax = 12 };  /* doors, whitelist lights and the Wrecked Ship room light */
+enum { kGlowLtMax = 18, kGlowListMax = 12 };
 #ifndef SM_PSP_GE_GLOW_SAT
 #define SM_PSP_GE_GLOW_SAT 72 /* how coloured (max channel - min channel, 0..255) a palette entry must be to be a "light" */
 #endif
@@ -6340,6 +6340,16 @@ static bool GlowWreckedShipLightsOn(void) {
   for (int i = 0; i < 8; i++) {
     const unsigned id = GameRam16(0x1E7D + 2 * i);
     if (id == 0xF76Du || id == 0xF771u)
+      return true;
+  }
+  return false;
+}
+
+// Green Brinstar blue spores use $8D:F775; Spore Spawn uses $F779.
+static bool GlowBrinstarSporesOn(void) {
+  for (int i = 0; i < 8; i++) {
+    const unsigned id = GameRam16(0x1E7D + 2 * i);
+    if (id == 0xF775u || id == 0xF779u)
       return true;
   }
   return false;
@@ -6462,6 +6472,15 @@ static void GlowBuildClasses(unsigned mask, int gmax) {
         for (int j = 0; j < 16; j++) {
           g_clutobjv[k][pal][j] = 0;
           if (pal != 4 || (j != 12 && j != 13))
+            g_clut4v[k][pal][j] = 0;
+        }
+        for (int j = 0; j < 8; j++)
+          g_clut2v[k][pal][j] = 0;
+      }
+      else if (k == PSP_GLOW_BRINSTAR_SPORES_BG) {  /* only BG palette 7 colours 1..3; never OBJ or 2bpp */
+        for (int j = 0; j < 16; j++) {
+          g_clutobjv[k][pal][j] = 0;
+          if (pal != 7 || j < 1 || j > 3)
             g_clut4v[k][pal][j] = 0;
         }
         for (int j = 0; j < 8; j++)
@@ -6816,6 +6835,8 @@ static bool GlowCollect(int srow0, bool ge_scene) {
   {
     if (ge_scene && GlowWreckedShipLightsOn())
       GlowAddLight(0, srow0, kGameWidth, kSrcRows, srow0, PSP_GLOW_WRECKED_SHIP_BG);
+    if (ge_scene && GlowBrinstarSporesOn())
+      GlowAddLight(0, srow0, kGameWidth, kSrcRows, srow0, PSP_GLOW_BRINSTAR_SPORES_BG)
     const unsigned fx = GameRam16(0x196E), surf = GameRam16(0x1962);  /* fx_type, lava_acid_y_pos */
     if (fx == 0x0A) {  /* rain: only the lightning's own pixels, only while it strikes (redrawn from the GE scene, like the lights) */
       if (ge_scene && GlowLightningOn()) {
@@ -7137,7 +7158,9 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
           if (!g_img_on[1] && !g_mos[1].on)
             DrawBgPass(1, pr);
         }
-        if (g_nobjseg > 0 && bx->cls != PSP_GLOW_RAIN && bx->cls != PSP_GLOW_WRECKED_SHIP_BG)  /* these classes emit BG only */
+          if (g_nobjseg > 0 && bx->cls != PSP_GLOW_RAIN &&
+            bx->cls != PSP_GLOW_WRECKED_SHIP_BG &&
+            bx->cls != PSP_GLOW_BRINSTAR_SPORES_BG)  /* these classes emit BG only */
           DrawObjSegs(g_objseg, g_nobjseg, g_objbase, kClutBright, false, 0);
       }
       g_clut_var = 0;

@@ -46,6 +46,7 @@
 //   GATE        the lamps of the gate switches
 //   WRECKED_SHIP_BG the Wrecked Ship's two animated green background-lamp colours.
 //   WRECKED_SPARK the Wrecked Ship spark enemy, its falling projectiles and trail.
+//   BRINSTAR_SPORES_BG Green Brinstar and Spore Spawn's animated blue background spores.
 GLOW_CLASS(SPRITES,    GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(LAVA,       GLOW_K_ALL,    64, 400)  // hot: the lava's reds and oranges, the most gain
 GLOW_CLASS(RAIN,       GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
@@ -74,3 +75,4 @@ GLOW_CLASS(CERES_PAD_REST, GLOW_K_ALL, 64, 400)  // the platform at rest: the sa
 
 GLOW_CLASS(WRECKED_SHIP_BG, GLOW_K_ALL, 0, 200)  // BG palette 4 colours C/D while the Wrecked Ship power FX is active
 GLOW_CLASS(WRECKED_SPARK,  GLOW_K_ALL, 0, 300)  // Wrecked Ship sparks, falling projectiles and their trail
+GLOW_CLASS(BRINSTAR_SPORES_BG, GLOW_K_ALL, 0, 200)  // BG palette 7 colours 1..3; follows the original palette pulse
