@@ -2480,9 +2480,10 @@ static void PspHazeLight(uint16 k) {
   const int v = (uint8)k >> 1;
   unsigned mask = (uint8)hdma_object_B[v], level = 16;
   static uint16 red_in;  // frames the red alarm light has been on in Ceres Ridley's room
-  // Ceres Ridley's room keeps the blue haze object it spawned with. The blue light fades out as Ridley's getaway ends (the room's palettes
-  // fade to the escape's dark ones then, CeresRidley_PspHazeLevel) and is off through the cutscene; when the escape timer starts and the alarm
-  // sounds (Ridley_Func_58 sets timer_status and the Ceres boss bit together) the red light swells in, as it does in every later Ceres room.
+  // Ceres Ridley's room keeps the blue haze object it spawned with, at full strength through Ridley's getaway. The blue light fades out when
+  // the "EMERGENCY" text appears (Ridley_Func_59: the room's palettes fade to the escape's dark ones over the same frames,
+  // CeresRidley_PspHazeLevel) and is off until the escape timer starts and the alarm sounds (Ridley_Func_58 sets timer_status and the Ceres boss
+  // bit together): then the red light swells in, as it does in every later Ceres room.
   if (mask == 0x80) {
     if (CheckBossBitForCurArea(1) & 1) {
       mask = 0x20;

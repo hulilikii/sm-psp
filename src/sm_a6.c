@@ -1074,10 +1074,17 @@ void FakeKraid_9C50(void) {  // 0xA69C50
   }
 }
 
+#if SM_PSP_GE_HAZE_LIGHT
+static void CeresRidley_RetreatReset(void);
+#endif
+
 void CeresRidley_Init(void) {  // 0xA6A0F5
   int16 v4;
   int16 v8;
   Enemy_CeresRidley *E = Get_CeresRidley(0);
+#if SM_PSP_GE_HAZE_LIGHT
+  CeresRidley_RetreatReset();
+#endif
 
   if ((boss_bits_for_area[area_index] & 1) != 0) {
     E->base.properties |= kEnemyProps_Tangible | kEnemyProps_Deleted | kEnemyProps_Invisible;
@@ -1583,21 +1590,34 @@ void CeresRidley_Func_22(void) {  // 0xA6A971
 }
 
 #if SM_PSP_GE_HAZE_LIGHT
-// Ceres Ridley's real retreat: the game waits 64 frames after Ridley has left the room (CeresRidley_Func_23) and then writes the palettes of the
-// getaway cutscene. The room keeps its blue tiles (tileset 13h, "Blue Ceres Ridley's room") until you leave it: the room's second state ($8F:E0E1,
-// the one it loads when you come back) is tileset 14h, "White Ceres Ridley's room": the same tiles, its own palette. So that the tiles darken as the
-// blue haze light fades out, all BG palettes are crossfaded over the wait from what they are to that palette (palette buffer only: the timer, the
-// final writes and everything else are the game's own), and CeresRidley_PspHazeLevel gives sm_88.c the blue light's level.
+// Ceres Ridley's room goes from its blue light to the escape's dark one while the "EMERGENCY" text appears (Ridley_Func_59, the escape sequence's
+// function index 4 -> 6), after Ridley has flown away and the Mode 7 getaway is over; until then the room keeps everything the game gives it
+// (blue tiles, blue haze light). The room keeps its blue tiles (tileset 13h, "Blue Ceres Ridley's room") until you leave it: the room's second
+// state ($8F:E0E1, the one it loads when you come back) is tileset 14h, "White Ceres Ridley's room": the same tiles, its own palette. So the
+// BG palettes are crossfaded over 64 frames from what they are then to that palette (palette buffer only: the timer, the text and everything
+// else are the game's own), and CeresRidley_PspHazeLevel gives sm_88.c the blue light's level over the same frames.
 // The door is a sprite (enemy $E23F, parameter 3: sprite palette 2); the room you come back to gives it the escape colours $A6:F50E, so sprite
-// palette 2 is faded to those. Entries 0..127 below are CGRAM 0..127, entries 128..143 are CGRAM 160..175.
-static uint16 g_retreat_from[128 + 16], g_retreat_to[128 + 16];
-static bool g_retreat_ok;
+// palette 2 is faded to those. Entries 0..127 below are CGRAM 0..127, entries 128..143 are CGRAM 160..175, entries 144..151 are CGRAM 241..248
+// (sprite palette 7 colours 1..8: the getaway cutscene's wall sprites, which the game gives the blue wall colours $A6:AA01; faded to the white
+// room's walls, BG palette 2 colours 1..8). BG palettes 5 and 6 (CGRAM 80..111) are the game's: Ridley's own colours, the escape timer's digits
+// and the flashing "EMERGENCY" text ($A6:C062, $A6:C19C write them), so they are not faded.
+enum { kRetreatN = 128 + 16 + 8, kRetreatFrames = 64 };
+static uint16 g_retreat_from[kRetreatN], g_retreat_to[kRetreatN];
+static bool g_retreat_ok;  // g_retreat_to is filled (CeresRidley_RetreatPrepare)
+static bool g_retreat_on;  // the fade has started (the "EMERGENCY" text is up)
+static uint8 g_retreat_t;  // 0..kRetreatFrames: how far the fade is
 
 static inline int CeresRidley_RetreatCgram(int i) {
-  return i < 128 ? i : 160 + (i - 128);
+  return i < 128 ? i : i < 144 ? 160 + (i - 128) : 241 + (i - 144);
 }
 
-static void CeresRidley_RetreatFadeStart(void) {
+static void CeresRidley_RetreatReset(void) {
+  g_retreat_ok = g_retreat_on = false;
+  g_retreat_t = 0;
+}
+
+// Ridley has left the room: the white room's palette is decompressed now (once; the fade starts later, with the text).
+static void CeresRidley_RetreatPrepare(void) {
   static uint8 pal[0x400];  // the decompressed palette is at most 200h bytes (the game decompresses it to $7E:C200..C3FF); the rest is margin
   const unsigned gs = get_RoomDefRoomstate(0xE0E1)->graphics_set;
   g_retreat_ok = false;
@@ -1606,49 +1626,52 @@ static void CeresRidley_RetreatFadeStart(void) {
   const TileSet *TS = get_TileSet(((const unaligned_uint16 *)RomFixedPtr(0x8fe7a7))[gs]);  // $8F:E7A7: tileset pointers
   DecompressToMem(Load24(&TS->palette_ptr), pal);
   const uint8 *door = RomFixedPtr(0xa6f50c);  // $A6:F50C: the Ceres door's palette during the escape
-  for (int i = 0; i < 128 + 16; i++) {
-    g_retreat_from[i] = palette_buffer[CeresRidley_RetreatCgram(i)];
-    g_retreat_to[i] = i < 128 ? GET_WORD(pal + 2 * i) : GET_WORD(door + 2 * (i - 128));
+  for (int i = 0; i < kRetreatN; i++) {
+    g_retreat_to[i] = i < 128 ? GET_WORD(pal + 2 * i) : i < 144 ? GET_WORD(door + 2 * (i - 128)) : GET_WORD(pal + 2 * (33 + (i - 144)));
   }
   g_retreat_ok = true;
 }
 
-static void CeresRidley_RetreatFadeStep(unsigned t) {  // t = 1..64 of 64: how far toward the white room's palette
+// The "EMERGENCY" text is queued (Ridley_Func_59): the palettes as they are now are where the fade starts.
+static void CeresRidley_RetreatBegin(void) {
+  if (g_retreat_on || Get_CeresRidley(0)->base.enemy_ptr != 0xE13F)  // not Ceres Ridley's room
+    return;
+  g_retreat_on = true;
+  g_retreat_t = 0;
   if (!g_retreat_ok)
     return;
-  for (int i = 1; i < 128 + 16; i++) {
-    if ((i & 15) == 0)  // colour 0 of a palette is transparent
+  for (int i = 0; i < kRetreatN; i++)
+    g_retreat_from[i] = palette_buffer[CeresRidley_RetreatCgram(i)];
+}
+
+// Once a frame while the escape sequence runs (Ridley_Func_54): one step of the fade.
+static void CeresRidley_RetreatTick(void) {
+  if (!g_retreat_on || g_retreat_t >= kRetreatFrames)
+    return;
+  const unsigned t = ++g_retreat_t;
+  if (!g_retreat_ok)
+    return;
+  for (int i = 0; i < kRetreatN; i++) {
+    const int cg = CeresRidley_RetreatCgram(i);
+    if ((cg & 15) == 0 || (cg >= 80 && cg < 112))  // colour 0 of a palette is transparent; palettes 5 and 6 are the game's
       continue;
     const uint16 a = g_retreat_from[i], b = g_retreat_to[i];
     uint16 c = 0;
     for (int sh = 0; sh < 15; sh += 5) {
       const int ca = (a >> sh) & 31, cb = (b >> sh) & 31;
-      c |= (uint16)((ca + ((cb - ca) * (int)t) / 64) << sh);
+      c |= (uint16)((ca + ((cb - ca) * (int)t) / kRetreatFrames) << sh);
     }
-    palette_buffer[CeresRidley_RetreatCgram(i)] = c;
+    palette_buffer[cg] = c;
   }
 }
 
-// The walls' colours (BG palette 2, colours 1..8) as the white room has them. The game rewrites those, and sprite palette 7 (the cutscene's
-// own wall sprites), with the blue ones ($A6:AA01) when the wait ends.
-static void CeresRidley_RetreatWalls(unsigned cgram) {
-  if (!g_retreat_ok)
-    return;
-  for (int i = 0; i < 8; i++)
-    palette_buffer[cgram + i] = g_retreat_to[33 + i];
-}
-
-// The blue haze light's level (0..16) in the Ceres Ridley room: full, fading out over the wait before the escape palettes, none after them
-// (the getaway cutscene) until the timer starts and the red alarm light takes over (sm_88.c).
+// The blue haze light's level (0..16) in the Ceres Ridley room: full (the game's own haze) until the "EMERGENCY" text appears, then fading out
+// over the fade's frames and none after it until the timer starts and the red alarm light takes over (sm_88.c).
 unsigned CeresRidley_PspHazeLevel(void) {
   const Enemy_CeresRidley *E = Get_CeresRidley(0);
-  if (E->base.enemy_ptr != 0xE13F)  // not Ceres Ridley's room
+  if (E->base.enemy_ptr != 0xE13F || !g_retreat_on)  // not Ceres Ridley's room, or the text is not up yet
     return 16;
-  if (E->cry_var_A == FUNC16(CeresRidley_Func_23)) {
-    const int f = (int16)E->cry_var_F;
-    return f < 0 ? 0u : (unsigned)(f > 63 ? 63 : f) * 16u / 64u;
-  }
-  return ceres_status == 1 ? 0u : 16u;
+  return 16u - (unsigned)g_retreat_t * 16u / kRetreatFrames;
 }
 #endif
 
@@ -1657,7 +1680,7 @@ void CeresRidley_A994(void) {  // 0xA6A994
   E->cry_var_A = FUNC16(CeresRidley_Func_23);
   E->cry_var_F = 64;
 #if SM_PSP_GE_HAZE_LIGHT
-  CeresRidley_RetreatFadeStart();
+  CeresRidley_RetreatPrepare();
 #endif
   CeresRidley_Func_23();
 }
@@ -1673,16 +1696,7 @@ void CeresRidley_Func_23(void) {  // 0xA6A9A0
     WriteColorsToPalette(0xA2, 0xa6, addr_word_A6A9E3, 0xF);
     WriteColorsToPalette(0x42, 0xa6, addr_word_A6AA01, 8);
     WriteColorsToPalette(0x1E2, 0xa6, addr_word_A6AA01, 8);
-#if SM_PSP_GE_HAZE_LIGHT
-    CeresRidley_RetreatWalls(33);   // BG palette 2
-    CeresRidley_RetreatWalls(241);  // sprite palette 7
-#endif
   }
-#if SM_PSP_GE_HAZE_LIGHT
-  else {
-    CeresRidley_RetreatFadeStep(64u - (E->cry_var_F & 0xFFu));
-  }
-#endif
 }
 
 void CeresRidley_Func_24(void) {  // 0xA6AA11
@@ -1720,10 +1734,6 @@ void CeresRidley_Func_27(void) {  // 0xA6AA54
   reg_BG1VOFS = 32;
   E->cry_var_30 = 2048;
   E->cry_var_31 = 1024;
-#if SM_PSP_GE_HAZE_LIGHT
-  // Mode 7 now: BG2's walls are not shown, and BG palette 2 colours 1..7 are Mode 7 Ridley's. Give them back the game's values.
-  WriteColorsToPalette(0x42, 0xa6, addr_word_A6AA01, 8);
-#endif
 }
 
 void HandleCeresRidleyGetawayCutscene(void) {  // 0xA6AAAF
@@ -1746,9 +1756,6 @@ void CeresRidley_Func_28(void) {  // 0xA6AABD
   if (g_word_A6AE4D[v2] == 0xFFFF) {
     ++E->cry_var_32;
     reg_BGMODE_fake = 9;
-#if SM_PSP_GE_HAZE_LIGHT
-    CeresRidley_RetreatWalls(33);  // BG2 is back
-#endif
     reg_M7SEL = 0;
     reg_M7A = 0;
     reg_M7B = 0;
@@ -2655,6 +2662,9 @@ uint16 BabyMetroid_Goto(uint16 k) {  // 0xA6BFF8
 }
 
 void Ridley_Func_54(void) {  // 0xA6C04E
+#if SM_PSP_GE_HAZE_LIGHT
+  CeresRidley_RetreatTick();
+#endif
   uint16 ridley_var_F = Get_Ridley(0)->ridley_var_F;
   if (ridley_var_F) {
     switch (ridley_var_F) {
@@ -2779,6 +2789,9 @@ void Ridley_Func_59(void) {  // 0xA6C136
   v2->src.addr = GET_WORD(v1 + 2);
   v2->vram_dst = GET_WORD(v1 + 5);
   vram_write_queue_tail = v0 + 7;
+#if SM_PSP_GE_HAZE_LIGHT
+  CeresRidley_RetreatBegin();  // the "EMERGENCY" text is queued: the room fades from its blue light to the escape's dark one
+#endif
 }
 
 void Ridley_Func_60(void) {  // 0xA6C176
