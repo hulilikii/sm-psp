@@ -651,6 +651,10 @@ uint8 HasQueuedMusic(void) {  // 0x808EF4
   return 1;
 }
 
+#if SM_PSP_GE_HAZE_LIGHT
+void CeresRidley_PspAlarmStarted(unsigned track);  // sm_a6.c
+#endif
+
 void HandleMusicQueue(void) {  // 0x808F0C
   bool v0 = music_timer-- == 1;
   if ((music_timer & 0x8000) == 0) {
@@ -675,6 +679,9 @@ void HandleMusicQueue(void) {  // 0x808F0C
       RtlApuWrite(APUI00, music_entry & 0x7F);
     }
     cur_music_track = v1;
+#if SM_PSP_GE_HAZE_LIGHT
+    CeresRidley_PspAlarmStarted(v1);  // Ceres Ridley's room: the escape alarm is playing, the red light starts
+#endif
     sound_handler_downtime = 8;
     int v2 = music_queue_read_pos;
     music_queue_track[v2 >> 1] = 0;

@@ -1605,6 +1605,7 @@ enum { kRetreatN = 128 + 16 + 8, kRetreatFrames = 64 };
 static uint16 g_retreat_from[kRetreatN], g_retreat_to[kRetreatN];
 static bool g_retreat_ok;  // g_retreat_to is filled (CeresRidley_RetreatPrepare)
 static bool g_retreat_on;  // the fade has started (the "EMERGENCY" text is up)
+static bool g_retreat_alarm;  // the alarm (music track 7, queued with the text) has started playing
 static uint8 g_retreat_t;  // 0..kRetreatFrames: how far the fade is
 
 static inline int CeresRidley_RetreatCgram(int i) {
@@ -1612,8 +1613,20 @@ static inline int CeresRidley_RetreatCgram(int i) {
 }
 
 static void CeresRidley_RetreatReset(void) {
-  g_retreat_ok = g_retreat_on = false;
+  g_retreat_ok = g_retreat_on = g_retreat_alarm = false;
   g_retreat_t = 0;
+}
+
+// HandleMusicQueue (sm_80.c) sends a track to the sound engine: the escape's music, track 7, queued with the "EMERGENCY" text ($A6:C0B6; the
+// queue holds it 8 frames), is the alarm. The red light starts with it.
+void CeresRidley_PspAlarmStarted(unsigned track) {
+  if (g_retreat_on && track == 7)
+    g_retreat_alarm = true;
+}
+
+// Ceres Ridley's room, after the alarm has started: the haze light's red share starts (sm_88.c).
+bool CeresRidley_PspAlarmOn(void) {
+  return g_retreat_alarm && Get_CeresRidley(0)->base.enemy_ptr == 0xE13F;
 }
 
 // Ridley has left the room: the white room's palette is decompressed now (once; the fade starts later, with the text).

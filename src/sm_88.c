@@ -2445,6 +2445,7 @@ void HdmaobjPreInstr_BombTorizoHazeColorMathBgColor(uint16 k) {  // 0x88DD43
 }
 
 unsigned CeresRidley_PspHazeLevel(void);  // sm_a6.c
+bool CeresRidley_PspAlarmOn(void);        // sm_a6.c
 
 void FxTypeFunc_2C_Haze(void) {  // 0x88DDC7
   static const SpawnHdmaObject_Args unk_88DDD4 = { 0x40, 0x32, 0xded3 };
@@ -2482,14 +2483,22 @@ static void PspHazeLight(uint16 k) {
   static uint16 red_in;  // frames the red alarm light has been on in Ceres Ridley's room
   // Ceres Ridley's room keeps the blue haze object it spawned with, at full strength through Ridley's getaway. The blue light fades out when
   // the "EMERGENCY" text appears (Ridley_Func_59: the room's palettes fade to the escape's dark ones over the same frames,
-  // CeresRidley_PspHazeLevel) and is off until the escape timer starts and the alarm sounds (Ridley_Func_58 sets timer_status and the Ceres boss
-  // bit together): then the red light swells in, as it does in every later Ceres room.
+  // CeresRidley_PspHazeLevel). The red alarm light swells in from the moment the alarm (the escape music, queued with the text) starts playing
+  // (CeresRidley_PspAlarmOn), as it does in every later Ceres room (or from the Ceres boss bit, set with the escape timer, if the room is
+  // entered again): the one light changes colour from blue to red while the blue fades and the red swells.
+  unsigned red = 0;  // the red share of the light, 0..256
   if (mask == 0x80) {
-    if (CheckBossBitForCurArea(1) & 1) {
-      mask = 0x20;
+    const bool escape = (CheckBossBitForCurArea(1) & 1) != 0;
+    if (escape || CeresRidley_PspAlarmOn()) {
       if (red_in < 60)
         red_in++;
-      level = red_in * 16u / 60u;
+      const unsigned lb = escape ? 0u : CeresRidley_PspHazeLevel(), lr = red_in * 16u / 60u;
+      level = lb + lr > 16u ? 16u : lb + lr;
+      if (lb == 0) {
+        mask = 0x20;
+      } else {
+        red = lr * 256u / (lb + lr);
+      }
     } else {
       red_in = 0;
       level = CeresRidley_PspHazeLevel();
@@ -2497,7 +2506,10 @@ static void PspHazeLight(uint16 k) {
   } else {
     red_in = 0;
   }
-  PspRenderer_SetHazeLight(level, mask);
+  if (red)
+    PspRenderer_SetHazeLightMix(level, red);
+  else
+    PspRenderer_SetHazeLight(level, mask);
 }
 #define HAZE_TABLE_VALUE(r20, v1) (r20)
 #else

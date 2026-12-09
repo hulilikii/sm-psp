@@ -4,6 +4,7 @@
 #include "sm_rtl.h"
 #include "funcs.h"
 #include "src/psp/psp_renderer.h"
+#include "psp/psp_log.h"
 
 
 #define kGoldenTorizoPalette1 ((unaligned_uint16*)RomFixedPtr(0x848032))
@@ -465,24 +466,58 @@ int PspGlow_ListM7Masks(PspGlowM7Mask *out, int max) {
 }
 
 // The title screen's baby metroid tube light: the "title screen baby metroid tube light" palette FX object ($8D:E1A0, list $8D:C7FA) rewrites
-// colour index $54 / 2 = $2A..$2D (4 colours: orange, yellow, dark orange), a Mode 7 picture pixel being a CGRAM index. The tiles that hold those
-// colours are found in VRAM (the lowest group, as for the beacon) and only their pixels of those colours glow, through the beacon's class.
+// colour index $54 / 2 = $2A..$2D (4 colours: orange, yellow, dark orange), a Mode 7 picture pixel being a CGRAM index. The tiles of the plane that
+// hold those colours are found in VRAM (the bounds of all of them: a tube may have more than one lamp) and only their pixels of those colours glow,
+// through the beacon's class. A box too big for one mask is split in halves; nothing here needs the PPU mode: the mask only takes pixels of
+// Mode 7 rows.
+static bool PspGlow_TitlePart(PspGlowM7Mask *m, int x0, int y0, int x1, int y1) {
+  if (!PspGlow_M7Screen(&m->box, x0, y0, x1, y1) || m->box.x1 - m->box.x0 > PSP_GLOW_M7_MASK_DIM || m->box.y1 - m->box.y0 > PSP_GLOW_M7_MASK_DIM)
+    return false;
+  m->px0 = (int16_t)x0;
+  m->py0 = (int16_t)y0;
+  m->px1 = (int16_t)x1;
+  m->py1 = (int16_t)y1;
+  m->lo = 0x2A;
+  m->hi = 0x2D;
+  m->cls = (uint8_t)PSP_GLOW_CERES_BEACON;
+  return true;
+}
+
 int PspGlow_ListTitleM7Masks(PspGlowM7Mask *out, int max) {
   bool fx = false;
   for (int i = 0; i < 8; i++)
     fx |= palettefx_ids[i] == 0xE1A0;
-  int r[4];
-  if (max < 1 || !fx || (reg_BGMODE & 7) != 7 || !PspRenderer_M7ColourRect(0x2A, 0x2D, &r[0], &r[1], &r[2], &r[3]) ||
-      !PspGlow_M7Screen(&out[0].box, r[0], r[1], r[2], r[3]))
-    return 0;
-  out[0].px0 = (int16_t)r[0];
-  out[0].py0 = (int16_t)r[1];
-  out[0].px1 = (int16_t)r[2];
-  out[0].py1 = (int16_t)r[3];
-  out[0].lo = 0x2A;
-  out[0].hi = 0x2D;
-  out[0].cls = (uint8_t)PSP_GLOW_CERES_BEACON;
-  return 1;
+  int r[4], n = 0, why = 1;
+  if (max >= 1 && fx) {
+    why = 2;
+    if (PspRenderer_M7ColourBounds(0x2A, 0x2D, &r[0], &r[1], &r[2], &r[3])) {
+      why = 3;
+      if (PspGlow_TitlePart(&out[0], r[0], r[1], r[2], r[3])) {
+        n = 1;
+      } else if (max >= 2) {
+        const bool wide = r[2] - r[0] >= r[3] - r[1];
+        const int mid = wide ? r[0] + (((r[2] - r[0]) / 2) & ~7) : r[1] + (((r[3] - r[1]) / 2) & ~7);
+        if (mid > (wide ? r[0] : r[1])) {
+          n += PspGlow_TitlePart(&out[n], r[0], r[1], wide ? mid : r[2], wide ? r[3] : mid);
+          n += PspGlow_TitlePart(&out[n], wide ? mid : r[0], wide ? r[1] : mid, r[2], r[3]);
+        }
+      }
+      if (n)
+        why = 0;
+    }
+  }
+#if SM_PSP_LOG
+  {
+    static int last = -1;
+    static unsigned nlog;
+    if (why != last && nlog < 12) {  // 1: the palette FX object is not alive, 2: no pixel of the colours in the plane, 3: the box does not fit or is off the picture
+      nlog++;
+      PspLog("glow: title tube why=%d n=%d fx=%d bg=%02x f=%04x", why, n, (int)fx, (unsigned)reg_BGMODE, (unsigned)game_state);
+    }
+    last = why;
+  }
+#endif
+  return n;
 }
 
 int PspGlow_ListBoxes(PspGlowBox *out, uint8_t *classes, int max) {

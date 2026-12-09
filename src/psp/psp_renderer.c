@@ -5787,6 +5787,7 @@ static void GeDitherOff(void) { sceGuDisable(GU_DITHER); }
 #error "SM_PSP_GE_HAZE_BOTTOM and _MENU_GAIN are 0..400, _CURVE 100..200, _ON_FRAMES and _OFF_FRAMES at least 1, _CERES_REACH and _MENU_REACH 10..100"
 #endif
 static unsigned g_haze_mask;
+static float g_haze_red;  /* the blue light (mask 80h) with this share (0..1) of red: the blue light handing over to the red alarm one */
 static float g_haze_ld, g_haze_lv;  /* the envelope (0..16, slewed toward the game's level) and the level drawn (the envelope, eased) */
 static uint32_t g_haze_frame;
 static bool g_haze_menu;  /* the light is the title screen's / game over screen's (MENU_GAIN, eased), not Ceres's */
@@ -5799,10 +5800,18 @@ void PspRenderer_SetHazeLight(unsigned level, unsigned mask) {
    * only to fade the light on purpose (sm_88.c, Ceres Ridley's room), eased like the menus' light */
   const float u = (float)(level > 16 ? 16 : level) * (1.0f / 16.0f);
   g_haze_menu = false;
+  g_haze_red = 0.0f;
   g_haze_ld = 16.0f * u;
   g_haze_lv = 16.0f * u * u * (3.0f - 2.0f * u);
   g_haze_mask = mask;
   g_haze_frame = g_frame;  /* g_frame++ opens EndDraw, after the game logic that calls this */
+}
+
+/* Ceres Ridley's room (sm_88.c): the blue light while the red alarm light swells in: one light whose colour goes from blue to red (red = the
+ * red share, 0..256), its reach and pulse following the share. */
+void PspRenderer_SetHazeLightMix(unsigned level, unsigned red) {
+  PspRenderer_SetHazeLight(level, 0x80);
+  g_haze_red = (float)(red > 256 ? 256 : red) * (1.0f / 256.0f);
 }
 
 /* The title screen and the game over screen: level 0..16 (the title's follows the zoom), the light coming on from nothing and following the
@@ -5813,6 +5822,7 @@ void PspRenderer_SetMenuLight(unsigned level, unsigned mask) {
   if (gap > 2u || g_haze_mask != mask || !g_haze_menu)  /* the screen opens: from nothing */
     g_haze_ld = 0.0f;
   g_haze_menu = true;
+  g_haze_red = 0.0f;
   if (g_frame != g_haze_frame || gap > 2u) {  /* once a frame: toward the level at the light's own pace */
     const float rise = 16.0f / (float)SM_PSP_GE_HAZE_ON_FRAMES, fall = 16.0f / (float)SM_PSP_GE_HAZE_OFF_FRAMES;
     if (g_haze_ld < target)
@@ -5832,11 +5842,12 @@ static inline bool HazeLightOn(void) { return g_ge_ok && g_haze_lv > 0.001f && (
 
 /* 0.10 .. 1: smoothstep up and down over SM_PSP_GE_HAZE_PULSE_FRAMES for the red (escape) light, steady for the blue one */
 static float HazePulse(void) {
-  if (g_haze_mask != 0x20)
+  const float m = g_haze_mask == 0x20 ? 1.0f : g_haze_red;  /* the red share pulses */
+  if (m <= 0.0f)
     return 1.0f;
   const unsigned half = SM_PSP_GE_HAZE_PULSE_FRAMES / 2, p = g_frame % (2 * half);
   const float t = (float)(p < half ? p : 2 * half - p) / (float)half;
-  return 0.10f + 0.90f * (t * t * (3.0f - 2.0f * t));
+  return 1.0f + (0.10f + 0.90f * (t * t * (3.0f - 2.0f * t)) - 1.0f) * m;
 }
 
 /* The game's gradient (5-bit units of the haze channel) at picture row r (0..224) for fade level `level`: entry i of 16, 14 rows each
@@ -5856,8 +5867,9 @@ static float HazeRamp(float r, float level) {
 /* The picture row where the light's ramp starts: the whole gradient is squeezed into the rows below it, so the light reaches the top
  * (100 percent) or only the given share of the picture's height up from the bottom. The red alarm light always reaches the top. */
 static float HazeReachStart(void) {
-  const int reach = g_haze_menu ? SM_PSP_GE_HAZE_MENU_REACH : (g_haze_mask == 0x20 ? 100 : SM_PSP_GE_HAZE_CERES_REACH);
-  return (float)kSrcRows * (float)(100 - reach) * 0.01f;
+  const float reach = g_haze_menu ? (float)SM_PSP_GE_HAZE_MENU_REACH
+                                  : (g_haze_mask == 0x20 ? 100.0f : (float)SM_PSP_GE_HAZE_CERES_REACH + (100.0f - (float)SM_PSP_GE_HAZE_CERES_REACH) * g_haze_red);
+  return (float)kSrcRows * (100.0f - reach) * 0.01f;
 }
 
 /* Draws the haze strip additively (dst + haze) on a target whose rectangle (ox, oy, tw, th) shows the picture rows srow0..kSrcRows: the
@@ -5886,7 +5898,8 @@ static void HazeDrawMesh(float scale, float tw, float th, float ox, float oy, bo
   for (int i = 0; i < nrow; i++) {
     const float f = HazeRamp(rows[i], g_haze_lv) * k + 0.5f;
     const unsigned c8 = f > 255.0f ? 255u : (unsigned)f;
-    const uint32_t col = 0xff000000u | (g_haze_mask == 0x20 ? c8 : g_haze_mask == 0xC0 ? (c8 << 16 | c8 << 8) : c8 << 16);  /* ABGR: red, green + blue, or blue */
+    const unsigned cr = (unsigned)((float)c8 * g_haze_red + 0.5f);  /* the blue light's red share (0 outside Ceres Ridley's alarm) */
+    const uint32_t col = 0xff000000u | (g_haze_mask == 0x20 ? c8 : g_haze_mask == 0xC0 ? (c8 << 16 | c8 << 8) : (cr | (c8 - cr) << 16));  /* ABGR: red, green + blue, or blue (+ red) */
     const float y = oy + (rs + rows[i] * rsc - (float)srow0) * th / span;
     v[2 * i] = (ColorVertF){col, ox, y, 0.0f};
     v[2 * i + 1] = (ColorVertF){col, ox + tw, y, 0.0f};
@@ -6234,7 +6247,7 @@ static GlowBox g_glow_box[kGlowMaxBoxes];
  * range. g_glow_boxmask[b]: the box's mask, -1 for a box of the scene copy. The textures are for the compose list's emitter pass only and are
  * double-buffered by frame parity: the CPU writes the one the GE read the frame before (SM_PSP_ASYNC queues one frame), never the one it is
  * reading. 64-byte aligned and sized, written back before the draw. */
-enum { kGlowMaskMax = 2, kGlowMaskDim = 64 };
+enum { kGlowMaskMax = 2, kGlowMaskDim = PSP_GLOW_M7_MASK_DIM };  /* the beacon's boxes stay within 64 (GlowAddM7Masks); the title's tube light may use 128 */
 static int8_t g_glow_boxmask[kGlowMaxBoxes];
 static PspGlowM7Mask g_glow_mask[kGlowMaskMax];
 static int g_glow_nmask;
@@ -6311,8 +6324,8 @@ static const PspGlowSprRule kGlowCineRules[] = {
 /* The title screen (Mode 7, $8B:8000): the baby metroid's tube light glows like the Ceres Station beacon, through its Mode 7 pixels only
  * (PspGlow_ListTitleM7Masks: palette FX object $8D:E1A0 alive, BG colours $2A..$2D). Nothing else of the title glows. */
 static inline bool GlowTitleOn(void) {
-  PspGlowM7Mask mk[1];
-  return g_glow_ok && PspGlow_ListTitleM7Masks(mk, 1) > 0;
+  PspGlowM7Mask mk[kGlowMaskMax];
+  return g_glow_ok && PspGlow_ListTitleM7Masks(mk, kGlowMaskMax) > 0;
 }
 
 static uint32_t g_samus_special_frame;
@@ -6736,12 +6749,71 @@ bool PspRenderer_M7ColourRect(unsigned lo, unsigned hi, int *x0, int *y0, int *x
   return true;
 }
 
+/* The bounds in the Mode 7 plane of every tile holding a pixel of colour index lo..hi (the title's tube light: one or more lamps, any size up to
+ * the plane): 8-aligned plane pixels. Cached; rescanned every 64 frames, every 8 while nothing is found (the plane is not loaded yet). */
+bool PspRenderer_M7ColourBounds(unsigned lo, unsigned hi, int *x0, int *y0, int *x1, int *y1) {
+  static struct { bool valid, found; uint16_t lo, hi; uint32_t frame; int16_t r[4]; } c;
+  if (!c.valid || c.lo != lo || c.hi != hi || g_frame - c.frame >= (c.found ? 64u : 8u)) {
+    uint8_t cnt[256];  /* pixels of colour lo..hi in each tile (at most 64) */
+    memset(cnt, 0, sizeof(cnt));
+    unsigned total = 0;
+    for (int t = 1; t < 256; t++) {
+      const uint16_t *w = &g_vram[t * 64];
+      unsigned n = 0;
+      for (int k = 0; k < 64; k++) {
+        const unsigned px = w[k] >> 8;
+        n += (px >= lo && px <= hi);
+      }
+      cnt[t] = (uint8_t)n;
+    }
+    int bx0 = 1 << 20, by0 = 1 << 20, bx1 = -1, by1 = -1;
+    for (int cell = 0; cell < 0x4000; cell++) {
+      const unsigned n = cnt[g_vram[cell] & 0xFF];
+      if (!n)
+        continue;
+      total += n;
+      const int tx = (cell & 127) * 8, ty = (cell >> 7) * 8;
+      bx0 = tx < bx0 ? tx : bx0;
+      by0 = ty < by0 ? ty : by0;
+      bx1 = tx + 8 > bx1 ? tx + 8 : bx1;
+      by1 = ty + 8 > by1 ? ty + 8 : by1;
+    }
+    c.valid = true;
+    c.lo = (uint16_t)lo;
+    c.hi = (uint16_t)hi;
+    c.frame = g_frame;
+    c.found = total >= 4;
+    c.r[0] = (int16_t)bx0;
+    c.r[1] = (int16_t)by0;
+    c.r[2] = (int16_t)bx1;
+    c.r[3] = (int16_t)by1;
+#if SM_PSP_LOG
+    {
+      static unsigned nlog;
+      static bool last;
+      if (nlog < 16 && (c.found != last || (c.found && nlog == 0))) {
+        nlog++;
+        PspLog("glow: m7 bounds %02x..%02x found=%d px=%u x=%d..%d y=%d..%d f=%u", lo, hi, (int)c.found, total, bx0, bx1, by0, by1, (unsigned)g_frame);
+      }
+      last = c.found;
+    }
+#endif
+  }
+  if (!c.found)
+    return false;
+  *x0 = c.r[0];
+  *y0 = c.r[1];
+  *x1 = c.r[2];
+  *y1 = c.r[3];
+  return true;
+}
+
 /* The Mode 7 emitters (the whitelist's and the title's): a box each, its pixels filled in GlowPrep */
-static void GlowAddM7Masks(const PspGlowM7Mask *mk, int nm, int srow0) {
+static void GlowAddM7Masks(const PspGlowM7Mask *mk, int nm, int srow0, int maxdim) {
   for (int i = 0; i < nm; i++) {
     if (mk[i].cls >= PSP_GLOW_CLASS_COUNT || kGlowCls[mk[i].cls].lights || g_glow_nmask >= kGlowMaskMax)
       continue;
-    if (mk[i].box.x1 - mk[i].box.x0 > kGlowMaskDim || mk[i].box.y1 - mk[i].box.y0 > kGlowMaskDim)  /* a rotation made it too big for its texture */
+    if (mk[i].box.x1 - mk[i].box.x0 > maxdim || mk[i].box.y1 - mk[i].box.y0 > maxdim)  /* a rotation made it too big for its texture */
       continue;
     const int b = g_glow_nbox;
     GlowAddBox(mk[i].box.x0, mk[i].box.y0, mk[i].box.x1, mk[i].box.y1, srow0, mk[i].cls);
@@ -6788,7 +6860,7 @@ static bool GlowCollect(int srow0, bool ge_scene) {
 #endif
     {  /* the title screen: the tube light's Mode 7 pixels (no sprites, lights or boxes of the scene copy) */
       PspGlowM7Mask tk[kGlowMaskMax];
-      GlowAddM7Masks(tk, g_glow_ok ? PspGlow_ListTitleM7Masks(tk, kGlowMaskMax) : 0, srow0);
+      GlowAddM7Masks(tk, g_glow_ok ? PspGlow_ListTitleM7Masks(tk, kGlowMaskMax) : 0, srow0, kGlowMaskDim);
       if (g_glow_nbox > 0)
         return g_glow_ux1 > g_glow_ux0 && g_glow_uy1 > g_glow_uy0;
     }
@@ -6837,7 +6909,7 @@ static bool GlowCollect(int srow0, bool ge_scene) {
         GlowAddLight(lb[i].x0, lb[i].y0, lb[i].x1, lb[i].y1, srow0, lm[i]);
     }
     PspGlowM7Mask mk[kGlowMaskMax];  /* the Mode 7 emitters: a box each, its pixels filled in GlowPrep */
-    GlowAddM7Masks(mk, PspGlow_ListM7Masks(mk, kGlowMaskMax), srow0);
+    GlowAddM7Masks(mk, PspGlow_ListM7Masks(mk, kGlowMaskMax), srow0, 64);
 #if SM_PSP_LOG
     static int last_n = -1;
     static unsigned nlog;
@@ -7224,9 +7296,9 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
 #else
       (void)hits;
 #endif
-      sceKernelDcacheWritebackRange(tex, (unsigned)(kGlowMaskDim * kGlowMaskDim * sizeof(uint16_t)));
-      TileVert *vm = vb + nv;
       const int w = bx->x1 - bx->x0, h = bx->y1 - bx->y0;
+      sceKernelDcacheWritebackRange(tex, (unsigned)(h * kGlowMaskDim * (int)sizeof(uint16_t)));  /* the rows the GE reads */
+      TileVert *vm = vb + nv;
       const int nvm = ComposeQuadStrips(vm, 0.5f, 0.5f, (float)w - 0.5f, (float)h - 0.5f, kLeft + bx->x0, kTop + bx->y0, w, h);
       nv += nvm;
       sceGuTexMode(GU_PSM_5650, 0, 0, GU_FALSE);
@@ -7491,7 +7563,7 @@ static bool DsListFits(void);
 typedef struct DsFx {
   bool haze, fog;
   uint8_t hmask;
-  float hlv, ft;
+  float hlv, hred, ft;
   unsigned fkind;
   int fx, fy, fbottom;
 } DsFx;
@@ -7505,6 +7577,7 @@ static void DsCaptureFx(int slot) {
     f->haze = true;
     f->hmask = (uint8_t)g_haze_mask;
     f->hlv = g_haze_lv;
+    f->hred = g_haze_red;
   }
 #endif
 #if SM_PSP_GE_FOG
@@ -7563,10 +7636,11 @@ static void DsFxPart(const ComposeSrc *s, int srow0, int slot, int ix, int iy, i
 #if SM_PSP_GE_HAZE_LIGHT
   if (f->haze) {
     const unsigned sm = g_haze_mask;
-    const float sl = g_haze_lv;
+    const float sl = g_haze_lv, sr = g_haze_red;
     const bool smenu = g_haze_menu, svia = g_haze_via_glow;
     g_haze_mask = f->hmask;
     g_haze_lv = f->hlv;
+    g_haze_red = f->hred;
     g_haze_menu = false;
     sceGuEnable(GU_SCISSOR_TEST);
     if (g_scissor_mode == 2)
@@ -7578,6 +7652,7 @@ static void DsFxPart(const ComposeSrc *s, int srow0, int slot, int ix, int iy, i
     sceGuEnable(GU_TEXTURE_2D);
     g_haze_mask = sm;
     g_haze_lv = sl;
+    g_haze_red = sr;
     g_haze_menu = smenu;
     g_haze_via_glow = svia;
   }

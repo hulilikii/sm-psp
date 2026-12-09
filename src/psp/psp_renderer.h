@@ -55,6 +55,9 @@ int PspGlow_ListTitleM7Masks(PspGlowM7Mask *out, int max);
 // psp_renderer.c: the Mode 7 plane's tiles (VRAM words 0..0x3FFF: tile map in the low bytes, tile pixels in the high bytes) that hold a pixel
 // of colour index lo..hi, as one box in plane pixels (x1 / y1 exclusive). Rescanned every 64 frames and when the room changes. false: none.
 bool PspRenderer_M7ColourRect(unsigned lo, unsigned hi, int *x0, int *y0, int *x1, int *y1);
+// the bounds in the Mode 7 plane (pixels, 8-aligned) of every tile that holds a pixel of colour index lo..hi (at least 4 pixels in all)
+bool PspRenderer_M7ColourBounds(unsigned lo, unsigned hi, int *x0, int *y0, int *x1, int *y1);
+enum { PSP_GLOW_M7_MASK_DIM = 128 };  // the largest box (picture pixels) of a Mode 7 emitter's mask
 // Glow sprite rules (psp_glow_list.h, GLOW_SPRITE / GLOW_ENEMY_SPRITE): an OAM entry glows if its OBJ palette is `pal` (8 = any) and the
 // OAM tile number of its first tile (0..511, name table bit 8 included) is in tile_lo..tile_hi; then only the palette colours whose
 // bit is set in `mask` (bit n: colour n) glow, as glow class `cls`.
@@ -73,6 +76,8 @@ bool PspGlow_EprojRule(uint16_t id, uint16_t *cols, uint8_t *cls);
 void PspRenderer_GlowEproj(unsigned id, unsigned first, unsigned n);
 // sm_88.c, every frame the Ceres haze object runs: fade level 0..16 and colour channel (0x80 blue, 0x20 red) of the haze.
 void PspRenderer_SetHazeLight(unsigned level, unsigned mask);
+// the blue light (mask 80h) with a red share (0..256) of its colour: Ceres Ridley's room, the blue light handing over to the red alarm light
+void PspRenderer_SetHazeLightMix(unsigned level, unsigned red);
 // The title screen's and the game over screen's light: level 0..16, coming on from nothing and following the level, eased; SM_PSP_GE_HAZE_MENU_GAIN.
 void PspRenderer_SetMenuLight(unsigned level, unsigned mask);
 // sm_88.c / sm_89.c (PSP_GE_FOG): the room has the fog the renderer draws instead of the game's BG3 clouds: kind 1 = FX type fog, 2 =
