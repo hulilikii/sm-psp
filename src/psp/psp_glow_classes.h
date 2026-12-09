@@ -76,3 +76,4 @@ GLOW_CLASS(CERES_PAD_REST, GLOW_K_ALL, 64, 400)  // the platform at rest: the sa
 GLOW_CLASS(WRECKED_SHIP_BG, GLOW_K_ALL, 0, 200)  // BG palette 4 colours C/D while the Wrecked Ship power FX is active
 GLOW_CLASS(WRECKED_SPARK,  GLOW_K_ALL, 0, 300)  // Wrecked Ship sparks, falling projectiles and their trail
 GLOW_CLASS(BRINSTAR_SPORES_BG, GLOW_K_ALL, 0, 200)  // BG palette 7 colours 1..3; follows the original palette pulse
+GLOW_CLASS(KOMA, GLOW_K_ALL, 0, 300)  // Koma face-block inner glow: animated OBJ palette colours 9..12

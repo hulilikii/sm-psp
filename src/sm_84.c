@@ -804,7 +804,7 @@ int PspGlow_SpriteRules(PspGlowSprRule *out, int max) {
 #define GLOW_SAMUS_SPECIAL(cols, cls)
 #define GLOW_SAMUS_LOADING(cols, cls)
 #define GLOW_ENEMY_SPRITE(fn, span, cols, cls) \
-  if (init == (uint32)(fn)) \
+  if (init == (uint32)(fn) && ((uint32)(fn) != (uint32)fnBlueBrinstarFaceBlock_Init || (collected_items & 0x0004u))) \
     PspGlow_AddEnemyRule(out, &n, max, (PspGlowSprRule){base, (uint16_t)(base + (span) - 1 > 0x1FF ? 0x1FF : base + (span) - 1), (uint16_t)(cols), 8, (uint8_t)(cls)});  /* any palette: the tiles are the enemy's own, and its spritemaps pick the palette */
 #define GLOW_SPRITE_IF(fn, pal, lo, hi, cols, cls)
 #define GLOW_EPROJ(id, cols, cls)

@@ -107,6 +107,11 @@ GLOW_ENEMY_SPRITE(fnNinjaSpacePirates_Init,   0x0C0, (1u << 13) | (1u << 14) | (
 // whose spritemaps use tiles $107..$10A; it exists only while this enemy species is in the room.
 GLOW_ENEMY_SPRITE(fnWreckedShipSpark_Init, 0x10, 0x003Eu, PSP_GLOW_WRECKED_SPARK)
 GLOW_SPRITE_IF(fnWreckedShipSpark_Init, 8, 0x107, 0x10A, 0xFFFEu, PSP_GLOW_WRECKED_SPARK)
+
+// Koma face blocks ($A8:E82E): their four inner-glow colours are OBJ palette entries 9..C.
+// Their spritemaps use tiles $100..$10B relative to the enemy's allocated tile base.
+GLOW_ENEMY_SPRITE(fnBlueBrinstarFaceBlock_Init, 0x10, (1u << 9) | (1u << 10) | (1u << 11) | (1u << 12), PSP_GLOW_KOMA)
+
 // The enemies' beams (enemy projectiles, bank $86; spritemaps bank $8D, mostly OBJ palette 5 with tiles shared with the explosions, which is why they
 // are taken by the projectile and not by palette and tile). One line per definition; a shared one ($A17B) glows for every enemy that fires it.
 GLOW_EPROJ(addr_stru_86A17B,                          0xFFFEu, PSP_GLOW_EPROJ_BEAM)  // pirate / Mother Brain laser ($A17B)
