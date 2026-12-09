@@ -6527,14 +6527,6 @@ void PspRenderer_GlowEproj(unsigned id, unsigned first, unsigned n) {
   for (unsigned k = 0; k < n && k < 128u; k++) {
     const unsigned i = (first + k) & 127u;
     const uint8_t *o = g_ram + 0x370 + i * 4u;  /* the shadow OAM entry: x, y, tile, attributes (the PPU's two words, little-endian) */
-    const unsigned tile = ((unsigned)o[2] | ((unsigned)o[3] << 8)) & 0x1FFu;
-    /* Bank $86:$D2A6/$D2B4/$D2C2/$D2D0/$D2DE share an instruction list:
-     * $8D:99FC/$9A03 are the single-tile muzzle/circle frames (tiles $53/$51);
-     * the fired beam starts at $8D:9A0A and animates through tiles $60..$63.
-     * Tag only those beam tiles, so the robot's head/muzzle never emits glow. */
-    if ((id == 0xD2A6u || id == 0xD2B4u || id == 0xD2C2u || id == 0xD2D0u || id == 0xD2DEu) &&
-        (tile < 0x60u || tile > 0x63u))
-      continue;
     GlowEpTag *t = g_glow_eptag[i];
     if (t[0].on && t[0].frame != g_frame)
       t[1] = t[0];

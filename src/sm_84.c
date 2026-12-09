@@ -730,6 +730,40 @@ int PspGlow_SpriteRules(PspGlowSprRule *out, int max) {
       nx++;
     }
   }
+
+ //Work robot head glow handling.
+ {
+ const int ne = num_enemies_in_room < 32 ? num_enemies_in_room : 32;
+ for (int i = 0; i < ne && n < max; i++) {
+      const EnemyData *e = &enemy_data[i];
+      if (!(e->enemy_ptr & 0x8000) || (e->properties & kEnemyProps_Deleted))
+        continue;
+ 
+      const EnemyDef *ed = get_EnemyDef_A2(e->enemy_ptr);
+      const uint32 init = (uint32)ed->bank << 16 | ed->ai_init;
+      if (init != (uint32)fnWreckedShipRobot_Init &&
+          init != (uint32)fnWreckedShipRobotDeactivated_Init)
+        continue;
+ 
+      const uint16 base =
+          (uint16)((0x100u + (e->vram_tiles_index & 0xFFu)) & 0x1FFu);
+ 
+      /* Eye: palette indices 9, A, B, C and D only. */
+      PspGlow_AddEnemyRule(out, &n, max,
+          (PspGlowSprRule){(uint16)(base + 0x20u),
+                           (uint16)(base + 0x20u),
+                           0x3E00u, 6, PSP_GLOW_SPR_BEAM});
+ 
+      /* Suppress the rest of the head, but not the robot's body. */
+      PspGlow_AddEnemyRule(out, &n, max,
+          (PspGlowSprRule){(uint16)(base + 0x00u),
+                           (uint16)(base + 0x0Au), 0, 6, 0});
+      PspGlow_AddEnemyRule(out, &n, max,
+          (PspGlowSprRule){(uint16)(base + 0x20u),
+                           (uint16)(base + 0x2Au), 0, 6, 0});
+ }
+ } 
+
 #define GLOW_PLM(fn, m)
 #define GLOW_PLM_LIST(il, m)
 #define GLOW_PLM_DRAW(fn, draw, m)
