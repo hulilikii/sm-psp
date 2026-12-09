@@ -6247,7 +6247,9 @@ static GlowBox g_glow_box[kGlowMaxBoxes];
  * range. g_glow_boxmask[b]: the box's mask, -1 for a box of the scene copy. The textures are for the compose list's emitter pass only and are
  * double-buffered by frame parity: the CPU writes the one the GE read the frame before (SM_PSP_ASYNC queues one frame), never the one it is
  * reading. 64-byte aligned and sized, written back before the draw. */
-enum { kGlowMaskMax = 2, kGlowMaskDim = PSP_GLOW_M7_MASK_DIM };  /* the beacon's boxes stay within 64 (GlowAddM7Masks); the title's tube light may use 128 */
+/* kGlowMaskMax masks of kGlowMaskDim x kGlowMaskDim texels, twice (2 x 4 x 128 x 128 x 2 bytes = 256 KB): the Ceres beacon needs 2 of them, each box up
+ * to 64 picture pixels (GlowAddM7Masks keeps to that for the whitelist), the title's tube light up to 4, each piece up to the full 128. */
+enum { kGlowMaskMax = 4, kGlowMaskDim = PSP_GLOW_M7_MASK_DIM };
 static int8_t g_glow_boxmask[kGlowMaxBoxes];
 static PspGlowM7Mask g_glow_mask[kGlowMaskMax];
 static int g_glow_nmask;
@@ -6749,71 +6751,118 @@ bool PspRenderer_M7ColourRect(unsigned lo, unsigned hi, int *x0, int *y0, int *x
   return true;
 }
 
-/* The bounds in the Mode 7 plane of every tile holding a pixel of colour index lo..hi (the title's tube light: one or more lamps, any size up to
- * the plane): 8-aligned plane pixels. Cached; rescanned every 64 frames, every 8 while nothing is found (the plane is not loaded yet). */
-bool PspRenderer_M7ColourBounds(unsigned lo, unsigned hi, int *x0, int *y0, int *x1, int *y1) {
-  static struct { bool valid, found; uint16_t lo, hi; uint32_t frame; int16_t r[4]; } c;
-  if (!c.valid || c.lo != lo || c.hi != hi || g_frame - c.frame >= (c.found ? 64u : 8u)) {
-    uint8_t cnt[256];  /* pixels of colour lo..hi in each tile (at most 64) */
+/* The separate groups of the Mode 7 plane's tiles that hold a pixel of colour index lo..hi (at most 8 indices): tiles within 2 tiles of each other
+ * (8-way, a gap of one tile allowed) are one group, so two lamps far apart are two groups, not one rectangle over everything between them.
+ * out[i]: the group's bounds (plane pixels, 8-aligned, x1 / y1 exclusive), its pixel count and how many different indices of the range it uses,
+ * the largest group first; groups of fewer than 4 pixels are not listed. At most max (and 8); returns how many. Cached; rescanned every 64
+ * frames, every 8 while nothing is found (the plane is not loaded yet). The plane does not wrap here (a group crossing the 1024 pixel edge is
+ * two). */
+int PspRenderer_M7ColourGroups(unsigned lo, unsigned hi, PspM7Group *out, int max) {
+  enum { kGroups = 8, kReach = 2, kStack = 1024 };
+  static struct { bool valid; uint16_t lo, hi; uint32_t frame; int n; PspM7Group g[kGroups]; } c;
+  if (hi < lo || hi - lo > 7)
+    return 0;
+  if (!c.valid || c.lo != lo || c.hi != hi || g_frame - c.frame >= (c.n ? 64u : 8u)) {
+    uint8_t cnt[256], kinds[256];  /* per tile: pixels of the range, and which indices of it */
     memset(cnt, 0, sizeof(cnt));
-    unsigned total = 0;
+    memset(kinds, 0, sizeof(kinds));
     for (int t = 1; t < 256; t++) {
       const uint16_t *w = &g_vram[t * 64];
-      unsigned n = 0;
       for (int k = 0; k < 64; k++) {
         const unsigned px = w[k] >> 8;
-        n += (px >= lo && px <= hi);
+        if (px >= lo && px <= hi) {
+          cnt[t]++;
+          kinds[t] |= (uint8_t)(1u << (px - lo));
+        }
       }
-      cnt[t] = (uint8_t)n;
     }
-    int bx0 = 1 << 20, by0 = 1 << 20, bx1 = -1, by1 = -1;
+    static uint8_t seen[0x4000 / 8];
+    static uint16_t stack[kStack];
+    memset(seen, 0, sizeof(seen));
+    c.n = 0;
     for (int cell = 0; cell < 0x4000; cell++) {
-      const unsigned n = cnt[g_vram[cell] & 0xFF];
-      if (!n)
+      if (!cnt[g_vram[cell] & 0xFF] || (seen[cell >> 3] & (1u << (cell & 7))))
         continue;
-      total += n;
-      const int tx = (cell & 127) * 8, ty = (cell >> 7) * 8;
-      bx0 = tx < bx0 ? tx : bx0;
-      by0 = ty < by0 ? ty : by0;
-      bx1 = tx + 8 > bx1 ? tx + 8 : bx1;
-      by1 = ty + 8 > by1 ? ty + 8 : by1;
+      PspM7Group gr = {0x7FFF, 0x7FFF, -1, -1, 0, 0};
+      unsigned px = 0, km = 0;
+      int sp = 0;
+      stack[sp++] = (uint16_t)cell;
+      seen[cell >> 3] |= (uint8_t)(1u << (cell & 7));
+      while (sp > 0) {
+        const int cc = stack[--sp], cx = cc & 127, cy = cc >> 7, tile = g_vram[cc] & 0xFF;
+        px += cnt[tile];
+        km |= kinds[tile];
+        gr.x0 = (int16_t)(cx * 8 < gr.x0 ? cx * 8 : gr.x0);
+        gr.y0 = (int16_t)(cy * 8 < gr.y0 ? cy * 8 : gr.y0);
+        gr.x1 = (int16_t)(cx * 8 + 8 > gr.x1 ? cx * 8 + 8 : gr.x1);
+        gr.y1 = (int16_t)(cy * 8 + 8 > gr.y1 ? cy * 8 + 8 : gr.y1);
+        for (int dy = -kReach; dy <= kReach; dy++) {
+          for (int dx = -kReach; dx <= kReach; dx++) {
+            const int nx = cx + dx, ny = cy + dy;
+            if (nx < 0 || nx > 127 || ny < 0 || ny > 127 || sp >= kStack)
+              continue;
+            const int nc = ny * 128 + nx;
+            if (!cnt[g_vram[nc] & 0xFF] || (seen[nc >> 3] & (1u << (nc & 7))))
+              continue;
+            seen[nc >> 3] |= (uint8_t)(1u << (nc & 7));
+            stack[sp++] = (uint16_t)nc;
+          }
+        }
+      }
+      if (px < 4)
+        continue;
+      gr.px = (uint16_t)(px > 0xFFFFu ? 0xFFFFu : px);
+      gr.kinds = (uint8_t)__builtin_popcount(km);
+      int at;
+      if (c.n < kGroups) {
+        at = c.n++;
+      } else if (c.g[kGroups - 1].px < gr.px) {  /* full: replaces the smallest (the last) if this one is larger */
+        at = kGroups - 1;
+      } else {
+        continue;
+      }
+      c.g[at] = gr;
+      while (at > 0 && c.g[at - 1].px < c.g[at].px) {  /* keep the largest first */
+        const PspM7Group t = c.g[at - 1];
+        c.g[at - 1] = c.g[at];
+        c.g[at] = t;
+        at--;
+      }
     }
     c.valid = true;
     c.lo = (uint16_t)lo;
     c.hi = (uint16_t)hi;
     c.frame = g_frame;
-    c.found = total >= 4;
-    c.r[0] = (int16_t)bx0;
-    c.r[1] = (int16_t)by0;
-    c.r[2] = (int16_t)bx1;
-    c.r[3] = (int16_t)by1;
 #if SM_PSP_LOG
     {
       static unsigned nlog;
-      static bool last;
-      if (nlog < 16 && (c.found != last || (c.found && nlog == 0))) {
-        nlog++;
-        PspLog("glow: m7 bounds %02x..%02x found=%d px=%u x=%d..%d y=%d..%d f=%u", lo, hi, (int)c.found, total, bx0, bx1, by0, by1, (unsigned)g_frame);
+      static int last = -1;
+      if (nlog < 24 && c.n != last) {
+        for (int i = 0; i < c.n && nlog < 24; i++, nlog++)
+          PspLog("glow: m7 group %02x..%02x #%d/%d plane x=%d..%d y=%d..%d px=%u kinds=%u f=%u", lo, hi, i, c.n, c.g[i].x0, c.g[i].x1, c.g[i].y0,
+                 c.g[i].y1, (unsigned)c.g[i].px, (unsigned)c.g[i].kinds, (unsigned)g_frame);
+        if (!c.n && nlog < 24) {
+          PspLog("glow: m7 group %02x..%02x none f=%u", lo, hi, (unsigned)g_frame);
+          nlog++;
+        }
       }
-      last = c.found;
+      last = c.n;
     }
 #endif
   }
-  if (!c.found)
-    return false;
-  *x0 = c.r[0];
-  *y0 = c.r[1];
-  *x1 = c.r[2];
-  *y1 = c.r[3];
-  return true;
+  const int n = c.n < max ? c.n : max;
+  for (int i = 0; i < n; i++)
+    out[i] = c.g[i];
+  return n;
 }
 
-/* The Mode 7 emitters (the whitelist's and the title's): a box each, its pixels filled in GlowPrep */
+/* The Mode 7 emitters (the whitelist's and the title's): a box each, its pixels filled in GlowPrep. maxdim: the largest box side, in picture pixels,
+ * that is taken (the whitelist's 64, as it always was; the title's kGlowMaskDim, the texture's size). */
 static void GlowAddM7Masks(const PspGlowM7Mask *mk, int nm, int srow0, int maxdim) {
   for (int i = 0; i < nm; i++) {
     if (mk[i].cls >= PSP_GLOW_CLASS_COUNT || kGlowCls[mk[i].cls].lights || g_glow_nmask >= kGlowMaskMax)
       continue;
-    if (mk[i].box.x1 - mk[i].box.x0 > maxdim || mk[i].box.y1 - mk[i].box.y0 > maxdim)  /* a rotation made it too big for its texture */
+    if (mk[i].box.x1 - mk[i].box.x0 > maxdim || mk[i].box.y1 - mk[i].box.y0 > maxdim)  /* too big for its size limit (a rotation made it so) */
       continue;
     const int b = g_glow_nbox;
     GlowAddBox(mk[i].box.x0, mk[i].box.y0, mk[i].box.x1, mk[i].box.y1, srow0, mk[i].cls);
@@ -6909,7 +6958,7 @@ static bool GlowCollect(int srow0, bool ge_scene) {
         GlowAddLight(lb[i].x0, lb[i].y0, lb[i].x1, lb[i].y1, srow0, lm[i]);
     }
     PspGlowM7Mask mk[kGlowMaskMax];  /* the Mode 7 emitters: a box each, its pixels filled in GlowPrep */
-    GlowAddM7Masks(mk, PspGlow_ListM7Masks(mk, kGlowMaskMax), srow0, 64);
+    GlowAddM7Masks(mk, PspGlow_ListM7Masks(mk, kGlowMaskMax), srow0, 64 /* the whitelist's boxes: as before */);
 #if SM_PSP_LOG
     static int last_n = -1;
     static unsigned nlog;
@@ -7067,7 +7116,7 @@ static void GlowProbe(void) {
  * rectangle with a colour index lo..hi, in their CGRAM colour (kClutBright, as the sprites' glow); every other texel black. The plane position
  * of each pixel is the PPU's, row by row from the row's own snapshot (g_lines[r], as M7RenderRow draws the row), so it follows the matrix, flips,
  * mosaic and the field's edge exactly; the pixel is read from g_vram as the row renderer does. Rows that are not Mode 7 rows stay black.
- * Returns the pixel count. CPU only, 64 x 64 texels at most. */
+ * Returns the pixel count. CPU only, kGlowMaskDim x kGlowMaskDim (128 x 128) texels at most, only the box's own. */
 static unsigned GlowBuildMask(const PspGlowM7Mask *mk, const GlowBox *bx, uint16_t *tex) {
   const int w = bx->x1 - bx->x0, h = bx->y1 - bx->y0;
   uint16_t pal[256];

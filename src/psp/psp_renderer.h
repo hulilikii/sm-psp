@@ -49,15 +49,19 @@ int PspGlow_ListBoxes(PspGlowBox *out, uint8_t *classes, int max);
 // (picture pixels); cls: the glow class (a GLOW_K_ALL one). At most max; returns how many.
 typedef struct PspGlowM7Mask { PspGlowBox box; int16_t px0, py0, px1, py1; uint8_t lo, hi, cls; } PspGlowM7Mask;
 int PspGlow_ListM7Masks(PspGlowM7Mask *out, int max);
-// sm_84.c: the title screen's Mode 7 emitter: the baby metroid's tube light (palette FX object $8D:E1A0, BG colours $2A..$2D), glowing like the Ceres
-// Station beacon. Only while that palette FX object is alive and the picture is Mode 7; found in the plane's VRAM (PspRenderer_M7ColourRect).
+// sm_84.c: the title screen's Mode 7 emitters: the baby metroid's tube light (palette FX object $8D:E1A0, BG colours $2A..$2D), glowing like the Ceres
+// Station beacon. Only while that palette FX object is alive. One mask per piece of each group of the plane's tiles holding those colours
+// (PspRenderer_M7ColourGroups), a group whose box is larger than PSP_GLOW_M7_MASK_DIM split recursively; at most max, returns how many.
 int PspGlow_ListTitleM7Masks(PspGlowM7Mask *out, int max);
 // psp_renderer.c: the Mode 7 plane's tiles (VRAM words 0..0x3FFF: tile map in the low bytes, tile pixels in the high bytes) that hold a pixel
 // of colour index lo..hi, as one box in plane pixels (x1 / y1 exclusive). Rescanned every 64 frames and when the room changes. false: none.
 bool PspRenderer_M7ColourRect(unsigned lo, unsigned hi, int *x0, int *y0, int *x1, int *y1);
-// the bounds in the Mode 7 plane (pixels, 8-aligned) of every tile that holds a pixel of colour index lo..hi (at least 4 pixels in all)
-bool PspRenderer_M7ColourBounds(unsigned lo, unsigned hi, int *x0, int *y0, int *x1, int *y1);
-enum { PSP_GLOW_M7_MASK_DIM = 128 };  // the largest box (picture pixels) of a Mode 7 emitter's mask
+// The separate groups of tiles of the Mode 7 plane that hold a pixel of colour index lo..hi (a range of at most 8): bounds in plane pixels (8-aligned,
+// x1 / y1 exclusive), pixel count, and how many different indices of the range the group uses. Largest first; at most max (and 8); returns how many.
+typedef struct PspM7Group { int16_t x0, y0, x1, y1; uint16_t px; uint8_t kinds; } PspM7Group;
+int PspRenderer_M7ColourGroups(unsigned lo, unsigned hi, PspM7Group *out, int max);
+// The texture of a Mode 7 emitter's mask is this many texels square: a mask whose box in the picture (picture pixels) is larger does not fit.
+enum { PSP_GLOW_M7_MASK_DIM = 128 };
 // Glow sprite rules (psp_glow_list.h, GLOW_SPRITE / GLOW_ENEMY_SPRITE): an OAM entry glows if its OBJ palette is `pal` (8 = any) and the
 // OAM tile number of its first tile (0..511, name table bit 8 included) is in tile_lo..tile_hi; then only the palette colours whose
 // bit is set in `mask` (bit n: colour n) glow, as glow class `cls`.

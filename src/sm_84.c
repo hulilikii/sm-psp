@@ -466,55 +466,78 @@ int PspGlow_ListM7Masks(PspGlowM7Mask *out, int max) {
 }
 
 // The title screen's baby metroid tube light: the "title screen baby metroid tube light" palette FX object ($8D:E1A0, list $8D:C7FA) rewrites
-// colour index $54 / 2 = $2A..$2D (4 colours: orange, yellow, dark orange), a Mode 7 picture pixel being a CGRAM index. The tiles of the plane that
-// hold those colours are found in VRAM (the bounds of all of them: a tube may have more than one lamp) and only their pixels of those colours glow,
-// through the beacon's class. A box too big for one mask is split in halves; nothing here needs the PPU mode: the mask only takes pixels of
-// Mode 7 rows.
-static bool PspGlow_TitlePart(PspGlowM7Mask *m, int x0, int y0, int x1, int y1) {
-  if (!PspGlow_M7Screen(&m->box, x0, y0, x1, y1) || m->box.x1 - m->box.x0 > PSP_GLOW_M7_MASK_DIM || m->box.y1 - m->box.y0 > PSP_GLOW_M7_MASK_DIM)
-    return false;
-  m->px0 = (int16_t)x0;
-  m->py0 = (int16_t)y0;
-  m->px1 = (int16_t)x1;
-  m->py1 = (int16_t)y1;
-  m->lo = 0x2A;
-  m->hi = 0x2D;
-  m->cls = (uint8_t)PSP_GLOW_CERES_BEACON;
-  return true;
+// colour index $54 / 2 = $2A..$2D, a Mode 7 picture pixel being a CGRAM index. The title's palette ($8C:E1E9) loads exactly the list's first step
+// there (0113 000F 175C 0299: dark orange, red, yellow, orange), next to a blue ramp in $20..$29 and the other displays' $2E / $2F: a lamp's ramp.
+// What glows is every pixel of those indices in the plane, whatever tiles hold them: the game animates exactly those pixels. They are found as
+// separate groups of tiles (PspRenderer_M7ColourGroups), so two lamps are two boxes and not one over everything between them, and a group is only
+// taken if it uses at least two of the four indices (a lamp's ramp; a stray pixel or two of one index is not a light). A group whose box in the
+// picture is larger than a mask's texture is split in halves along its longer side, recursively, into pieces that fit; the pieces and groups that
+// do not fit the masks left are dropped (the log says how many). Nothing here needs the PPU mode: a mask only takes pixels of Mode 7 rows.
+// The log (PSP_LOG) lists the groups (plane position, pixels, indices used) and the boxes, to compare with the picture.
+enum { kTitleMinKinds = 2, kTitleMaxDepth = 4 };
+
+static int PspGlow_TitleRect(PspGlowM7Mask *out, int n, int max, int x0, int y0, int x1, int y1, int depth, int *lost) {
+  PspGlowBox bx;
+  if (!PspGlow_M7Screen(&bx, x0, y0, x1, y1))  // not in the picture (or no matrix): nothing to show
+    return n;
+  if (bx.x1 - bx.x0 <= PSP_GLOW_M7_MASK_DIM && bx.y1 - bx.y0 <= PSP_GLOW_M7_MASK_DIM) {
+    if (n >= max) {
+      ++*lost;
+      return n;
+    }
+    out[n].box = bx;
+    out[n].px0 = (int16_t)x0;
+    out[n].py0 = (int16_t)y0;
+    out[n].px1 = (int16_t)x1;
+    out[n].py1 = (int16_t)y1;
+    out[n].lo = 0x2A;
+    out[n].hi = 0x2D;
+    out[n].cls = (uint8_t)PSP_GLOW_CERES_BEACON;
+    return n + 1;
+  }
+  const bool wide = x1 - x0 >= y1 - y0;
+  const int a = wide ? x0 : y0, mid = a + ((((wide ? x1 : y1) - a) / 2) & ~7);
+  if (depth >= kTitleMaxDepth || mid <= a) {
+    ++*lost;
+    return n;
+  }
+  n = PspGlow_TitleRect(out, n, max, x0, y0, wide ? mid : x1, wide ? y1 : mid, depth + 1, lost);
+  return PspGlow_TitleRect(out, n, max, wide ? mid : x0, wide ? y0 : mid, x1, y1, depth + 1, lost);
 }
 
 int PspGlow_ListTitleM7Masks(PspGlowM7Mask *out, int max) {
   bool fx = false;
   for (int i = 0; i < 8; i++)
     fx |= palettefx_ids[i] == 0xE1A0;
-  int r[4], n = 0, why = 1;
+  int n = 0, why = 1, lost = 0, ng = 0;
+  PspM7Group g[8];
   if (max >= 1 && fx) {
     why = 2;
-    if (PspRenderer_M7ColourBounds(0x2A, 0x2D, &r[0], &r[1], &r[2], &r[3])) {
+    ng = PspRenderer_M7ColourGroups(0x2A, 0x2D, g, 8);
+    for (int i = 0; i < ng; i++) {
+      if (g[i].kinds < kTitleMinKinds)
+        continue;
       why = 3;
-      if (PspGlow_TitlePart(&out[0], r[0], r[1], r[2], r[3])) {
-        n = 1;
-      } else if (max >= 2) {
-        const bool wide = r[2] - r[0] >= r[3] - r[1];
-        const int mid = wide ? r[0] + (((r[2] - r[0]) / 2) & ~7) : r[1] + (((r[3] - r[1]) / 2) & ~7);
-        if (mid > (wide ? r[0] : r[1])) {
-          n += PspGlow_TitlePart(&out[n], r[0], r[1], wide ? mid : r[2], wide ? r[3] : mid);
-          n += PspGlow_TitlePart(&out[n], wide ? mid : r[0], wide ? r[1] : mid, r[2], r[3]);
-        }
-      }
-      if (n)
-        why = 0;
+      n = PspGlow_TitleRect(out, n, max, g[i].x0, g[i].y0, g[i].x1, g[i].y1, 0, &lost);
     }
+    if (n)
+      why = 0;
   }
 #if SM_PSP_LOG
   {
     static int last = -1;
     static unsigned nlog;
-    if (why != last && nlog < 12) {  // 1: the palette FX object is not alive, 2: no pixel of the colours in the plane, 3: the box does not fit or is off the picture
+    const int key = why * 100 + n * 10 + (lost > 9 ? 9 : lost);
+    if (key != last && nlog < 16) {  // why: 1 the palette FX object is not alive, 2 no group of 2+ indices in the plane, 3 groups but no box in the picture / left
       nlog++;
-      PspLog("glow: title tube why=%d n=%d fx=%d bg=%02x f=%04x", why, n, (int)fx, (unsigned)reg_BGMODE, (unsigned)game_state);
+      PspLog("glow: title tube why=%d groups=%d masks=%d lost=%d m7=%04x,%04x,%04x,%04x x=%04x,%04x h=%04x,%04x bg=%02x gs=%u", why, ng, n, lost,
+             (unsigned)reg_M7A, (unsigned)reg_M7B, (unsigned)reg_M7C, (unsigned)reg_M7D, (unsigned)reg_M7X, (unsigned)reg_M7Y, (unsigned)reg_BG1HOFS,
+             (unsigned)reg_BG1VOFS, (unsigned)reg_BGMODE, (unsigned)game_state);
+      for (int i = 0; i < n; i++)
+        PspLog("glow: title tube mask %d plane x=%d..%d y=%d..%d picture x=%d..%d y=%d..%d", i, out[i].px0, out[i].px1, out[i].py0, out[i].py1,
+               out[i].box.x0, out[i].box.x1, out[i].box.y0, out[i].box.y1);
     }
-    last = why;
+    last = key;
   }
 #endif
   return n;
