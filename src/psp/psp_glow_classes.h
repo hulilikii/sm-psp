@@ -58,7 +58,7 @@ GLOW_CLASS(SPR_BEAM,   GLOW_K_ALL,    0, 300)
 GLOW_CLASS(SPR_ABILITY, GLOW_K_ALL,   SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(SPR_FLASH,  GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(ITEM,       GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
-GLOW_CLASS(SHIP_GREEN, GLOW_K_ALL,    100, 220)  // the cockpit glass: green, about as bright as a blue door cap (green 255 - 100, gain 220: 155 * 220 against a cap's 111 * 300)
+GLOW_CLASS(SHIP_GREEN, GLOW_K_ALL,    100, 200)  // the cockpit glass: green, about as bright as a blue door cap (green 255 - 100, gain 220: 155 * 220 against a cap's 111 * 300)
 GLOW_CLASS(SHIP_RED,   GLOW_K_BOOST,  112, 400)  // the bands: the flashing palette entry ($8D:CA4E, red up to about 115) scaled to full, so it dims in and out with the graphics; the most gain
 GLOW_CLASS(SPR_ENERGY, GLOW_K_TINT,   0, 225)    // the energy drops: purple (a quarter less than the beam shots' 300)
 GLOW_CLASS(ELEVATOR,   GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
@@ -72,5 +72,5 @@ GLOW_CLASS(CERES_BEACON, GLOW_K_ALL, 64, 300)  // the yellow / orange pulse of t
 GLOW_CLASS(CERES_PAD, GLOW_K_LIGHTS, 64, 400)  // a 28 x 8 pixel sprite: the ELEVATOR class (threshold 144) leaves almost nothing of its dark orange
 GLOW_CLASS(CERES_PAD_REST, GLOW_K_ALL, 64, 400)  // the platform at rest: the same strength as the pad sprite (CERES_PAD) on the way down
 
-GLOW_CLASS(WRECKED_SHIP_BG, GLOW_K_ALL, 0, 300)  // BG palette 4 colours C/D while the Wrecked Ship power FX is active
+GLOW_CLASS(WRECKED_SHIP_BG, GLOW_K_ALL, 0, 200)  // BG palette 4 colours C/D while the Wrecked Ship power FX is active
 GLOW_CLASS(WRECKED_SPARK,  GLOW_K_ALL, 0, 300)  // Wrecked Ship sparks, falling projectiles and their trail
