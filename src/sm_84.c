@@ -731,38 +731,28 @@ int PspGlow_SpriteRules(PspGlowSprRule *out, int max) {
     }
   }
 
- //Work robot head glow handling.
- {
- const int ne = num_enemies_in_room < 32 ? num_enemies_in_room : 32;
- for (int i = 0; i < ne && n < max; i++) {
+  /* Work robot ($A8:E8FF, tiles $B1:D000, 96 tiles; OBJ palette 1 or 3 per room's enemy set, never 6). Rules are first-match and palette-independent (8), and they
+   * come before the whitelist, so no other rule (the spark trail's absolute tiles, the beam palette) can take the robot's own sprites.
+   * Eye = sprite whose first tile is n=$20 (the only head tile with colours 9..C: pixels 9, A, B, C), colours 9..C only. The palette animation
+   * ($A8:CC67) pulses them; a deactivated robot (animation timer 0) has them fixed dark, so no glow. Everything else of the robot: no glow. */
+  {
+    const int ne = num_enemies_in_room < 32 ? num_enemies_in_room : 32;
+    for (int i = 0; i < ne && n < max; i++) {
       const EnemyData *e = &enemy_data[i];
       if (!(e->enemy_ptr & 0x8000) || (e->properties & kEnemyProps_Deleted))
         continue;
- 
       const EnemyDef *ed = get_EnemyDef_A2(e->enemy_ptr);
       const uint32 init = (uint32)ed->bank << 16 | ed->ai_init;
-      if (init != (uint32)fnWreckedShipRobot_Init &&
-          init != (uint32)fnWreckedShipRobotDeactivated_Init)
+      if (init != (uint32)fnWreckedShipRobot_Init && init != (uint32)fnWreckedShipRobotDeactivated_Init)
         continue;
- 
-      const uint16 base =
-          (uint16)((0x100u + (e->vram_tiles_index & 0xFFu)) & 0x1FFu);
- 
-      /* Eye: palette indices 9, A, B, C and D only. */
-      PspGlow_AddEnemyRule(out, &n, max,
-          (PspGlowSprRule){(uint16)(base + 0x20u),
-                           (uint16)(base + 0x20u),
-                           0x3E00u, 6, PSP_GLOW_SPR_BEAM});
- 
-      /* Suppress the rest of the head, but not the robot's body. */
-      PspGlow_AddEnemyRule(out, &n, max,
-          (PspGlowSprRule){(uint16)(base + 0x00u),
-                           (uint16)(base + 0x0Au), 0, 6, 0});
-      PspGlow_AddEnemyRule(out, &n, max,
-          (PspGlowSprRule){(uint16)(base + 0x20u),
-                           (uint16)(base + 0x2Au), 0, 6, 0});
- }
- } 
+      const uint16 base = (uint16)((0x100u + (e->vram_tiles_index & 0xFFu)) & 0x1FFu);
+      const unsigned cnt = ed->tile_data_size >> 5;
+      const uint16 hi = (uint16)(base + (cnt ? cnt : 0x60u) - 1u > 0x1FFu ? 0x1FFu : base + (cnt ? cnt : 0x60u) - 1u);
+      if (wrecked_ship_robot_palanim_timer != 0)
+        PspGlow_AddEnemyRule(out, &n, max, (PspGlowSprRule){(uint16)(base + 0x20u), (uint16)(base + 0x20u), (1u << 9) | (1u << 10) | (1u << 11) | (1u << 12), 8, PSP_GLOW_SPR_BEAM});
+      PspGlow_AddEnemyRule(out, &n, max, (PspGlowSprRule){base, hi, 0, 8, 0});
+    }
+  }
 
 #define GLOW_PLM(fn, m)
 #define GLOW_PLM_LIST(il, m)
