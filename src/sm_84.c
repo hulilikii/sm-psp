@@ -675,6 +675,7 @@ int PspGlow_ListBoxes(PspGlowBox *out, uint8_t *classes, int max) {
     const EnemyDef *ed = get_EnemyDef_A2(e->enemy_ptr);
     const uint32 init = (uint32)ed->bank << 16 | ed->ai_init;  // the full address: another bank's routine may share the low 16 bits
     int mode = -1;
+    (void)init;  // unused while psp_glow_list.h has no GLOW_ENEMY entry
 #define GLOW_PLM(fn, m)
 #define GLOW_PLM_LIST(il, m)
 #define GLOW_PLM_DRAW(fn, draw, m)

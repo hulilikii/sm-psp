@@ -6197,7 +6197,7 @@ static void ComposeFog(const ComposeSrc *s, int srow0) {
  *  - the haze light (PSP_GE_HAZE_LIGHT): SM_PSP_GE_HAZE_GLOW percent of it.
  * Only in main gameplay (state 8), and in the Ceres explosion (its explosion sprites only, GlowCineBoomOn): not in the pause
  * screens, the rest of the intro, menus or door scrolls. */
-enum { kGlowMaxBoxes = 16, kGlowDoorMax = 8, kGlowMargin = 24, kGlowCalls = 320 };
+enum { kGlowMaxBoxes = 32, kGlowDoorMax = 8, kGlowMargin = 24, kGlowCalls = 320 };
 #ifndef SM_PSP_GE_GLOW_CORE
 #define SM_PSP_GE_GLOW_CORE 35 /* percent of the half-resolution emitter image added back at screen resolution, hugging the shape */
 #endif
@@ -6244,7 +6244,7 @@ typedef struct GlowBox { int16_t x0, y0, x1, y1; uint8_t cls; } GlowBox;
 static GlowBox g_glow_box[kGlowMaxBoxes];
 /* Mode 7 emitters (psp_glow_list.h, GLOW_M7_RECT_COLOURS): a box of g_glow_box whose pixels are not the scene copy's but those of a small
  * RGB565 texture built on the CPU (GlowBuildMask): only the picture pixels that show the mask's plane rectangle with a colour index in its
- * range. g_glow_boxmask[b]: the box's mask, -1 for a box of the scene copy. The textures are for the compose list's emitter pass only and are
+ * range. g_glow_boxmask[b]: the box's mask, -1 for a box of the scene copy, -2 the same limited to visible BG1 priority 1 pixels. The textures are for the compose list's emitter pass only and are
  * double-buffered by frame parity: the CPU writes the one the GE read the frame before (SM_PSP_ASYNC queues one frame), never the one it is
  * reading. 64-byte aligned and sized, written back before the draw. */
 /* kGlowMaskMax masks of kGlowMaskDim x kGlowMaskDim texels, twice (2 x 4 x 128 x 128 x 2 bytes = 256 KB): the Ceres beacon needs 2 of them, each box up
@@ -6422,6 +6422,36 @@ static void GlowAddLight(int x0, int y0, int x1, int y1, int srow0, int cls) {
   GlowBBox(x0, y0, x1, y1, srow0);
 }
 
+/* The elevator platform (PLM $B70B: 64 x 32 pixels, CRE blocks $85..$8D, all BG1 priority 1, BG palette 0). Its rectangles that hold
+ * only lit or dark pixels in the three frames ($84:AA97 / AAAF / AAC7): the tube windows (arcs: colours 1, 9, C), the blinking side
+ * lamps and the five lamps under the deck (colours 1..3, C). Relative to the PLM's block. */
+static const struct { uint8_t x, y, w, h, cls; } kGlowElevator[] = {
+  {2, 8, 11, 8, PSP_GLOW_ELEVATOR_TUBES}, {51, 8, 11, 8, PSP_GLOW_ELEVATOR_TUBES},
+  {1, 5, 1, 1, PSP_GLOW_ELEVATOR_LAMPS}, {13, 5, 1, 1, PSP_GLOW_ELEVATOR_LAMPS},
+  {50, 5, 1, 1, PSP_GLOW_ELEVATOR_LAMPS}, {62, 5, 1, 1, PSP_GLOW_ELEVATOR_LAMPS},
+  {1, 18, 1, 1, PSP_GLOW_ELEVATOR_LAMPS}, {13, 18, 1, 1, PSP_GLOW_ELEVATOR_LAMPS},
+  {50, 18, 1, 1, PSP_GLOW_ELEVATOR_LAMPS}, {62, 18, 1, 1, PSP_GLOW_ELEVATOR_LAMPS},
+  {23, 20, 2, 1, PSP_GLOW_ELEVATOR_LAMPS}, {27, 20, 2, 1, PSP_GLOW_ELEVATOR_LAMPS}, {31, 20, 2, 1, PSP_GLOW_ELEVATOR_LAMPS},
+  {35, 20, 2, 1, PSP_GLOW_ELEVATOR_LAMPS}, {39, 20, 2, 1, PSP_GLOW_ELEVATOR_LAMPS},
+};
+
+/* x, y: the PLM's block on screen by the game's camera. The rectangles are only a pixel or two, so take the BG1 scroll the frame was
+ * drawn with (room shake), and the SNES's 1-based line: screen row r shows BG row r + 1 + vscroll. */
+static void GlowAddElevator(int x, int y, int srow0) {
+  if (g_line_count <= 0)
+    return;
+  const int row = y + 16 < 0 ? 0 : y + 16 >= g_line_count ? g_line_count - 1 : y + 16;
+  const BgSnap *bg = &g_lines[row].bg[0];
+  x += (int8_t)(GameRam16(0x911) + GameRam16(0x91D) - bg->hscroll);  /* layer1_x_pos + bg1_x_offset */
+  y += (int8_t)(GameRam16(0x915) + GameRam16(0x91F) - bg->vscroll) - 1;
+  for (int i = 0; i < (int)(sizeof(kGlowElevator) / sizeof(kGlowElevator[0])); i++) {
+    const int b = g_glow_nbox, x0 = x + kGlowElevator[i].x, y0 = y + kGlowElevator[i].y;
+    GlowAddBox(x0, y0, x0 + kGlowElevator[i].w, y0 + kGlowElevator[i].h, srow0, kGlowElevator[i].cls);
+    if (g_glow_nbox > b)
+      g_glow_boxmask[b] = -2;
+  }
+}
+
 /* A palette entry as a light: transparent unless it is coloured (max - min of its channels >= SM_PSP_GE_GLOW_SAT: pink, yellow, green,
  * blue lights; not grey metal, black or white), then scaled so its strongest channel is 255 (the hue kept, so a dim lamp passes the
  * bright pass). Entries are ABGR 8888; alpha 0 is transparent. */
@@ -6512,18 +6542,6 @@ static void GlowBuildClasses(unsigned mask, int gmax) {
         for (int j = 0; j < 16; j++) {
           g_clutobjv[k][pal][j] = 0;
           if (pal != 7 || j < 1 || j > 3)
-            g_clut4v[k][pal][j] = 0;
-        }
-        for (int j = 0; j < 8; j++)
-          g_clut2v[k][pal][j] = 0;
-      }
-      else if (k == PSP_GLOW_ELEVATOR_TUBES) {
-        /* Elevator PLM: only BG palettes 0/1, colours 1 and 13.
-         * These are the animated electrical tubes and yellow indicators
-         * across the elevator tilesets. Never OBJ or 2bpp. */
-        for (int j = 0; j < 16; j++) {
-          g_clutobjv[k][pal][j] = 0;
-          if (pal > 1 || (j != 1 && j != 13))
             g_clut4v[k][pal][j] = 0;
         }
         for (int j = 0; j < 8; j++)
@@ -6986,7 +7004,10 @@ static bool GlowCollect(int srow0, bool ge_scene) {
     for (int i = 0; i < n; i++) {
       if (lm[i] >= PSP_GLOW_CLASS_COUNT)
         continue;
-      if (!kGlowCls[lm[i]].lights)
+      if (lm[i] == PSP_GLOW_ELEVATOR_TUBES) {  /* its lamps only; they need the GE scene's depth markers */
+        if (ge_scene)
+          GlowAddElevator(lb[i].x0, lb[i].y0, srow0);
+      } else if (!kGlowCls[lm[i]].lights)
         GlowAddBox(lb[i].x0, lb[i].y0, lb[i].x1, lb[i].y1, srow0, lm[i]);
       else if (ge_scene)  /* the lights are redrawn from the GE scene's geometry: not from a software frame */
         GlowAddLight(lb[i].x0, lb[i].y0, lb[i].x1, lb[i].y1, srow0, lm[i]);
@@ -7378,17 +7399,37 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
     int nv = 0;
     for (int b = 0; b < g_glow_nbox; b++) {
       const GlowBox *bx = &g_glow_box[b];
-      if (g_glow_boxmask[b] >= 0)
+      if (g_glow_boxmask[b] != -1)
         continue;
       nv += ComposeQuadStrips(vb + nv, (float)bx->x0 + 0.5f, (float)bx->y0 + 0.5f, (float)bx->x1 - 0.5f, (float)bx->y1 - 0.5f,
                               kLeft + bx->x0, kTop + bx->y0, bx->x1 - bx->x0, bx->y1 - bx->y0);
+    }
+    const int nplain = nv;
+    for (int b = 0; b < g_glow_nbox; b++) {  /* depth-limited boxes: the same quads at BG1 priority 1's marker */
+      const GlowBox *bx = &g_glow_box[b];
+      if (g_glow_boxmask[b] != -2)
+        continue;
+      const int k = ComposeQuadStrips(vb + nv, (float)bx->x0 + 0.5f, (float)bx->y0 + 0.5f, (float)bx->x1 - 0.5f, (float)bx->y1 - 0.5f,
+                                      kLeft + bx->x0, kTop + bx->y0, bx->x1 - bx->x0, bx->y1 - bx->y0);
+      for (int i = 0; i < k; i++)
+        vb[nv + i].z = (int16_t)g_zbg[0][1];
+      nv += k;
     }
     sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
     if (nv > 0) {
       sceGuTexMode(s->psm, 0, 0, GU_FALSE);
       sceGuTexImage(0, s->w, s->h, s->stride, s->ptr);
       sceGuTexFlush();
-      GeDraw(kVtTile, nv, vb);
+      if (nplain > 0)
+        GeDraw(kVtTile, nplain, vb);
+      if (nv > nplain) {  /* a sprite or another layer in front keeps its pixels out */
+        sceGuEnable(GU_DEPTH_TEST);
+        sceGuDepthFunc(GU_EQUAL);
+        sceGuDepthMask(GU_TRUE);  /* GU_TRUE masks depth writes */
+        GeDraw(kVtTile, nv - nplain, vb + nplain);
+        sceGuDepthMask(GU_FALSE);
+        sceGuDisable(GU_DEPTH_TEST);
+      }
     }
     for (int b = 0; b < g_glow_nbox; b++) {  /* the Mode 7 masks: built now (the registers and VRAM of this frame), written back, then read by the GE */
       const GlowBox *bx = &g_glow_box[b];
@@ -8372,7 +8413,7 @@ static uint32_t ComposeBytesBound(uint32_t *mem_out, uint32_t *calls_out) {
   if (!glow_built && (GlowStateOk() || GlowCineBoomOn() || GlowTitleOn())) {  /* worst case of GlowPrep + ComposeGlowAdd: the box list is only known inside ComposeDraw */
     mem += GuMem((uint32_t)(kGlowMaxBoxes * 2 * COMPOSE_STRIPS(kGameWidth) + 2 * COMPOSE_STRIPS(kGlowW1) + 4 * 2 * COMPOSE_STRIPS(kGlowW2) +
                             4 * 2 * COMPOSE_STRIPS(kGlowW3) + 4 * kComposeStrips + 4 + 8 * kComposeStrips) * sizeof(TileVert)) + GuMem((8 + 2 * kGlowMaxBoxes) * sizeof(ColorVert));
-    calls += kGlowCalls + 3u * kGlowMaxBoxes + 8u;  /* + a blend function and a draw per box's class quad; + the lightning's four halo draws, a wrap, a blend function */
+    calls += kGlowCalls + 3u * kGlowMaxBoxes + 16u;  /* + a blend function and a draw per box's class quad; + the lightning's four halo draws, a wrap, a blend function */
 #if SM_PSP_GE_GLOW_SRC & 1
     calls += 6u * (uint32_t)(g_nobjrec + g_nsobjrec) + 2u;  /* GlowDrawSprites: per sprite clut mode, clut load, texture mode, texture image, draw; + the subscreen's depth function twice */
 #endif

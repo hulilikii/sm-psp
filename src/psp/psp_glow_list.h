@@ -153,10 +153,9 @@ GLOW_PLM(fnsub_84EE81, PSP_GLOW_ITEM)
 GLOW_PLM(fnsub_84EE86, PSP_GLOW_ITEM)
 GLOW_PLM(fnsub_84EE8E, PSP_GLOW_ITEM)
 
-// Elevators: the platform at the ends of the shaft (PLM $B70B, instruction list $AFB6: its tiles animate through three frames; its setup,
-// $B3C1, is the generic one) and the moving elevator (enemy $D73F, bank $A3).
+// Elevator platforms (PLM $B70B, instruction list $AFB6, three frames; its setup, $B3C1, is the generic one). Only the rectangles of
+// psp_renderer.c kGlowElevator glow, not the PLM's box. The moving pad (enemy $D73F) does not glow.
 GLOW_PLM_LIST(0xAFB6, PSP_GLOW_ELEVATOR_TUBES)
-GLOW_ENEMY(fnElevator_Init, PSP_GLOW_ELEVATOR)
 
 // Map station, energy and missile recharge machines (the *Access PLMs are the invisible doorway blocks beside them)
 GLOW_PLM(fnPlmSetup_B6D3_MapStation, PSP_GLOW_MAP_STATION)

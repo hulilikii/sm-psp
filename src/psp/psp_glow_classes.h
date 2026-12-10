@@ -33,7 +33,7 @@
 //   SHIP_GREEN  the Crateria gunship's cockpit glass (green)
 //   SHIP_RED    the gunship's flashing red bands
 //   ELEVATOR    the moving elevator itself (enemy)
-//   ELEVATOR_TUBES the animated electrical tubes and yellow indicator lights of the elevator platform (BG palettes 0/1, colours 1 and 13)
+//   ELEVATOR_TUBES the elevator platform's two electric tubes (ELEVATOR_LAMPS: its blinking yellow lamps); rectangles: kGlowElevator
 //   SAVE_FLASH  the save station's red and yellow lights while it saves
 //   SAMUS_LOADING Samus's green energy as she returns from a save (starting or loading a game)
 //   CERES_PAD   the Ceres Station elevator pad, the orange one Samus rides down at the start (sprites; a small one, so a low threshold)
@@ -68,7 +68,7 @@ GLOW_CLASS(SHIP_GREEN, GLOW_K_ALL,    100, 200)  // the cockpit glass: green, ab
 GLOW_CLASS(SHIP_RED,   GLOW_K_BOOST,  112, 400)  // the bands: the flashing palette entry ($8D:CA4E, red up to about 115) scaled to full, so it dims in and out with the graphics; the most gain
 GLOW_CLASS(SPR_ENERGY, GLOW_K_TINT,   0, 225)    // the energy drops: purple (a quarter less than the beam shots' 300)
 GLOW_CLASS(ELEVATOR,   GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
-GLOW_CLASS(ELEVATOR_TUBES, GLOW_K_ALL, 0, 200)  // animated tube colours and yellow indicators; subdued background glow
+GLOW_CLASS(ELEVATOR_TUBES, GLOW_K_ALL, 72, 200)  // the arcs; 72 is above every unlit colour of the six elevator tilesets
 GLOW_CLASS(EPROJ_BEAM, GLOW_K_ALL,    0, 300)    // the enemies' beams: the same as Samus's beam shots (SPR_BEAM)
 GLOW_CLASS(SPR_BOOM,   GLOW_K_ALL,    0, 300)    // explosions and fireballs: the same as the beam shots (SPR_BEAM)
 GLOW_CLASS(SPR_BOMB,   GLOW_K_LIGHTS,    0, 400)
@@ -87,3 +87,4 @@ GLOW_CLASS(ENEMY_BODY, GLOW_K_ALL, 0, 300)  // enemy bodies / large parts: the s
 GLOW_CLASS(ENEMY_FIRE, GLOW_K_ALL, 64, 400)  // the same numbers as LAVA: the hot colours at the most gain, the dark reds and browns below the threshold
 GLOW_CLASS(ENEMY_FIRE_SOFT, GLOW_K_ALL, 32, 160)  // Kago: hue kept (no lift toward white: not GLOW_K_HOT), well under the lava's gain
 GLOW_CLASS(TORIZO_FX, GLOW_K_ALL, 0, 250)  // no threshold: the belly's pulse (bright, dim, bright) shows as it is drawn
+GLOW_CLASS(ELEVATOR_LAMPS, GLOW_K_ALL, 72, 400)  // 1 and 2 pixel lamps: the most gain. Kept last (classes drawn from a CLUT must be < 32)
