@@ -937,12 +937,6 @@ int PspGlow_SpriteRules(PspGlowSprRule *out, int max) {
   }
   return n;
 }
-
-/* True while Samus is in the lava / acid: the game's own test (Samus_Animate_LavaFx, $90): the surface is on the map (lava_acid_y_pos not negative)
- * and above the bottom of her pose. The lava glow is off then (the layer-3 glow fills the screen and is too bright from inside). */
-bool PspGlow_SamusInLavaAcid(void) {
-  return (lava_acid_y_pos & 0x8000) == 0 && sign16(lava_acid_y_pos - Samus_GetBottom_R18());
-}
 #endif
 
 void ProcessPlmDrawInstruction(uint16 v0) {  // 0x84861E

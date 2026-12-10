@@ -6197,7 +6197,8 @@ static void ComposeFog(const ComposeSrc *s, int srow0) {
  *  - the haze light (PSP_GE_HAZE_LIGHT): SM_PSP_GE_HAZE_GLOW percent of it.
  * Only in main gameplay (state 8), and in the Ceres explosion (its explosion sprites only, GlowCineBoomOn): not in the pause
  * screens, the rest of the intro, menus or door scrolls. */
-enum { kGlowMaxBoxes = 32, kGlowDoorMax = 8, kGlowMargin = 24, kGlowCalls = 320 };
+enum { kGlowMaxBoxes = 32, kGlowDoorMax = 8, kGlowMargin = 24, kGlowCalls = 320, kGlowLavaBand = 24 };
+static int g_glow_lava_y1;  /* the lava glow's emitter rows end here (source row): its top edge only, so the lava below keeps its own colours and bubbles */
 #ifndef SM_PSP_GE_GLOW_CORE
 #define SM_PSP_GE_GLOW_CORE 35 /* percent of the half-resolution emitter image added back at screen resolution, hugging the shape */
 #endif
@@ -7036,10 +7037,14 @@ static bool GlowCollect(int srow0, bool ge_scene) {
         GlowAddLight(0, srow0, kGameWidth, kSrcRows, srow0, PSP_GLOW_RAIN);
         g_glow_wide = true;
       }
-    } else if (ge_scene && fx == 0x02 && surf < 0x4000 && (int)surf - cy - 8 < kSrcRows && !g_mos[2].on &&
-               !PspGlow_SamusInLavaAcid()) {  /* lava (not acid), until Samus is in it: the layer-3 pixels, tiles or image */
+    } else if (ge_scene && fx == 0x02 && surf < 0x4000 && (int)surf - cy - 8 < kSrcRows && (int)surf - cy + kGlowLavaBand > 32 && !g_mos[2].on) {
+      /* lava (not acid): the layer-3 pixels of its top edge only (the surface waves, then kGlowLavaBand rows), on whether or not Samus is in it. The
+       * emitters are the lava's own colours at a low gain, so the glow is a haze above the line and the lava below is not washed over. */
+      const int top = (int)surf - cy - 8 > 32 ? (int)surf - cy - 8 : 32;  /* 8: the surface waves */
+      const int bot = (int)surf - cy + kGlowLavaBand < kSrcRows ? (int)surf - cy + kGlowLavaBand : kSrcRows;
       g_glow_bg3 = true;
-      GlowBBox(0, (int)surf - cy - 8 > 32 ? (int)surf - cy - 8 : 32, kGameWidth, kSrcRows, srow0);  /* 8: the surface waves */
+      g_glow_lava_y1 = bot;
+      GlowBBox(0, top, kGameWidth, bot, srow0);
     }
 #if SM_PSP_LOG
     if (fx == 0x02 || fx == 0x04) {  /* once per room: what a lava / acid room gives the glow (GE scene or fallback, the layer-3 path, the sprite geometry) */
@@ -7089,7 +7094,8 @@ static bool GlowCollect(int srow0, bool ge_scene) {
 #if SM_PSP_LOG
     {  /* the sprite rules of a room (once per room and rule count), and which of them hit a sprite (once per change): a species that does not glow is either
         * not in the rules, or in them with no hit (its tiles / palette differ from the rule's) */
-      static unsigned last_rsig = 0xffffffffu, last_hsig = 0xffffffffu, nl_r, nl_h;
+      static unsigned last_rsig = 0xffffffffu, last_hsig = 0xffffffffu, nl_r, nl_h, last_room, nh_room, nseen;
+      static uint32_t seen[10];
       uint32_t hm0 = 0, hm1 = 0;
       for (int i = 0; i < g_glow_obj_n && i < 128; i++) {
         const int r = g_glow_sprr[i];
@@ -7099,17 +7105,46 @@ static bool GlowCollect(int srow0, bool ge_scene) {
           hm1 |= 1u << (r - 32);
       }
       const unsigned room = GameRam16(0x79B);
+      if (room != last_room) {  /* per room visit: a few hit lines and the enemy sprites seen (the budgets below are for the whole run, sized for a full playthrough) */
+        last_room = room;
+        nh_room = nseen = 0;
+      }
       const unsigned rsig = (room << 8) ^ (unsigned)g_glow_nrule;
-      if (rsig != last_rsig && nl_r < 24) {
+      if (rsig != last_rsig && nl_r < 600) {  /* the enemies' own rules (palette 8: any), where the room's static rules never change */
         last_rsig = rsig;
         nl_r++;
-        for (int j = 0; j < g_glow_nrule && j < 40; j++)
-          PspLog("glow: rule room=%04x #%d tiles=%03x..%03x pal=%d cols=%04x cls=%d", room, j, (unsigned)g_glow_rule[j].tile_lo,
-                 (unsigned)g_glow_rule[j].tile_hi, (int)g_glow_rule[j].pal, (unsigned)g_glow_rule[j].mask, (int)g_glow_rule[j].cls);
+        for (int j = 0; j < g_glow_nrule && j < 48; j++)
+          if (g_glow_rule[j].pal == 8)
+            PspLog("glow: rule room=%04x #%d tiles=%03x..%03x pal=%d cols=%04x cls=%d", room, j, (unsigned)g_glow_rule[j].tile_lo,
+                   (unsigned)g_glow_rule[j].tile_hi, (int)g_glow_rule[j].pal, (unsigned)g_glow_rule[j].mask, (int)g_glow_rule[j].cls);
+      }
+      /* The enemy sprites in an enemy rule's tiles: their first tile, palette and the rule they took (-1 none). A rule other than the one whose tiles
+       * they are in means an earlier rule took them (first match wins); none, that the palette / tiles of the rule do not match what is drawn. */
+      for (int i = 0; i < g_glow_obj_n && i < 128 && nseen < 10; i++) {
+        const unsigned tile = g_spr[i].attr & 0x1ffu, pal = (g_spr[i].attr >> 9) & 7u;
+        int in = -1;
+        for (int j = 0; j < g_glow_nrule && in < 0; j++)
+          if (g_glow_rule[j].pal == 8 && g_glow_rule[j].tile_lo >= 0x100 && tile >= g_glow_rule[j].tile_lo && tile <= g_glow_rule[j].tile_hi)
+            in = j;
+        if (in < 0)
+          continue;
+        const int ru = g_glow_sprr[i];
+        const uint32_t key = tile | pal << 9 | (uint32_t)(ru + 1) << 12 | (uint32_t)in << 20;
+        bool dup = false;
+        for (unsigned q = 0; q < nseen; q++)
+          dup |= seen[q] == key;
+        if (dup)
+          continue;
+        seen[nseen++] = key;
+        if (nl_h < 1500) {
+          nl_h++;
+          PspLog("glow: espr room=%04x tile=%03x pal=%u in=%d took=%d f=%u", room, tile, pal, in, ru, (unsigned)g_frame);
+        }
       }
       const unsigned hsig = (rsig * 31u) ^ hm0 ^ (hm1 * 17u);
-      if (hsig != last_hsig && nl_h < 96) {
+      if (hsig != last_hsig && nh_room < 4 && nl_h < 1500) {
         last_hsig = hsig;
+        nh_room++;
         nl_h++;
         PspLog("glow: rules hit room=%04x rules=%d sprites=%d hit=%d mask=%08x%08x f=%u", room, g_glow_nrule, g_glow_obj_n, g_glow_nhit, (unsigned)hm1,
                (unsigned)hm0, (unsigned)g_frame);
@@ -7366,7 +7401,7 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
     }
     if (g_glow_bg3) {  /* rows 32.. only: the HUD is layer 3 too */
       g_clut_var = PSP_GLOW_LAVA + 1;
-      GlowScissor(kLeft, kTop + 32, kLeft + kGameWidth, kTop + kSrcRows);
+      GlowScissor(kLeft, kTop + 32, kLeft + kGameWidth, kTop + (g_glow_lava_y1 > 32 ? g_glow_lava_y1 : kSrcRows));
       DrawBgPass(2, 0);
       DrawBgPass(2, 1);
       GlowScissor(kLeft, kTop, kLeft + kGameWidth, kTop + kSrcRows);
