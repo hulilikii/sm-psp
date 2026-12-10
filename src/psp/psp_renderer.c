@@ -6517,6 +6517,18 @@ static void GlowBuildClasses(unsigned mask, int gmax) {
         for (int j = 0; j < 8; j++)
           g_clut2v[k][pal][j] = 0;
       }
+      else if (k == PSP_GLOW_ELEVATOR_TUBES) {
+        /* Elevator PLM: only BG palettes 0/1, colours 1 and 13.
+         * These are the animated electrical tubes and yellow indicators
+         * across the elevator tilesets. Never OBJ or 2bpp. */
+        for (int j = 0; j < 16; j++) {
+          g_clutobjv[k][pal][j] = 0;
+          if (pal > 1 || (j != 1 && j != 13))
+            g_clut4v[k][pal][j] = 0;
+        }
+        for (int j = 0; j < 8; j++)
+          g_clut2v[k][pal][j] = 0;
+      }
     }
   }
   sceKernelDcacheWritebackRange(g_clut2v, sizeof(g_clut2v));
