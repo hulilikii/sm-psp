@@ -6277,6 +6277,15 @@ static int g_glow_nbox, g_glow_ux0, g_glow_uy0, g_glow_ux1, g_glow_uy1;
 static bool g_glow_obj, g_glow_bg3, g_glow_live;
 static bool g_glow_in_list;  /* GlowPrep is already in the open list (FrameListStart clears it) */
 static bool g_glow_wide;  /* a lightning strike is lit this frame: ComposeGlowAdd adds the wider halo */
+/* Title tube light: at 1:1 it covers a small fraction of its zoomed-in area, so its blur is too faint to see. Extra blur added at 1:1,
+ * percent (0..200: at most two more draws, within the lightning halo's list budget, which the title never uses). */
+#ifndef SM_PSP_GE_GLOW_TITLE_REST
+#define SM_PSP_GE_GLOW_TITLE_REST 200
+#endif
+#if SM_PSP_GE_GLOW_TITLE_REST < 0 || SM_PSP_GE_GLOW_TITLE_REST > 200
+#error "SM_PSP_GE_GLOW_TITLE_REST must be 0..200"
+#endif
+static uint16_t g_glow_extra;  /* extra weight of the blur this frame, 255 = once more */
 #if SM_PSP_LOG
 static unsigned g_glow_probe_room;
 #endif
@@ -6873,6 +6882,17 @@ static void GlowAddM7Masks(const PspGlowM7Mask *mk, int nm, int srow0, int maxdi
   }
 }
 
+/* 0 up to the closest pan shot's scale (matrix A <= $60), rising to SM_PSP_GE_GLOW_TITLE_REST at 1:1 ($100): follows the zoom out without a step. */
+static uint16_t GlowTitleExtra(void) {
+  const int r = kSrcRows / 2;
+  if (r >= g_line_count || !g_lines[r].m7on)
+    return 0;
+  int a = g_lines[r].m7m[0];
+  a = a < 0 ? -a : a;
+  a = a > 0x100 ? 0x100 : a;
+  return a > 0x60 ? (uint16_t)((a - 0x60) * (SM_PSP_GE_GLOW_TITLE_REST * 255 / 100) / (0x100 - 0x60)) : 0;
+}
+
 static bool GlowCollect(int srow0, bool ge_scene) {
   g_glow_nbox = 0;
   g_glow_nmask = 0;
@@ -6910,8 +6930,10 @@ static bool GlowCollect(int srow0, bool ge_scene) {
     {  /* the title screen: the tube light's Mode 7 pixels (no sprites, lights or boxes of the scene copy) */
       PspGlowM7Mask tk[kGlowMaskMax];
       GlowAddM7Masks(tk, g_glow_ok ? PspGlow_ListTitleM7Masks(tk, kGlowMaskMax) : 0, srow0, kGlowMaskDim);
-      if (g_glow_nbox > 0)
+      if (g_glow_nbox > 0) {
+        g_glow_extra = GlowTitleExtra();
         return g_glow_ux1 > g_glow_ux0 && g_glow_uy1 > g_glow_uy0;
+      }
     }
 #if SM_PSP_LOG
     GlowLog(0, srow0);
@@ -7204,6 +7226,7 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
 #endif
   g_glow_live = false;
   g_glow_wide = false;
+  g_glow_extra = 0;
   const bool ge_scene = s->psm == GU_PSM_5650 && s->w == kGameWidth;  /* the GE drew this frame's geometry (not the software image) */
 #if SM_PSP_LOG
   {  /* a gameplay frame the software PPU drew has no GE geometry to redraw lights and sprites from: no glow on it. Which reasons sent it there: */
@@ -7341,6 +7364,11 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
                  (unsigned)g_glow_mask[mi].hi, hits, bx->x0, bx->y0, bx->x1, bx->y1, (unsigned)g_frame);
         }
         last_hits = hits;
+        static unsigned nrest;  /* the lines above are used up by the pan shots: sample the title near and at 1:1 too */
+        if (g_glow_extra > 0 && (g_frame & 127u) == 0 && nrest < 24) {
+          nrest++;
+          PspLog("glow: title rest mask=%d hits=%u extra=%u f=%u", mi, hits, (unsigned)g_glow_extra, (unsigned)g_frame);
+        }
       }
 #else
       (void)hits;
@@ -7531,6 +7559,10 @@ static void ComposeGlowAdd(const ComposeSrc *s, int srow0) {
   GeDitherOn();  /* off by default: the dither shows as a box over the whole padded rectangle */
 #endif
   GeDraw(kVtTile, nbl, g_glow_vc);
+  for (int e = g_glow_extra; e > 0; e -= 255) {  /* the title tube light near 1:1: the same blur again */
+    sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, (uint32_t)(e > 255 ? 255 : e) * 0x010101u, 0x00ffffffu);
+    GeDraw(kVtTile, nbl, g_glow_vc);
+  }
 #if SM_PSP_GE_GLOW_WIDE > 0
   if (g_glow_wide) {  /* texture clamp: the displaced quads reach past the blur's edge (it repeats the edge texel) */
     sceGuTexWrap(GU_CLAMP, GU_CLAMP);
