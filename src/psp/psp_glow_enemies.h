@@ -5,8 +5,8 @@
 GLOW_ENEMY_SPRITE(fnFireGeyser_Init,               0, 0xFFFEu, PSP_GLOW_ENEMY_FIRE)  // fire pillar ($E07F)
 GLOW_ENEMY_SPRITE(fnNuclearWaffle_Init,            0, 0xFFFEu, PSP_GLOW_ENEMY_FIRE)  // fire arc ($E0BF)
 GLOW_ENEMY_SPRITE(fnBouncingGoofball_Init,         0, 0xFFFEu, PSP_GLOW_ENEMY_BODY)  // boyon ($CEBF)
-GLOW_ENEMY_SPRITE(fnNorfairErraticFireball_Init,   0, 0xFFFEu, PSP_GLOW_ENEMY_FIRE)  // multiviola ($D1BF)
-GLOW_ENEMY_SPRITE(fnNorfairSlowFireball_Init,      0, 0xFFFEu, PSP_GLOW_ENEMY_FIRE)  // viola ($DABF)
+GLOW_ENEMY_SPRITE(fnNorfairErraticFireball_Init,   0, 0xFFFEu, PSP_GLOW_ENEMY_FIRE_SOFT)  // multiviola ($D1BF)
+GLOW_ENEMY_SPRITE(fnNorfairSlowFireball_Init,      0, 0xFFFEu, PSP_GLOW_ENEMY_FIRE_SOFT)  // viola ($DABF)
 GLOW_ENEMY_ID_SPRITE(0xD13F,                       0, 0x01FEu, PSP_GLOW_ENEMY_BODY)  // mella ($D13F; mellow $D0FF and memu $D17F share its init, so by ID): colours 1..8
 GLOW_ENEMY_SPRITE(fnMochtroid_Init,                0, 0x1FFEu, PSP_GLOW_ENEMY_BODY)  // mochtroid ($D8FF): colours 1..C
 GLOW_ENEMY_SPRITE(fnMetroid_Init,                  0, 0xE3FEu, PSP_GLOW_ENEMY_BODY)  // Metroid ($DD7F): all but colours A..C
@@ -19,11 +19,9 @@ GLOW_ENEMY_SPRITE(fnFireZoomer_Init,               0, 0x00E6u, PSP_GLOW_ENEMY_FI
 GLOW_ENEMY_SPRITE(fnLavaquakeRocks_Init,           0, 0x3E00u, PSP_GLOW_ENEMY_FIRE)  // polyp ($D1FF): colours 9..D
 GLOW_ENEMY_SPRITE(fnRinka_Init,                    0, 0x3E00u, PSP_GLOW_ENEMY_BODY)  // rinka ($D23F): colours 9..D
 GLOW_ENEMY_SPRITE(fnNorfairLavaMan_Init,           0, 0x1E1Eu, PSP_GLOW_ENEMY_FIRE)  // magdollite ($E83F): colours 1..4 and 9..C
-GLOW_ENEMY_SPRITE(fnFastMovingSlowSinkingPlatform_Init, 0, 0x1E00u, PSP_GLOW_SPR_EYE)  // tripper ($D7FF): colours 9..C
-GLOW_ENEMY_SPRITE(fnFastMovingSlowSinkingPlatform_Init, 0, 0xE000u, PSP_GLOW_ENEMY_FIRE)  // tripper's flame: colours D..F (yellow, amber, brown); keep the two lines together
+GLOW_ENEMY_SPRITE(fnFastMovingSlowSinkingPlatform_Init, 0, 0x1E00u, PSP_GLOW_ENEMY_FIRE_SOFT)  // tripper ($D7FF): colours 9..C
 GLOW_ENEMY_SPRITE(fnNorfairLavajumpingEnemy_Init,  0, 0x1E00u, PSP_GLOW_ENEMY_FIRE)  // squeept ($D2BF): colours 9..C
-GLOW_ENEMY_SPRITE(fnRipper_Init,                   0, 0x1E00u, PSP_GLOW_ENEMY_FIRE)  // ripper ($D47F): colours 9..C
-GLOW_ENEMY_SPRITE(fnJetPowerRipper_Init,           0, 0x1E00u, PSP_GLOW_ENEMY_FIRE)  // ripper II ($D43F): colours 9..C
+GLOW_ENEMY_SPRITE(fnJetPowerRipper_Init,           0, 0x1E00u, PSP_GLOW_ENEMY_FIRE_SOFT)  // ripper II ($D43F): colours 9..C
 GLOW_ENEMY_SPRITE(fnFune_Init,                     0, 0x1E00u, PSP_GLOW_SPR_EYE)  // fune / namihe ($E6FF $E73F): colours 9..C
 GLOW_ENEMY_SPRITE(fnKago_Init,                     0, 0x1E00u, PSP_GLOW_ENEMY_FIRE_SOFT)  // kago ($E7FF): colours 9..C, orange to red (01DF 001F 0018 000A), hue kept
 GLOW_ENEMY_SPRITE(fnMaridiaFloater_Init,           0, 0xFE00u, PSP_GLOW_SPR_EYE)  // powamp ($E8BF): colours 9..F
