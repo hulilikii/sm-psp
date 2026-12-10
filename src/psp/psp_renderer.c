@@ -6280,7 +6280,7 @@ static bool g_glow_wide;  /* a lightning strike is lit this frame: ComposeGlowAd
 /* Title tube light: at 1:1 it covers a small fraction of its zoomed-in area, so its blur is too faint to see. Extra blur added at 1:1,
  * percent (0..200: at most two more draws, within the lightning halo's list budget, which the title never uses). */
 #ifndef SM_PSP_GE_GLOW_TITLE_REST
-#define SM_PSP_GE_GLOW_TITLE_REST 200
+#define SM_PSP_GE_GLOW_TITLE_REST 150
 #endif
 #if SM_PSP_GE_GLOW_TITLE_REST < 0 || SM_PSP_GE_GLOW_TITLE_REST > 200
 #error "SM_PSP_GE_GLOW_TITLE_REST must be 0..200"
@@ -7003,7 +7003,8 @@ static bool GlowCollect(int srow0, bool ge_scene) {
         GlowAddLight(0, srow0, kGameWidth, kSrcRows, srow0, PSP_GLOW_RAIN);
         g_glow_wide = true;
       }
-    } else if (ge_scene && fx == 0x02 && surf < 0x4000 && (int)surf - cy - 8 < kSrcRows && !g_mos[2].on) {  /* lava (not acid): the layer-3 pixels, tiles or image */
+    } else if (ge_scene && fx == 0x02 && surf < 0x4000 && (int)surf - cy - 8 < kSrcRows && !g_mos[2].on &&
+               !PspGlow_SamusInLavaAcid()) {  /* lava (not acid), until Samus is in it: the layer-3 pixels, tiles or image */
       g_glow_bg3 = true;
       GlowBBox(0, (int)surf - cy - 8 > 32 ? (int)surf - cy - 8 : 32, kGameWidth, kSrcRows, srow0);  /* 8: the surface waves */
     }
@@ -7052,6 +7053,36 @@ static bool GlowCollect(int srow0, bool ge_scene) {
         GlowBBox(sp->x, sp->y - 256, sp->x + sp->size, sp->y - 256 + sp->size, srow0);
     }
     g_glow_obj = g_glow_nhit > 0;
+#if SM_PSP_LOG
+    {  /* the sprite rules of a room (once per room and rule count), and which of them hit a sprite (once per change): a species that does not glow is either
+        * not in the rules, or in them with no hit (its tiles / palette differ from the rule's) */
+      static unsigned last_rsig = 0xffffffffu, last_hsig = 0xffffffffu, nl_r, nl_h;
+      uint32_t hm0 = 0, hm1 = 0;
+      for (int i = 0; i < g_glow_obj_n && i < 128; i++) {
+        const int r = g_glow_sprr[i];
+        if (r >= 0 && r < 32)
+          hm0 |= 1u << r;
+        else if (r >= 32 && r < 64)
+          hm1 |= 1u << (r - 32);
+      }
+      const unsigned room = GameRam16(0x79B);
+      const unsigned rsig = (room << 8) ^ (unsigned)g_glow_nrule;
+      if (rsig != last_rsig && nl_r < 24) {
+        last_rsig = rsig;
+        nl_r++;
+        for (int j = 0; j < g_glow_nrule && j < 40; j++)
+          PspLog("glow: rule room=%04x #%d tiles=%03x..%03x pal=%d cols=%04x cls=%d", room, j, (unsigned)g_glow_rule[j].tile_lo,
+                 (unsigned)g_glow_rule[j].tile_hi, (int)g_glow_rule[j].pal, (unsigned)g_glow_rule[j].mask, (int)g_glow_rule[j].cls);
+      }
+      const unsigned hsig = (rsig * 31u) ^ hm0 ^ (hm1 * 17u);
+      if (hsig != last_hsig && nl_h < 96) {
+        last_hsig = hsig;
+        nl_h++;
+        PspLog("glow: rules hit room=%04x rules=%d sprites=%d hit=%d mask=%08x%08x f=%u", room, g_glow_nrule, g_glow_obj_n, g_glow_nhit, (unsigned)hm1,
+               (unsigned)hm0, (unsigned)g_frame);
+      }
+    }
+#endif
   }
 #endif
 #if SM_PSP_GE_HAZE_LIGHT && SM_PSP_GE_HAZE_GLOW > 0

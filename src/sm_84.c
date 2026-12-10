@@ -820,9 +820,8 @@ int PspGlow_SpriteRules(PspGlowSprRule *out, int max) {
 
   /* Work robot ($A8:E8FF, tiles $B1:D000, 96 tiles; OBJ palette 1 or 3 per room's enemy set, never 6). Rules are first-match and palette-independent (8), and they
    * come before the whitelist, so no other rule (the spark trail's absolute tiles, the beam palette) can take the robot's own sprites.
-   * Eye = sprite whose first tile is n=$20 (the only head tile with colours 9..C: pixels 9, A, B, C), colours 9..C only, glowing as Ridley's and the
-   * pirates' eyes do (PSP_GLOW_SPR_EYE). The palette animation ($A8:CC67) pulses them; a deactivated robot (animation timer 0) has them fixed dark, so
-   * no glow. Everything else of the robot: no glow. */
+   * Eye = the pixels of colours 9..C (the palette animation $A8:CC67 pulses them), glowing as Ridley's and the pirates' eyes do (PSP_GLOW_SPR_EYE); a
+   * deactivated robot (animation timer 0) has them fixed dark, so no glow. Everything else of the robot: no glow. */
   {
     const int ne = num_enemies_in_room < 32 ? num_enemies_in_room : 32;
     for (int i = 0; i < ne && n < max; i++) {
@@ -836,9 +835,11 @@ int PspGlow_SpriteRules(PspGlowSprRule *out, int max) {
       const uint16 base = (uint16)((0x100u + (e->vram_tiles_index & 0xFFu)) & 0x1FFu);
       const unsigned cnt = ed->tile_data_size >> 5;
       const uint16 hi = (uint16)(base + (cnt ? cnt : 0x60u) - 1u > 0x1FFu ? 0x1FFu : base + (cnt ? cnt : 0x60u) - 1u);
-      if (wrecked_ship_robot_palanim_timer != 0)
-        PspGlow_AddEnemyRule(out, &n, max, (PspGlowSprRule){(uint16)(base + 0x20u), (uint16)(base + 0x20u), (1u << 9) | (1u << 10) | (1u << 11) | (1u << 12), 8, PSP_GLOW_SPR_EYE});
-      PspGlow_AddEnemyRule(out, &n, max, (PspGlowSprRule){base, hi, 0, 8, 0});
+      /* The eye is a few pixels of colours 9..C in each of three head poses, inside a larger sprite whose FIRST tile is not the eye's (a rule on one first
+       * tile missed it). One rule over all the robot's tiles, colours 9..C only: the robot's other tiles have none of them, so only the eye glows. A
+       * deactivated robot has the eye fixed dark: a rule without colours (it also keeps the other rules off the robot's sprites). */
+      const uint16 eye = wrecked_ship_robot_palanim_timer != 0 ? (uint16)((1u << 9) | (1u << 10) | (1u << 11) | (1u << 12)) : (uint16)0;
+      PspGlow_AddEnemyRule(out, &n, max, (PspGlowSprRule){base, hi, eye, 8, eye ? (uint8_t)PSP_GLOW_SPR_EYE : (uint8_t)0});
     }
   }
 
@@ -934,6 +935,12 @@ int PspGlow_SpriteRules(PspGlowSprRule *out, int max) {
 #undef GLOW_ENEMY_RULE_PAL_
   }
   return n;
+}
+
+/* True while Samus is in the lava / acid: the game's own test (Samus_Animate_LavaFx, $90): the surface is on the map (lava_acid_y_pos not negative)
+ * and above the bottom of her pose. The lava glow is off then (the layer-3 glow fills the screen and is too bright from inside). */
+bool PspGlow_SamusInLavaAcid(void) {
+  return (lava_acid_y_pos & 0x8000) == 0 && sign16(lava_acid_y_pos - Samus_GetBottom_R18());
 }
 #endif
 

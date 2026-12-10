@@ -15,13 +15,17 @@ GLOW_ENEMY_SPRITE(fnShitroidInCutscene_Init,       0, 0x01FEu, PSP_GLOW_ENEMY_BO
 GLOW_ENEMY_SPRITE(fnPhantoon_Init,                 0, 0x001Eu, PSP_GLOW_ENEMY_BODY)  // Phantoon body ($E4BF): colours 1..4
 GLOW_ENEMY_SPRITE(fnPhantoon2_Init,                0, 0x001Eu, PSP_GLOW_ENEMY_BODY)  // Phantoon eye / tentacles / mouth ($E4FF $E53F $E57F): colours 1..4
 GLOW_ENEMY_SPRITE(fnBotwoon_Init,                  0, 0x001Eu, PSP_GLOW_ENEMY_BODY)  // Botwoon ($F293): colours 1..4
-GLOW_ENEMY_SPRITE(fnFireZoomer_Init,               0, 0x00E6u, PSP_GLOW_ENEMY_FIRE)  // sova ($DCBF): colours 1, 2, 5, 6, 7
+GLOW_ENEMY_SPRITE(fnFireZoomer_Init,               0, 0x1E00u, PSP_GLOW_ENEMY_FIRE)  // sova ($DCBF): colours 9..C, the flame sprites (white, yellow, gold, brown); colours 1..8 are its body and the fire around it: no glow
 GLOW_ENEMY_SPRITE(fnLavaquakeRocks_Init,           0, 0x3E00u, PSP_GLOW_ENEMY_FIRE)  // polyp ($D1FF): colours 9..D
 GLOW_ENEMY_SPRITE(fnRinka_Init,                    0, 0x3E00u, PSP_GLOW_ENEMY_BODY)  // rinka ($D23F): colours 9..D
 GLOW_ENEMY_SPRITE(fnNorfairLavaMan_Init,           0, 0x1E1Eu, PSP_GLOW_ENEMY_FIRE)  // magdollite ($E83F): colours 1..4 and 9..C
 GLOW_ENEMY_SPRITE(fnFastMovingSlowSinkingPlatform_Init, 0, 0x1E00u, PSP_GLOW_ENEMY_FIRE_SOFT)  // tripper ($D7FF): colours 9..C
 GLOW_ENEMY_SPRITE(fnNorfairLavajumpingEnemy_Init,  0, 0x1E00u, PSP_GLOW_ENEMY_FIRE)  // squeept ($D2BF): colours 9..C
+// The three rippers share one 32 tile sheet ($AE:C520) and its flame colours 9..C; only their palettes differ (gripper blue, ripper II and ripper
+// yellow to red). Each has its own init routine, so each needs its own line; all glow like the tripper.
+GLOW_ENEMY_SPRITE(fnGripper_Init,                  0, 0x1E00u, PSP_GLOW_ENEMY_FIRE_SOFT)  // gripper ($D3FF): colours 9..C
 GLOW_ENEMY_SPRITE(fnJetPowerRipper_Init,           0, 0x1E00u, PSP_GLOW_ENEMY_FIRE_SOFT)  // ripper II ($D43F): colours 9..C
+GLOW_ENEMY_SPRITE(fnRipper_Init,                   0, 0x1E00u, PSP_GLOW_ENEMY_FIRE_SOFT)  // ripper ($D47F): colours 9..C
 GLOW_ENEMY_SPRITE(fnFune_Init,                     0, 0x1E00u, PSP_GLOW_SPR_EYE)  // fune / namihe ($E6FF $E73F): colours 9..C
 GLOW_ENEMY_SPRITE(fnKago_Init,                     0, 0x1E00u, PSP_GLOW_ENEMY_FIRE_SOFT)  // kago ($E7FF): colours 9..C, orange to red (01DF 001F 0018 000A), hue kept
 GLOW_ENEMY_SPRITE(fnMaridiaFloater_Init,           0, 0xFE00u, PSP_GLOW_SPR_EYE)  // powamp ($E8BF): colours 9..F
