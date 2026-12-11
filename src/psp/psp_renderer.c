@@ -6641,7 +6641,10 @@ static int GlowEprojRule(int k) {
 
 /* The whitelisted sprites, from the main geometry: each sprite's own vertex range, in the order it was built (so the depth markers still
  * decide what shows), through its rule's CLUT. Neighbours with one rule and palette whose vertices follow on are one draw. */
-static void GlowDrawSprites(const ObjRec *recs, int nrec, const BgVert *base) {
+static void GlowDrawSprites(const ObjRec *recs, int nrec, const BgVert *base, int sub) {
+#if SM_PSP_LOG
+  int ndrawn = 0, nenemy = 0, nvtx = 0, ntile = -1;
+#endif
   for (int i = 0; i < nrec;) {
     const ObjRec *a = &recs[i];
     const int ru = g_glow_sprr[a->k];
@@ -6662,8 +6665,31 @@ static void GlowDrawSprites(const ObjRec *recs, int nrec, const BgVert *base) {
     sceGuTexMode(GU_PSM_T4, 0, 0, SWZ_FLAG(SM_PSP_SWZ_BG));
     sceGuTexImage(0, 256, 512, 256, g_atlas4);
     GeDraw(kVtBg, n, base + a->first);
+#if SM_PSP_LOG
+    ndrawn++;
+    nvtx += n;
+    if (g_glow_rule[ru].pal == 8 && g_glow_rule[ru].tile_lo >= 0x100 && g_glow_rule[ru].tile_lo <= 0x1ff) {
+      nenemy++;
+      ntile = (int)(g_spr[a->k].attr & 0x1ffu);
+    }
+#endif
     i = j;
   }
+#if SM_PSP_LOG
+  {  /* per room visit and path, the first three frames that draw an enemy's emitters: how many records were there, drawn, the enemies' among them */
+    static unsigned last_room, nl[2];
+    const unsigned room = GameRam16(0x79B);
+    if (room != last_room) {
+      last_room = room;
+      nl[0] = nl[1] = 0;
+    }
+    if (nenemy > 0 && nl[sub & 1] < 3) {
+      nl[sub & 1]++;
+      PspLog("glow: draw room=%04x sub=%d recs=%d drawn=%d enemy=%d vtx=%d lasttile=%03x f=%u", room, sub, nrec, ndrawn, nenemy, nvtx, (unsigned)ntile,
+             (unsigned)g_frame);
+    }
+  }
+#endif
 }
 
 #if SM_PSP_LOG
@@ -7397,7 +7423,7 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
     }
     if (g_glow_obj) {  /* the whitelisted sprites, each through its rule's colours */
       GlowBuildRules(gmax);
-      GlowDrawSprites(g_objrec, g_nobjrec, g_objbase);
+      GlowDrawSprites(g_objrec, g_nobjrec, g_objbase, 0);
     }
     if (g_glow_bg3) {  /* rows 32.. only: the HUD is layer 3 too */
       g_clut_var = PSP_GLOW_LAVA + 1;
@@ -7550,7 +7576,29 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
    * the colour, the next scene clears both). The subscreen's markers are rebuilt there from its geometry with colour writes off, then
    * its emitters are drawn with EQUAL, so a floor or wall that hides a thing hides its light. The same draw buffer / depth buffer pair as
    * the scene: no depth values are expected to follow from one render target to another. Merged into the half-resolution target (MAX). */
-  if (GlowSubNeeded()) {
+  const bool sub_need = GlowSubNeeded();
+#if SM_PSP_LOG
+  if (g_glow_obj) {  /* per room visit (first 3 changes): whether the subscreen's emitters are drawn, and what keeps them from it */
+    static unsigned last_room, nl;
+    static int last_need = -1;
+    const unsigned room = GameRam16(0x79B);
+    if (room != last_room) {
+      last_room = room;
+      nl = 0;
+      last_need = -1;
+    }
+    if ((int)sub_need != last_need && nl < 3) {
+      last_need = (int)sub_need;
+      nl++;
+      int r1max = 0;
+      for (int b = 0; b < g_nobjband; b++)
+        r1max = g_objband[b].r1 > r1max ? g_objband[b].r1 : r1max;
+      PspLog("glow: sub room=%04x need=%d msub_geom=%d nsobjseg=%d nsobjrec=%d nobjseg=%d nobjrec=%d nobjband=%d r1max=%d nlt=%d f=%u", room, (int)sub_need,
+             (int)g_msub_geom, g_nsobjseg, g_nsobjrec, g_nobjseg, g_nobjrec, g_nobjband, r1max, g_glow_nlt, (unsigned)g_frame);
+    }
+  }
+#endif
+  if (sub_need) {
     TileVert *sv = sceGuGetMemory((int)(nvq * sizeof(TileVert)));
     sceGuDisable(GU_BLEND);
     sceGuDrawBufferList(GU_PSM_5650, (void *)(uintptr_t)g_draw_off, 512);
@@ -7576,7 +7624,7 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
     sceGuDepthFunc(GU_EQUAL);
     sceGuDepthMask(GU_TRUE);  /* GU_TRUE masks depth writes */
     if (g_glow_obj)
-      GlowDrawSprites(g_sobjrec, g_nsobjrec, g_sobjbase);
+      GlowDrawSprites(g_sobjrec, g_nsobjrec, g_sobjbase, 1);
     for (int b = 0; b < g_glow_nlt; b++) {  /* the lights: BG1, BG2 (tiles, not a layer image) and the sprites inside each box */
       const GlowBox *bx = &g_glow_lt[b];
       g_clut_var = bx->cls + 1;
