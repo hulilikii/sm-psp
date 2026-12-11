@@ -86,9 +86,9 @@ GLOW_CLASS(WRECKED_SHIP_BG, GLOW_K_ALL, 0, 200)  // BG palette 4 colours C/D whi
 GLOW_CLASS(WRECKED_SPARK,  GLOW_K_ALL, 0, 300)  // Wrecked Ship sparks, falling projectiles and their trail
 GLOW_CLASS(BRINSTAR_SPORES_BG, GLOW_K_ALL, 0, 250)  // BG palette 7 colours 1..3; follows the original palette pulse
 GLOW_CLASS(KOMA, GLOW_K_ALL, 0, 225)  // Koma face-block inner glow: animated OBJ palette colours 9..12
-GLOW_CLASS(ENEMY_BODY, GLOW_K_ALL, 0, 300)  // enemy bodies / large parts: the same as the beam shots (SPR_BEAM); lower the gain here if they are too strong
+GLOW_CLASS(ENEMY_BODY, GLOW_K_ALL, 0, 250)  // enemy bodies / large parts: the same as the beam shots (SPR_BEAM); lower the gain here if they are too strong
 GLOW_CLASS(ENEMY_FIRE, GLOW_K_ALL, 64, 400)  // fire of enemies: the hot colours at the most gain, the dark reds and browns below the threshold (the lava has its own, softer class)
 GLOW_CLASS(ENEMY_FIRE_SOFT, GLOW_K_ALL, 32, 160)  // Kago: hue kept (no lift toward white: not GLOW_K_HOT), well under the lava's gain
 GLOW_CLASS(TORIZO_FX, GLOW_K_ALL, 0, 250)  // no threshold: the belly's pulse (bright, dim, bright) shows as it is drawn
-GLOW_CLASS(ENEMY_FLAME, GLOW_K_FLAME, 0, 400)  // small flames: all of their colours at full strength and the most gain, so the dim steps of the flame glow too
+GLOW_CLASS(ENEMY_FLAME, GLOW_K_FLAME, 0, 275)  // small flames: all of their colours at full strength and the most gain, so the dim steps of the flame glow too
 GLOW_CLASS(ELEVATOR_LAMPS, GLOW_K_ALL, 72, 250)  // 1 and 2 pixel lamps: the most gain. Kept last (classes drawn from a CLUT must be < 32)
