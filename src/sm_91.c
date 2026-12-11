@@ -2776,9 +2776,9 @@ static Func_U8 *const kSamus_HandleTransitionsB_1[28] = {  // 0x91ED4E
   Samus_HandleTransitionsB_1_11,
   Samus_HandleTransitionsB_1_11,
   Samus_HandleTransitionsB_1_0,
-  Samus_HandleTransitionsB_1_11,
-  Samus_HandleTransitionsB_1_11,
-  Samus_HandleTransitionsB_1_11,
+  Samus_HandleTransitionsB_1_4,  // 11h-13h: spring ball ($91:ED6A -> $EE27)
+  Samus_HandleTransitionsB_1_4,
+  Samus_HandleTransitionsB_1_4,
   Samus_HandleTransitionsB_1_0,
   Samus_HandleTransitionsB_1_0,
   Samus_HandleTransitionsB_1_10,

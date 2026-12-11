@@ -5,6 +5,7 @@
 #include "funcs.h"
 #include "enemy_types.h"
 #include "config.h"
+#include "door_ease.h"
 #include "src/psp/psp_renderer.h"
 #include "src/psp/psp_mosaic_fade.h"
 #if SM_PSP_DOOR_SNAP
@@ -4154,19 +4155,43 @@ CoroutineRet DoorTransitionFunction_SetupScrolling(void) {  // 0x82E38E
 CoroutineRet DoorTransitionFunction_PlaceSamusLoadTiles(void) {  // 0x82E3C0
   uint16 v0;
 
+  const unsigned dir = door_direction & 3;
+  uint16 cam_x = layer1_x_pos, cam_y = layer1_y_pos;
 #if SM_DOOR_DIAG && SM_DOOR_EASE
   // The camera is offset across the door while it eases in; Samus is placed against the destination.
-  if ((door_direction & 2) == 0) {
-    samus_x_pos = layer1_x_pos + (uint8)samus_x_pos;
-    samus_y_pos = door_destination_y_pos + (uint8)samus_y_pos;
-  } else {
-    samus_x_pos = door_destination_x_pos + (uint8)samus_x_pos;
-    samus_y_pos = layer1_y_pos + (uint8)samus_y_pos;
-  }
-#else
-  samus_x_pos = layer1_x_pos + (uint8)samus_x_pos;
-  samus_y_pos = layer1_y_pos + (uint8)samus_y_pos;
+  if (dir & 2)
+    cam_x = door_destination_x_pos;
+  else
+    cam_y = door_destination_y_pos;
 #endif
+  // $80:AD30 has already run one 4 px scroll step on right/left/up doors ($80:AF02, down, does not move on its first
+  // call), and $82:E3C0 places Samus against that camera. The eased first step moves less, which left her 4 px short
+  // (inside the closing door after going up). Place her as the original does, then take the missing step back out,
+  // because the eased scroll still adds it.
+  int missing = 0;
+#if SM_DOOR_EASE
+  if (dir != 2)
+    missing = 4 - DoorEaseCum(1, (dir & 2) ? 56 : 64, (dir & 2) ? 224 : 256);
+#endif
+  const uint32 speed32 = ((uint32)samus_door_transition_speed << 16) | samus_door_transition_subspeed;
+  uint32 samus_step = (speed32 >> 2) * (uint32)missing;
+  if (dir & 1) {
+    samus_step = -samus_step;
+    missing = -missing;
+  }
+  if (dir & 2) {
+    AddToHiLo(&samus_y_pos, &samus_y_subpos, samus_step);
+    cam_y += missing;
+  } else {
+    AddToHiLo(&samus_x_pos, &samus_x_subpos, samus_step);
+    cam_x += missing;
+  }
+  samus_x_pos = cam_x + (uint8)samus_x_pos;
+  samus_y_pos = cam_y + (uint8)samus_y_pos;
+  if (dir & 2)
+    AddToHiLo(&samus_y_pos, &samus_y_subpos, -samus_step);
+  else
+    AddToHiLo(&samus_x_pos, &samus_x_subpos, -samus_step);
   samus_prev_x_pos = samus_x_pos;
   samus_prev_y_pos = samus_y_pos;
   door_transition_flag = 0;
