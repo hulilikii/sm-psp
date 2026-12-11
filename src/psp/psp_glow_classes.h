@@ -56,7 +56,7 @@ GLOW_CLASS(SPRITES,    GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN
 GLOW_CLASS(LAVA,       GLOW_K_ALL,    80, 170)  // the lava's own hue: a gain that keeps orange orange (400 clipped every channel: yellow); only its top rows emit (kGlowLavaBand)
 GLOW_CLASS(RAIN,       GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(DOOR_BLUE,  GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
-GLOW_CLASS(DOOR_LIGHT, GLOW_K_HOT,    120, 400)  // red / green / yellow caps: a lower threshold, the most gain, and a light that blooms toward white
+GLOW_CLASS(DOOR_LIGHT, GLOW_K_HOT,    72, 400)  // red / green / yellow caps: a lower threshold, the most gain, and a light that blooms toward white
 GLOW_CLASS(STATION,    GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(MAP_STATION,GLOW_K_LIGHTS, 120, 150) // Map station: subdued glow
 GLOW_CLASS(GATE,       GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
@@ -68,7 +68,7 @@ GLOW_CLASS(SHIP_GREEN, GLOW_K_ALL,    100, 180)  // the cockpit glass: green, ab
 GLOW_CLASS(SHIP_RED,   GLOW_K_BOOST,  112, 300)  // the bands: the flashing palette entry ($8D:CA4E, red up to about 115) scaled to full, so it dims in and out with the graphics; the most gain
 GLOW_CLASS(SPR_ENERGY, GLOW_K_TINT,   0, 225)    // the energy drops: purple (a quarter less than the beam shots' 300)
 GLOW_CLASS(ELEVATOR,   GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
-GLOW_CLASS(ELEVATOR_TUBES, GLOW_K_ALL, 72, 325)  // the arcs; 72 is above every unlit colour of the six elevator tilesets
+GLOW_CLASS(ELEVATOR_TUBES, GLOW_K_ALL, 72, 350)  // the arcs; 72 is above every unlit colour of the six elevator tilesets
 GLOW_CLASS(EPROJ_BEAM, GLOW_K_ALL,    0, 300)    // the enemies' beams: the same as Samus's beam shots (SPR_BEAM)
 GLOW_CLASS(SPR_BOOM,   GLOW_K_ALL,    0, 300)    // explosions and fireballs: the same as the beam shots (SPR_BEAM)
 GLOW_CLASS(SPR_BOMB,   GLOW_K_LIGHTS,    0, 400)

@@ -267,7 +267,7 @@ package: EBOOT.PBP
 # Clean the build
 clean: clean_obj clean_data
 clean_obj:
-	@$(RM) $(OBJS) $(TARGET).elf $(TARGET).prx EBOOT.PBP PARAM.SFO
+	@$(RM) $(wildcard src/*.o src/snes/*.o src/psp/*.o) $(TARGET).elf $(TARGET).prx EBOOT.PBP PARAM.SFO
 clean_data:
 	@rm -rf PSP/ build/
 

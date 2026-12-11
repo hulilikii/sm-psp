@@ -171,9 +171,9 @@ GLOW_PLM(fnPlmSetup_C73A_UpwardsGateShootblock, PSP_GLOW_GATE)
 
 // Shutters ($A2:E9DA, $A2:EE12, $A2:F111): only OBJ palette colours 5..8
 // are the orange lamp. Span 0 covers the enemy's allocated tile data.
-GLOW_ENEMY_SPRITE(fnTimedShutter_Init, 0, 0x01E0u, PSP_GLOW_ELEVATOR)
-GLOW_ENEMY_SPRITE(fnShootableShutter_Init, 0, 0x01E0u, PSP_GLOW_ELEVATOR)
-GLOW_ENEMY_SPRITE(fnHorizontalShootableShutter_Init, 0, 0x01E0u, PSP_GLOW_ELEVATOR)
+GLOW_ENEMY_SPRITE(fnTimedShutter_Init, 0, 0x01E0u, PSP_GLOW_GATE)
+GLOW_ENEMY_SPRITE(fnShootableShutter_Init, 0, 0x01E0u, PSP_GLOW_GATE)
+GLOW_ENEMY_SPRITE(fnHorizontalShootableShutter_Init, 0, 0x01E0u, PSP_GLOW_GATE)
 
 // Save stations (PLM $B76F, setup $84:B5EE, instruction list $AFE8): only the saving animation ($AFFA) glows, its red and yellow lights (draw $9A9F,
 // blocks $5A / $5C, every other 4 frames). The idle draw ($9A3F) and the $9A6F frames in between do not. 2 x 6 block box.
