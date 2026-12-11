@@ -3,6 +3,7 @@
 #include "variables.h"
 #include "sm_rtl.h"
 #include "funcs.h"
+#include "config.h"
 #include "src/psp/psp_renderer.h"
 
 
@@ -222,7 +223,8 @@ void HandleLayerBlendingXrayCantShowBlocks(void) {  // 0x8881A4
 }
 
 void HandleLayerBlendingXrayFirefleaRoom(void) {  // 0x8881DB
-  reg_W12SEL = 0;
+  // When blocks are shown (SM_XRAY_FIREFLEA), window BG1/BG2 as $88:817B does; the fireflea darkness stays as it is.
+  reg_W12SEL = CanXrayShowBlocks() ? 0xC8 : 0;
   reg_W34SEL = 8;
   reg_WOBJSEL = 0x80;
   reg_TM = 19;

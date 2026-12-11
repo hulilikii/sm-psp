@@ -2,6 +2,7 @@
 #include "ida_types.h"
 #include "variables.h"
 #include "funcs.h"
+#include "config.h"
 #include "sm_rtl.h"
 #include "src/psp/psp_renderer.h"
 
@@ -1313,8 +1314,10 @@ void Xray_SetupStage5(void) {  // 0x91D0D3
 bool CanXrayShowBlocks(void) {  // 0x91D143
   if (room_ptr == addr_kRoom_a66a || room_ptr == addr_kRoom_cefb)
     return false;
+#if !SM_XRAY_FIREFLEA
   if (fx_type == 0x24)
     return false;
+#endif
   if (boss_id == 3 || boss_id == 6 || boss_id == 7 || boss_id == 8 || boss_id == 10)
     return false;
   return true;

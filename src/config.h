@@ -31,6 +31,11 @@
 #define SM_DOOR_FIXOOB 1
 #endif
 
+// X-ray reveals blocks in fireflea rooms too (0 = original: $91:D143 excludes them). The room stays dark outside the beam.
+#ifndef SM_XRAY_FIREFLEA
+#define SM_XRAY_FIREFLEA 1
+#endif
+
 // PSP only (PSP_DOOR_SNAP in the Makefile): load the next room within one frame at a door and let the renderer slide frozen
 // snapshots of the old and the new room (the SM_DOOR_EASE / SM_DOOR_DIAG motion). Needs both of those. 0 = the game's own transition.
 #ifndef SM_PSP_DOOR_SNAP
