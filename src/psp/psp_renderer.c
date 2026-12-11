@@ -6215,8 +6215,8 @@ static int g_glow_lava_y1;  /* the lava glow's emitter rows end here (source row
 #error "SM_PSP_GE_GLOW_CORE must be 0..100"
 #endif
 /* The glow classes (src/psp/psp_glow_classes.h): a thing's own threshold and gain. */
-enum { GLOW_K_ALL = 0, GLOW_K_LIGHTS = 1, GLOW_K_HOT = 2, GLOW_K_BOOST = 3, GLOW_K_TINT = 4 };
-typedef struct GlowCls { uint8_t lights; uint16_t thr, gain; } GlowCls;  /* lights: the kind (0 all, 1 lights, 2 hot lights: both coloured only; 3 boost, 4 tint: sprite classes only) */
+enum { GLOW_K_ALL = 0, GLOW_K_LIGHTS = 1, GLOW_K_HOT = 2, GLOW_K_BOOST = 3, GLOW_K_TINT = 4, GLOW_K_FLAME = 5 };
+typedef struct GlowCls { uint8_t lights; uint16_t thr, gain; } GlowCls;  /* lights: the kind (0 all, 1 lights, 2 hot lights: both coloured only; 3 boost, 4 tint, 5 flame: sprite classes only) */
 #ifndef SM_PSP_GE_GLOW_TINT
 #define SM_PSP_GE_GLOW_TINT 0xFF40A0u /* GLOW_K_TINT: the colour (0xBBGGRR, here purple) of a tinted sprite's glow, as bright as the pixel */
 #endif
@@ -6504,6 +6504,15 @@ static uint32_t GlowClassEntry(uint32_t c, int lights, int thr, int sc) {
       return 0;
     const uint32_t t = SM_PSP_GE_GLOW_TINT;
     c = 0xff000000u | ((t >> 16 & 255u) * mx / 255u) << 16 | ((t >> 8 & 255u) * mx / 255u) << 8 | ((t & 255u) * mx / 255u);
+  } else if (lights == GLOW_K_FLAME) {  /* a flame: every colour that is not near black, at full strength whatever its own level (a dimming flame keeps its glow), lifted toward white like GLOW_K_HOT */
+    const uint32_t r = c & 255u, g = (c >> 8) & 255u, b = (c >> 16) & 255u;
+    const uint32_t mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
+    if ((c >> 24) == 0 || mx < 40u)
+      return 0;
+    uint32_t fc[3] = {r * 255u / mx, g * 255u / mx, b * 255u / mx};
+    for (int i = 0; i < 3; i++)
+      fc[i] = fc[i] < (uint32_t)SM_PSP_GE_GLOW_HOT ? (uint32_t)SM_PSP_GE_GLOW_HOT : fc[i];
+    c = 0xff000000u | fc[2] << 16 | fc[1] << 8 | fc[0];
   } else if (lights == GLOW_K_HOT)
     c = GlowHotEntry(c);
   else if (lights)

@@ -11,6 +11,8 @@
 //           GLOW_K_BOOST   a dim, pulsing colour made visible: each channel is multiplied so that `thresh` (here the brightest level the
 //                          colour reaches) becomes 255, the hue and the pulse kept (the gunship's red bands dim in and out).
 //           GLOW_K_TINT    any colour above a dim floor glows PSP_GE_GLOW_TINT (a fixed colour: purple), as bright as the pixel is.
+//           GLOW_K_FLAME   a flame (sprites only): every colour that is not near black glows at full strength whatever its own level, lifted toward white
+//                          as for GLOW_K_HOT, so a dim colour of the flame (and a white or an already saturated one) glows as well.
 //   thresh  0..254: the per-channel level below which a pixel of this class does not glow (higher: fewer pixels glow).
 //   gain    1..400: percent of the light above `thresh` that is spread (higher: brighter and wider).
 //
@@ -51,7 +53,7 @@
 //   ENEMY_BODY  enemy bodies and large coloured parts (psp_glow_list.h): every pixel of the listed colours glows, as for the beam shots.
 //   ENEMY_FIRE  fire of Norfair's enemies (their orange / red parts, trails, fireballs): glows like the lava (LAVA): hue kept, dark shades dropped.
 //   ENEMY_FIRE_SOFT  the same for a large fire-coloured body (Kago): a lower gain, so it does not outshine its surroundings.
-//   ENEMY_FLAME small flames already as bright as their hue (ripper II / ripper jets, squeept's rocket): GLOW_K_HOT, the hot core blooms toward white.
+//   ENEMY_FLAME the jet flames of the rippers and the tripper, and the squeept's rocket (psp_glow_list.h): colours 9..12 of the sprite, GLOW_K_FLAME.
 //   TORIZO_FX   Bomb / Golden Torizo's eyes and belly (OBJ palette 1 colours 9..E while the fight's belly palette FX runs): the pulse is kept.
 GLOW_CLASS(SPRITES,    GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(LAVA,       GLOW_K_ALL,    80, 170)  // the lava's own hue: a gain that keeps orange orange (400 clipped every channel: yellow); only its top rows emit (kGlowLavaBand)
@@ -88,5 +90,5 @@ GLOW_CLASS(ENEMY_BODY, GLOW_K_ALL, 0, 300)  // enemy bodies / large parts: the s
 GLOW_CLASS(ENEMY_FIRE, GLOW_K_ALL, 64, 400)  // fire of enemies: the hot colours at the most gain, the dark reds and browns below the threshold (the lava has its own, softer class)
 GLOW_CLASS(ENEMY_FIRE_SOFT, GLOW_K_ALL, 32, 160)  // Kago: hue kept (no lift toward white: not GLOW_K_HOT), well under the lava's gain
 GLOW_CLASS(TORIZO_FX, GLOW_K_ALL, 0, 250)  // no threshold: the belly's pulse (bright, dim, bright) shows as it is drawn
-GLOW_CLASS(ENEMY_FLAME, GLOW_K_HOT, 0, 300)  // a tiny flame: coloured pixels only, every channel lifted to at least PSP_GE_GLOW_HOT, so the glow shows on a flame that is already yellow or red and spreads a halo of its own
+GLOW_CLASS(ENEMY_FLAME, GLOW_K_FLAME, 0, 400)  // small flames: all of their colours at full strength and the most gain, so the dim steps of the flame glow too
 GLOW_CLASS(ELEVATOR_LAMPS, GLOW_K_ALL, 72, 250)  // 1 and 2 pixel lamps: the most gain. Kept last (classes drawn from a CLUT must be < 32)

@@ -182,11 +182,25 @@ GLOW_GATES(PSP_GLOW_GATE)
 GLOW_PLM(fnPlmSetup_C836_DownwardsGateShootblock, PSP_GLOW_GATE)
 GLOW_PLM(fnPlmSetup_C73A_UpwardsGateShootblock, PSP_GLOW_GATE)
 
-// Shutters ($A2:E9DA, $A2:EE12, $A2:F111): only OBJ palette colours 5..8
-// are the orange lamp. Span 0 covers the enemy's allocated tile data.
-GLOW_ENEMY_SPRITE(fnTimedShutter_Init, 0, 0x01E0u, PSP_GLOW_GATE)
-GLOW_ENEMY_SPRITE(fnShootableShutter_Init, 0, 0x01E0u, PSP_GLOW_GATE)
-GLOW_ENEMY_SPRITE(fnHorizontalShootableShutter_Init, 0, 0x01E0u, PSP_GLOW_GATE)
+// Gates ($84:BC13..BC88; PLMs $C826 / $C82A downwards, $C82E / $C832 upwards): the housing's block is $C0D6 at rest (light off) and $C0D7 while the gate
+// moves (light on, the orange oval): only the moving frames (draw instructions $A525 $A533 $A541 $A54F downwards, $A57D $A58F $A5A1 $A5B3 upwards) glow.
+// The gate itself is not lit: only the coloured pixels of its blocks.
+#define GLOW_GATE_MOVING_DOWN_(setup) \
+  GLOW_PLM_DRAW(setup, 0xA525, PSP_GLOW_DOOR_LIGHT) \
+  GLOW_PLM_DRAW(setup, 0xA533, PSP_GLOW_DOOR_LIGHT) \
+  GLOW_PLM_DRAW(setup, 0xA541, PSP_GLOW_DOOR_LIGHT) \
+  GLOW_PLM_DRAW(setup, 0xA54F, PSP_GLOW_DOOR_LIGHT)
+#define GLOW_GATE_MOVING_UP_(setup) \
+  GLOW_PLM_DRAW(setup, 0xA57D, PSP_GLOW_DOOR_LIGHT) \
+  GLOW_PLM_DRAW(setup, 0xA58F, PSP_GLOW_DOOR_LIGHT) \
+  GLOW_PLM_DRAW(setup, 0xA5A1, PSP_GLOW_DOOR_LIGHT) \
+  GLOW_PLM_DRAW(setup, 0xA5B3, PSP_GLOW_DOOR_LIGHT)
+GLOW_GATE_MOVING_DOWN_(fnPlmSetup_C82A_DownwardsClosedGate)
+GLOW_GATE_MOVING_DOWN_(fnPlmSetup_C826_DownwardsOpenGate)
+GLOW_GATE_MOVING_UP_(fnPlmSetup_C832_UpwardsClosedGate)
+GLOW_GATE_MOVING_UP_(fnPlmSetup_C82E_UpwardsOpenGate)
+#undef GLOW_GATE_MOVING_DOWN_
+#undef GLOW_GATE_MOVING_UP_
 
 // Save stations (PLM $B76F, setup $84:B5EE, instruction list $AFE8): only the saving animation ($AFFA) glows, its red and yellow lights (draw $9A9F,
 // blocks $5A / $5C, every other 4 frames). The idle draw ($9A3F) and the $9A6F frames in between do not. 2 x 6 block box.
@@ -236,15 +250,14 @@ GLOW_ENEMY_SPRITE(fnFireZoomer_Init,               0, 0x01FEu, PSP_GLOW_ENEMY_FI
 GLOW_ENEMY_SPRITE(fnLavaquakeRocks_Init,           0, 0x3E00u, PSP_GLOW_ENEMY_FIRE)  // polyp ($D1FF): colours 9..D
 GLOW_ENEMY_SPRITE(fnRinka_Init,                    0, 0x3E00u, PSP_GLOW_ENEMY_BODY)  // rinka ($D23F): colours 9..D
 GLOW_ENEMY_SPRITE(fnNorfairLavaMan_Init,           0, 0x1E1Eu, PSP_GLOW_ENEMY_FIRE)  // magdollite ($E83F): colours 1..4 and 9..C
-GLOW_ENEMY_SPRITE(fnFastMovingSlowSinkingPlatform_Init, 0, 0x1E00u, PSP_GLOW_ENEMY_FIRE_SOFT)  // tripper ($D7FF): colours 9..C
-GLOW_ENEMY_SPRITE(fnNorfairLavajumpingEnemy_Init,  0, 0x0C00u, PSP_GLOW_ENEMY_FLAME)  // squeept ($D2BF): its rocket flame, colours 10, 11 (yellow, gold); 9 is white and 12 dark orange: no glow
-// The three rippers share one 32 tile sheet ($AE:C520) and its flame colours 9..C; only their palettes differ (gripper blue, ripper II and ripper
-// yellow to red). Each has its own init routine, so each needs its own line; all glow like the tripper.
-GLOW_ENEMY_SPRITE(fnGripper_Init,                  0, 0x1E00u, PSP_GLOW_ENEMY_FIRE_SOFT)  // gripper ($D3FF): colours 9..C
-// The red flames (ripper II $D43F: yellow, orange; ripper $D47F: yellow, red; palettes $A2:E2C0 / $A2:E457) are already as bright as their own hue can be,
-// so a glow that only adds that hue shows nothing on them. PSP_GLOW_ENEMY_FLAME blooms the hot core (colours 9, 10) toward white; the dark tail (11, 12) stays out.
-GLOW_ENEMY_SPRITE(fnJetPowerRipper_Init,           0, 0x0600u, PSP_GLOW_ENEMY_FLAME)  // ripper II ($D43F): colours 9, 10
-GLOW_ENEMY_SPRITE(fnRipper_Init,                   0, 0x0600u, PSP_GLOW_ENEMY_FLAME)  // ripper ($D47F): colours 9, 10
+GLOW_ENEMY_SPRITE(fnFastMovingSlowSinkingPlatform_Init, 0, 0x1E00u, PSP_GLOW_ENEMY_FLAME)  // tripper ($D7FF): its jet flame, colours 9..C
+GLOW_ENEMY_SPRITE(fnNorfairLavajumpingEnemy_Init,  0, 0x1E00u, PSP_GLOW_ENEMY_FLAME)  // squeept ($D2BF): colours 9..C. Its rocket flame is a second squeept (parameter 1 bit 15; spritemaps $A2:C0AD..C0C5, tiles $10D $10E $11C..$11E): the same rule
+// The three rippers and the tripper share the jet flame of one tile sheet ($AE:C520, colours 9..C; only the palettes differ: gripper and tripper blue,
+// ripper II and ripper yellow to red). A flame is tiny and already as bright as its own hue, so its glow is the class that lifts every colour of it
+// (PSP_GLOW_ENEMY_FLAME), the dim steps of the flame included. Each species has its own init routine, so each needs its own line.
+GLOW_ENEMY_SPRITE(fnGripper_Init,                  0, 0x1E00u, PSP_GLOW_ENEMY_FLAME)  // gripper ($D3FF)
+GLOW_ENEMY_SPRITE(fnJetPowerRipper_Init,           0, 0x1E00u, PSP_GLOW_ENEMY_FLAME)  // ripper II ($D43F)
+GLOW_ENEMY_SPRITE(fnRipper_Init,                   0, 0x1E00u, PSP_GLOW_ENEMY_FLAME)  // ripper ($D47F)
 GLOW_ENEMY_SPRITE(fnFune_Init,                     0, 0x1E00u, PSP_GLOW_SPR_EYE)  // fune / namihe ($E6FF $E73F): colours 9..C
 GLOW_ENEMY_SPRITE(fnKago_Init,                     0, 0x1E00u, PSP_GLOW_ENEMY_FIRE_SOFT)  // kago ($E7FF): colours 9..C, orange to red (01DF 001F 0018 000A), hue kept
 GLOW_ENEMY_SPRITE(fnMaridiaFloater_Init,           0, 0xFE00u, PSP_GLOW_SPR_EYE)  // powamp ($E8BF): colours 9..F
