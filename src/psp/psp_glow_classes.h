@@ -48,9 +48,10 @@
 //   WRECKED_SHIP_BG the Wrecked Ship's two animated green background-lamp colours.
 //   WRECKED_SPARK the Wrecked Ship spark enemy, its falling projectiles and trail.
 //   BRINSTAR_SPORES_BG Green Brinstar and Spore Spawn's animated blue background spores.
-//   ENEMY_BODY  enemy bodies and large coloured parts (psp_glow_enemies.h): every pixel of the listed colours glows, as for the beam shots.
+//   ENEMY_BODY  enemy bodies and large coloured parts (psp_glow_list.h): every pixel of the listed colours glows, as for the beam shots.
 //   ENEMY_FIRE  fire of Norfair's enemies (their orange / red parts, trails, fireballs): glows like the lava (LAVA): hue kept, dark shades dropped.
 //   ENEMY_FIRE_SOFT  the same for a large fire-coloured body (Kago): a lower gain, so it does not outshine its surroundings.
+//   ENEMY_FLAME small flames already as bright as their hue (ripper II / ripper jets, squeept's rocket): GLOW_K_HOT, the hot core blooms toward white.
 //   TORIZO_FX   Bomb / Golden Torizo's eyes and belly (OBJ palette 1 colours 9..E while the fight's belly palette FX runs): the pulse is kept.
 GLOW_CLASS(SPRITES,    GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(LAVA,       GLOW_K_ALL,    80, 170)  // the lava's own hue: a gain that keeps orange orange (400 clipped every channel: yellow); only its top rows emit (kGlowLavaBand)
@@ -87,4 +88,5 @@ GLOW_CLASS(ENEMY_BODY, GLOW_K_ALL, 0, 300)  // enemy bodies / large parts: the s
 GLOW_CLASS(ENEMY_FIRE, GLOW_K_ALL, 64, 400)  // fire of enemies: the hot colours at the most gain, the dark reds and browns below the threshold (the lava has its own, softer class)
 GLOW_CLASS(ENEMY_FIRE_SOFT, GLOW_K_ALL, 32, 160)  // Kago: hue kept (no lift toward white: not GLOW_K_HOT), well under the lava's gain
 GLOW_CLASS(TORIZO_FX, GLOW_K_ALL, 0, 250)  // no threshold: the belly's pulse (bright, dim, bright) shows as it is drawn
+GLOW_CLASS(ENEMY_FLAME, GLOW_K_HOT, 0, 300)  // a tiny flame: coloured pixels only, every channel lifted to at least PSP_GE_GLOW_HOT, so the glow shows on a flame that is already yellow or red and spreads a halo of its own
 GLOW_CLASS(ELEVATOR_LAMPS, GLOW_K_ALL, 72, 250)  // 1 and 2 pixel lamps: the most gain. Kept last (classes drawn from a CLUT must be < 32)

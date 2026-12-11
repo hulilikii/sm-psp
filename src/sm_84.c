@@ -915,7 +915,6 @@ int PspGlow_SpriteRules(PspGlowSprRule *out, int max) {
 #define GLOW_SPRITE_IF(fn, pal, lo, hi, cols, cls)
 #define GLOW_EPROJ(id, cols, cls)
 #include "src/psp/psp_glow_list.h"
-#include "src/psp/psp_glow_enemies.h"
 #undef GLOW_EPROJ
 #undef GLOW_SPRITE_IF
 #undef GLOW_PLM
