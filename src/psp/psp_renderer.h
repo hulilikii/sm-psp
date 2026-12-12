@@ -92,6 +92,9 @@ void PspRenderer_SetMenuLight(unsigned level, unsigned mask);
 // cleared when a room's FX load.
 void PspRenderer_SetFog(unsigned kind, int x, int y, int bottom);
 void PspRenderer_ClearFog(void);
+// After SetFog, every frame, from the room's code: true = the fog's reason to be has ended (a boss is dead, a door is open). It fades out;
+// the first call after a room's FX load sets the strength at once, so a room entered after the event has no fog and no fade.
+void PspRenderer_SetFogFade(bool gone);
 
 // Cycle at runtime: software PPU blit -> GE (with tint) -> GE without tint -> software.
 void PspRenderer_ToggleGe(void);

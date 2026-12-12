@@ -5956,6 +5956,14 @@ static void ComposeHazeLight(int srow0) {
     SM_PSP_GE_FOG_BT_REACH < 1 || SM_PSP_GE_FOG_BT_REACH > 224
 #error "SM_PSP_GE_FOG_BT_ALPHA is 0..100, SM_PSP_GE_FOG_BT_FULL 0..224, SM_PSP_GE_FOG_BT_REACH 1..224"
 #endif
+/* A fog that goes away (PspRenderer_SetFogFade: Bomb Torizo's haze after the boss, the Statues rooms' fog after Tourian's door opens)
+ * fades over SM_PSP_GE_FOG_FADE_FRAMES game frames (60 per second; not while time is frozen). */
+#ifndef SM_PSP_GE_FOG_FADE_FRAMES
+#define SM_PSP_GE_FOG_FADE_FRAMES 180
+#endif
+#if SM_PSP_GE_FOG_FADE_FRAMES < 1 || SM_PSP_GE_FOG_FADE_FRAMES > 3600
+#error "SM_PSP_GE_FOG_FADE_FRAMES must be 1..3600"
+#endif
 /* kind 2 draws each cell as a triangle strip of kFogBands + 1 rows with the alpha set per vertex (Gouraud: ComposeFog turns smooth shading
  * on for it; the GE's default is flat, which painted each band in one alpha: the grey stripes). 20 bytes: u, v, colour, x, y, z, pad. */
 typedef struct FogVert { float u, v; uint32_t color; int16_t x, y, z, pad; } FogVert;
@@ -5967,6 +5975,8 @@ static bool g_fog_ok;
 static unsigned g_fog_kind;
 static int g_fog_x, g_fog_y, g_fog_bottom;
 static float g_fog_t;  /* the drift clock: game frames the fog has run (not while time is frozen) */
+static float g_fog_lv = 1.0f;  /* the fog's strength, 0..1 (1 = as drawn, 0 = gone); eased when drawn */
+static bool g_fog_lv_set;      /* false from a room's FX load until its first PspRenderer_SetFogFade: that call snaps, it does not fade */
 
 /* Once per game frame, from the effect's own object. */
 void PspRenderer_SetFog(unsigned kind, int x, int y, int bottom) {
@@ -5978,12 +5988,33 @@ void PspRenderer_SetFog(unsigned kind, int x, int y, int bottom) {
     g_fog_t += 1.0f;
 }
 
-void PspRenderer_ClearFog(void) { g_fog_kind = 0; }
+/* Once per game frame, after SetFog, from the room's own code: gone = the fog's reason to be has ended (a boss is dead, a door is open).
+ * The first call after a room's FX load sets the strength at once (a room entered after the event has no fog, and no fade); later
+ * calls ease it to 0 (gone) or 1 over SM_PSP_GE_FOG_FADE_FRAMES frames, holding while time is frozen. */
+void PspRenderer_SetFogFade(bool gone) {
+  const float target = gone ? 0.0f : 1.0f;
+  if (!g_fog_lv_set) {
+    g_fog_lv = target;
+    g_fog_lv_set = true;
+  } else if (!GameRam16(0xA78)) {  /* time_is_frozen_flag */
+    const float step = 1.0f / (float)SM_PSP_GE_FOG_FADE_FRAMES;
+    if (g_fog_lv > target)
+      g_fog_lv = g_fog_lv - step < target ? target : g_fog_lv - step;
+    else if (g_fog_lv < target)
+      g_fog_lv = g_fog_lv + step > target ? target : g_fog_lv + step;
+  }
+}
+
+void PspRenderer_ClearFog(void) {
+  g_fog_kind = 0;
+  g_fog_lv = 1.0f;
+  g_fog_lv_set = false;
+}
 
 /* Gameplay, and the door scrolls and fade-ins around it (states 7..0Bh): not the pause screens, menus or cutscenes. */
 static inline bool FogOn(void) {
   const unsigned gs = GameRam16(0x998);
-  return g_fog_ok && g_ge_ok && g_fog_kind != 0 && gs >= 7 && gs <= 11;
+  return g_fog_ok && g_ge_ok && g_fog_kind != 0 && g_fog_lv > 0.0f && gs >= 7 && gs <= 11;
 }
 
 static float FogLat(int x, int y, int period, uint32_t seed) {
@@ -6098,6 +6129,12 @@ static int FogStrips(FogVert *v, float k, float wx, float wy, int srow0, float p
   return nc;
 }
 
+/* An opacity (0..255) scaled by the fog's strength, eased (smoothstep). */
+static inline unsigned FogScaleA(unsigned a, float lv) {
+  lv = lv < 0.0f ? 0.0f : lv > 1.0f ? 1.0f : lv;
+  return (unsigned)((float)a * (lv * lv * (3.0f - 2.0f * lv)) + 0.5f);
+}
+
 static void ComposeFogAt(const ComposeSrc *s, int srow0, int cx0, int cy0, int cx1, int cy1) {  /* clipped to the screen rectangle (cx0, cy0)-(cx1, cy1) */
   const bool bt = g_fog_kind == 2;
   /* The drift is the clock's, in picture pixels (the content moves; the window against it moves the other way): a gentle ooze, the two
@@ -6115,7 +6152,7 @@ static void ComposeFogAt(const ComposeSrc *s, int srow0, int cx0, int cy0, int c
   /* kind 1: cool grey-white; kind 2: warm dust. ABGR. */
   const uint32_t rgb = bt ? 0x00a0b4d8u : 0x00f0eae6u;
   const unsigned abt = (unsigned)(SM_PSP_GE_FOG_BT_ALPHA * 255 + 50) / 100u;
-  const unsigned al[kFogLayers] = {bt ? abt : a, bt ? abt * 85u / 100u : a * 3u / 4u};
+  const unsigned al[kFogLayers] = {FogScaleA(bt ? abt : a, g_fog_lv), FogScaleA(bt ? abt * 85u / 100u : a * 3u / 4u, g_fog_lv)};
   float wx[kFogLayers], wy[kFogLayers];
   for (int l = 0; l < kFogLayers; l++) {
     wx[l] = (float)g_fog_x * par[l] - cx[l];
@@ -6129,7 +6166,7 @@ static void ComposeFogAt(const ComposeSrc *s, int srow0, int cx0, int cy0, int c
     const float base = (float)g_fog_bottom - (float)SM_PSP_GE_FOG_BT_FULL,
                 height[kFogLayers] = {(float)SM_PSP_GE_FOG_BT_REACH, (float)SM_PSP_GE_FOG_BT_REACH * 1.5f};
     for (int l = 0; l < kFogLayers; l++) {
-      nv[l] = g_fog_bottom <= srow0 ? 0 : FogStrips(fv + off * kFogStripVerts, k[l], wx[l], wy[l], srow0, (float)al[l], base, height[l], rgb);  /* cells */
+      nv[l] = g_fog_bottom <= srow0 || !al[l] ? 0 : FogStrips(fv + off * kFogStripVerts, k[l], wx[l], wy[l], srow0, (float)al[l], base, height[l], rgb);  /* cells */
       off += nv[l];
     }
   } else {
@@ -7858,7 +7895,7 @@ static bool DsListFits(void);
 typedef struct DsFx {
   bool haze, fog;
   uint8_t hmask;
-  float hlv, hred, ft;
+  float hlv, hred, ft, flv;
   unsigned fkind;
   int fx, fy, fbottom;
 } DsFx;
@@ -7883,6 +7920,7 @@ static void DsCaptureFx(int slot) {
     f->fy = g_fog_y;
     f->fbottom = g_fog_bottom;
     f->ft = g_fog_t;
+    f->flv = g_fog_lv;
   }
 #endif
 }
@@ -7900,12 +7938,13 @@ static void DsFxPart(const ComposeSrc *s, int srow0, int slot, int ix, int iy, i
   if (f->fog) {
     const unsigned sk = g_fog_kind;
     const int sx = g_fog_x, sy = g_fog_y, sb = g_fog_bottom;
-    const float st = g_fog_t;
+    const float st = g_fog_t, sl = g_fog_lv;
     g_fog_kind = f->fkind;
     g_fog_x = f->fx;
     g_fog_y = f->fy;
     g_fog_bottom = f->fbottom;
     g_fog_t = f->ft;
+    g_fog_lv = f->flv;
     g_fog_dx = ix - kCompX;
     g_fog_dy = iy - kCompY;
     /* The fog stops at the room's border: it is clipped to this snapshot's own picture (with the lower room's hidden band above it, which
@@ -7926,6 +7965,7 @@ static void DsFxPart(const ComposeSrc *s, int srow0, int slot, int ix, int iy, i
     g_fog_y = sy;
     g_fog_bottom = sb;
     g_fog_t = st;
+    g_fog_lv = sl;
   }
 #endif
 #if SM_PSP_GE_HAZE_LIGHT

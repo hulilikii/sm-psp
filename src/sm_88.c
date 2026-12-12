@@ -2324,6 +2324,11 @@ void FxTypeFunc_C(void) {  // 0x88DB08
   SpawnHdmaObject(0x88, &unk_88DB14);
 }
 
+#if SM_PSP_GE_FOG
+// Event Ah (the Tourian entrance statue has sunk, the way is open), read without CheckEventHappened: that one writes the game's bitmask ($05E7).
+static inline bool PspEventAHappened(void) { return (events_that_happened[0xA >> 3] & (1 << (0xA & 7))) != 0; }
+#endif
+
 void HdmaobjPreInstr_FogBG3Scroll(uint16 k) {  // 0x88DB36
   gameplay_BG3SC = 92;
 #if SM_PSP_GE_FOG
@@ -2340,6 +2345,8 @@ void HdmaobjPreInstr_FogBG3Scroll(uint16 k) {  // 0x88DB36
   }
 #if SM_PSP_GE_FOG
   PspRenderer_SetFog(1, (int)layer1_x_pos, (int)layer1_y_pos, 0);  // not bg3_xpos / bg3_ypos: their wrapped signed byte jumped 255 pixels
+  if (room_ptr == 0xA5ED)  // Statues Hallway ($8F:A5ED, "Pre Tourian entrance hall"): its fog fades once the Tourian entrance statue has opened the way (event Ah)
+    PspRenderer_SetFogFade(PspEventAHappened());
 #endif
 }
 
@@ -2359,7 +2366,19 @@ void FxTypeFunc_26_TourianEntranceStatue(void) {  // 0x88DB8A
   SpawnBG3ScrollHdmaObject();
 }
 
+#if SM_PSP_GE_FOG
+// Statues room ($8F:A66A, "Tourian entrance"): Bomb Torizo's kind of haze, clinging to the floor. Not in the game; the renderer draws it and
+// it changes no game state. Event Ah (set when the statue has sunk and the way to Tourian is open) starts its fade; a room entered after it has none.
+static void PspStatuesRoomFog(void) {
+  PspRenderer_SetFog(2, (int)layer1_x_pos, (int)layer1_y_pos, (int)room_height_in_blocks * 16 - (int)layer1_y_pos);
+  PspRenderer_SetFogFade(PspEventAHappened());
+}
+#endif
+
 void sub_88DBCB(uint16 k) {  // 0x88DBCB
+#if SM_PSP_GE_FOG
+  PspStatuesRoomFog();  // every statue pre-instruction (DBD7, DC23, DC69, DCBA) ends here
+#endif
   *(unaligned_uint16 *)&hdma_window_1_left_pos[0].field_0 = layer1_y_pos + hdma_object_B[k >> 1];
 }
 
@@ -2451,6 +2470,7 @@ void HdmaobjPreInstr_BombTorizoHazeColorMathBgColor(uint16 k) {  // 0x88DD43
   fx_layer_blending_config_c = 44;
 #if SM_PSP_GE_FOG
   PspRenderer_SetFog(2, (int)layer1_x_pos, (int)layer1_y_pos, (int)room_height_in_blocks * 16 - (int)layer1_y_pos);  // the haze is active: the renderer's fog as well (it changes no game state)
+  PspRenderer_SetFogFade(CheckBossBitForCurArea(4) & 1);  // Bomb Torizo is dead (Torizo_Instr_38 sets the boss bit): the fog fades; the game's own haze object runs on, as in the game
 #endif
 }
 
