@@ -251,10 +251,10 @@ GLOW_ENEMY_SPRITE(fnBeetom_Init, 0, (1u << 9) | (1u << 13) | (1u << 15), PSP_GLO
 GLOW_ENEMY_SPRITE(fnFireZoomer_Init,               0, 0x01FEu, PSP_GLOW_ENEMY_FIRE_SOFT)  // sova ($DCBF): colours 1..8, the orange flame body / head (tiles 0..7, 16..23); colours 9..C are its feet (yellow, white, brown) and D..F the eyes: no glow
 GLOW_ENEMY_SPRITE(fnFireflea_Init, 0, (1u << 1) | (1u << 2) | (1u << 5), PSP_GLOW_ENEMY_FIRE)  // Fireflea
 GLOW_ENEMY_SPRITE(fnLavaquakeRocks_Init,           0, 0x3E00u, PSP_GLOW_ENEMY_FIRE)  // polyp ($D1FF): colours 9..D
-GLOW_ENEMY_SPRITE(fnRinka_Init,                    0, 0x3E00u, PSP_GLOW_ENEMY_BODY)  // rinka ($D23F): colours 9..D
+GLOW_ENEMY_SPRITE(fnRinka_Init,                    0, 0x3E00u, PSP_GLOW_ENEMY_FIRE)  // rinka ($D23F): colours 9..D
 GLOW_ENEMY_SPRITE(fnNorfairLavaMan_Init,           0, 0x1E1Eu, PSP_GLOW_ENEMY_FIRE_SOFT)  // magdollite ($E83F): colours 1..4 and 9..C
 GLOW_ENEMY_SPRITE(fnFastMovingSlowSinkingPlatform_Init, 0, 0x1E00u, PSP_GLOW_ENEMY_FIRE_SOFT)  // tripper ($D7FF): its jet flame, colours 9..C
-GLOW_ENEMY_SPRITE(fnNorfairLavajumpingEnemy_Init,  0, 0x1E00u, PSP_GLOW_ENEMY_FLAME)  // squeept ($D2BF): colours 9..C. Its rocket flame is a second squeept (parameter 1 bit 15; spritemaps $A2:C0AD..C0C5, tiles $10D $10E $11C..$11E): the same rule
+GLOW_ENEMY_SPRITE(fnNorfairLavajumpingEnemy_Init,  0, 0x1E00u, PSP_GLOW_ENEMY_FIRE)  // squeept ($D2BF): colours 9..C. Its rocket flame is a second squeept (parameter 1 bit 15; spritemaps $A2:C0AD..C0C5, tiles $10D $10E $11C..$11E): the same rule
 // The three rippers and the tripper share the jet flame of one tile sheet ($AE:C520, colours 9..C; only the palettes differ: gripper and tripper blue,
 // ripper II and ripper yellow to red). A flame is tiny and already as bright as its own hue, so its glow is the class that lifts every colour of it
 // (PSP_GLOW_ENEMY_FLAME), the dim steps of the flame included. Each species has its own init routine, so each needs its own line.
