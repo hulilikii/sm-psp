@@ -263,8 +263,8 @@ GLOW_ENEMY_SPRITE(fnNorfairLavaMan_Init,           0, 0x1E1Eu, PSP_GLOW_ENEMY_FI
 GLOW_ENEMY_SPRITE(fnFastMovingSlowSinkingPlatform_Init, 0, 0x1E00u, PSP_GLOW_ENEMY_FIRE_SOFT)  // tripper ($D7FF): its jet flame, colours 9..C
 // Squeept rocket flame only: parameter_1 bit 15 identifies the flame instance.
 // Its spritemaps use relative tiles $0D, $0E and $1C..$1E. Ordinary Squeept is excluded.
-GLOW_ENEMY_SPRITE_TILES(fnNorfairLavajumpingEnemy_Init, 0x8000u, 0x8000u, 0x0D, 0x0E, 0x1E00u, PSP_GLOW_ENEMY_FLAME)
-GLOW_ENEMY_SPRITE_TILES(fnNorfairLavajumpingEnemy_Init, 0x8000u, 0x8000u, 0x1C, 0x1E, 0x1E00u, PSP_GLOW_ENEMY_FLAME)
+GLOW_ENEMY_SPRITE_TILES(fnNorfairLavajumpingEnemy_Init, 0x8000u, 0x8000u, 0x0D, 0x0E, 0x1E00u, PSP_GLOW_SQUEEPT_FLAME)
+GLOW_ENEMY_SPRITE_TILES(fnNorfairLavajumpingEnemy_Init, 0x8000u, 0x8000u, 0x1C, 0x1E, 0x1E00u, PSP_GLOW_SQUEEPT_FLAME)
 // The three rippers and the tripper share the jet flame of one tile sheet ($AE:C520, colours 9..C; only the palettes differ: gripper and tripper blue, ripper II and ripper yellow to red). A flame is tiny and already as bright as its own hue, so its glow is the class that lifts every colour of it
 // (PSP_GLOW_ENEMY_FLAME), the dim steps of the flame included. Each species has its own init routine, so each needs its own line.
 GLOW_ENEMY_SPRITE(fnGripper_Init,                  0, 0x1E00u, PSP_GLOW_ENEMY_FIRE_SOFT)  // gripper ($D3FF)
