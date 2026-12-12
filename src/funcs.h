@@ -1660,7 +1660,7 @@ void XrayRunHandler(void);
 void Xray_SetupStage1_FreezeTimeBackup(uint16 k);
 void Xray_SetupStage2_ReadBg1_2ndScreen(void);
 void Xray_SetupStage3_ReadBg1_1stScreen(void);
-void Xray_SetupStage4(void);
+void Xray_SetupStage4(uint16 k);
 void Xray_SetupStage4_Func1(uint16 dst_r22, uint16 r26, uint16 r28, uint16 r30);
 void Xray_SetupStage4_Func2(uint16 dst_r22, uint16 r34);
 void Xray_SetupStage4_Func3(uint16 r18, uint16 r22, uint16 r36);

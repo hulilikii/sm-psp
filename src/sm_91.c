@@ -965,6 +965,65 @@ void XrayRunHandler(void) {  // 0x91CAD6
   }
 }
 
+#if SM_XRAY_FIREFLEA
+// Fireflea rooms draw their level on BG2 (BG1 only holds what the darkness must not touch), so the x-ray tilemap needs
+// BG2's tiles as well. Only with a BG2 that scrolls with BG1 (layer 2 scroll 0), as in Fireflea_Xray.asm.
+static bool Xray_FirefleaBg2Copy(void) {
+  return fx_type == 0x24 && CanXrayShowBlocks() && layer2_scroll_x == 0 && layer2_scroll_y == 0;
+}
+
+// Queues a read of one BG2 tilemap screen (0, 1) to $7E:5000 + 800h * screen. Stage 4 reads screen 0 again for the
+// restore, and stage 5 reads screen 1; both only have the data after stage 4 has built the tilemap.
+static void Xray_QueueBg2ScreenRead(uint16 screen) {
+  uint16 v0 = vram_read_queue_tail;
+  *(unaligned_uint16 *)((uint8 *)&vram_read_queue[0].vram_target + v0) = ((reg_BG2SC & 0xFC) << 8) + 1024 * screen;
+  *(unaligned_uint16 *)((uint8 *)&vram_read_queue[0].dma_parameters + v0) = 129;
+  *(unaligned_uint16 *)((uint8 *)&vram_read_queue[0].dma_parameters + v0 + 1) = 57;
+  *(unaligned_uint16 *)((uint8 *)&vram_read_queue[0].src.addr + v0) = ADDR16_OF_RAM(ram4000) + 0x1000 + 0x800 * screen;
+  *(unaligned_uint16 *)(&vram_read_queue[0].src.bank + v0) = 126;
+  *(unaligned_uint16 *)((uint8 *)&vram_read_queue[0].size + v0) = 2048;
+  vram_read_queue_tail = v0 + 9;
+}
+
+// One 16x16 block (2x2 tiles) of a backed up BG tilemap to the x-ray tilemap, leaving the blank tile out.
+static void Xray_CopyBlock(uint16 dst, uint16 src) {
+  static const uint8 kOff[4] = { 0, 1, 32, 33 };
+  for (int i = 0; i < 4; i++) {
+    uint16 t = ram4000.xray_tilemaps[src + kOff[i]];
+    if (t != 0x338)
+      ram4000.xray_tilemaps[dst + kOff[i]] = t;
+  }
+}
+
+// $91:CB8E's copy of the BG1 tilemap (16 x 16 blocks and the 17th of each row), for a tilemap backed up at word
+// index src_base of ram4000 and the given scroll.
+static void Xray_CopyBgToXrayTilemap(uint16 src_base, uint16 scroll_x, uint16 scroll_y) {
+  uint16 r24 = 4 * (scroll_y & 0xF0) + ((scroll_x & 0xF0) >> 3) + 4 * (scroll_x & 0x100);
+  uint16 dst = 0;
+  for (int m = 0; m < 16; m++) {
+    uint16 r26 = r24 & 0x7E0, r28 = r24 & 0x1F, r30 = 0;
+    for (int n = 0; n < 16; n++) {
+      if (r30 + r28 >= 32) {
+        r26 = (r26 + 1024) & 0x7E0;
+        r28 = 0;
+        r30 = 0;
+      }
+      Xray_CopyBlock(dst, src_base + r30 + r28 + r26);
+      dst += 2;
+      r30 += 2;
+    }
+    uint16 r32 = r26, col = r30 + r28;
+    if (col >= 32) {
+      r32 = (r32 + 1024) & 0x7E0;
+      col = 0;
+    }
+    Xray_CopyBlock(dst + 992, src_base + r32 + col);
+    r24 = (r24 & 0x400) + ((r24 + 64) & 0x3FF);
+    dst += 32;
+  }
+}
+#endif
+
 void Xray_SetupStage1_FreezeTimeBackup(uint16 k) {  // 0x91CAF9
   LOBYTE(time_is_frozen_flag) = 1;
   *((uint8 *)hdma_object_A + (uint8)k) = reg_BG2HOFS;
@@ -972,6 +1031,12 @@ void Xray_SetupStage1_FreezeTimeBackup(uint16 k) {  // 0x91CAF9
   *((uint8 *)hdma_object_B + (uint8)k) = reg_BG2VOFS;
   *((uint8 *)hdma_object_B + (uint8)k + 1) = HIBYTE(reg_BG2VOFS);
   *((uint8 *)hdma_object_C + (uint8)k) = reg_BG2SC;
+#if SM_XRAY_FIREFLEA
+  if (Xray_FirefleaBg2Copy()) {
+    Xray_QueueBg2ScreenRead(0);
+    Xray_QueueBg2ScreenRead(1);
+  }
+#endif
 }
 
 void Xray_SetupStage2_ReadBg1_2ndScreen(void) {  // 0x91CB1C
@@ -997,13 +1062,23 @@ void Xray_SetupStage3_ReadBg1_1stScreen(void) {  // 0x91CB57
   vram_read_queue_tail = v0 + 9;
 }
 
-void Xray_SetupStage4(void) {  // 0x91CB8E
+void Xray_SetupStage4(uint16 k) {  // 0x91CB8E
   uint16 r24 = 4 * ((layer1_y_pos + bg1_y_offset) & 0xF0);
   r24 += ((layer1_x_pos + bg1_x_offset) & 0xF0) >> 3;
   r24 += 4 * ((layer1_x_pos + bg1_x_offset) & 0x100);
   uint16 r22 = 0;
   int m = 16;
-  do {
+#if SM_XRAY_FIREFLEA
+  if (Xray_FirefleaBg2Copy()) {
+    // Fireflea_Xray.asm: blank tilemap, then BG2 (the level), then BG1's tiles over it, then the revealed blocks.
+    for (int i = 0; i < 2048; i++)
+      ram4000.xray_tilemaps[i] = 0x338;
+    Xray_CopyBgToXrayTilemap(2048, GET_WORD((uint8 *)hdma_object_A + (uint8)k), GET_WORD((uint8 *)hdma_object_B + (uint8)k));
+    Xray_CopyBgToXrayTilemap(4096, layer1_x_pos + bg1_x_offset, layer1_y_pos + bg1_y_offset);
+    m = 0;
+  }
+#endif
+  if (m) do {
     int n = 16;
     uint16 r26 = r24 & 0x7E0;
     uint16 r28 = r24 & 0x1F;

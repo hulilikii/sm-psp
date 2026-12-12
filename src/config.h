@@ -31,7 +31,8 @@
 #define SM_DOOR_FIXOOB 1
 #endif
 
-// X-ray reveals blocks in fireflea rooms too (0 = original: $91:D143 excludes them). The room stays dark outside the beam.
+// X-ray works in fireflea rooms as in any other room: blocks and the BG2 level art are shown and the colour math is the
+// normal x-ray one (0 = original: $91:D143 excludes fireflea rooms). Follows Fireflea_Xray.asm.
 #ifndef SM_XRAY_FIREFLEA
 #define SM_XRAY_FIREFLEA 1
 #endif

@@ -223,8 +223,16 @@ void HandleLayerBlendingXrayCantShowBlocks(void) {  // 0x8881A4
 }
 
 void HandleLayerBlendingXrayFirefleaRoom(void) {  // 0x8881DB
-  // When blocks are shown (SM_XRAY_FIREFLEA), window BG1/BG2 as $88:817B does; the fireflea darkness stays as it is.
-  reg_W12SEL = CanXrayShowBlocks() ? 0xC8 : 0;
+#if SM_XRAY_FIREFLEA
+  // Fireflea_Xray.asm: x-ray shows blocks, so blend as in any other room (the room's own colour math is dropped while
+  // the scope is out).
+  if (CanXrayShowBlocks()) {
+    InitializeLayerBlending();
+    HandleLayerBlendingXrayCanShowBlocks();
+    return;
+  }
+#endif
+  reg_W12SEL = 0;
   reg_W34SEL = 8;
   reg_WOBJSEL = 0x80;
   reg_TM = 19;
@@ -555,7 +563,7 @@ void CallHdmaobjInstrFunc(uint32 ea, uint16 k) {
   case fnXray_SetupStage1_FreezeTimeBackup: Xray_SetupStage1_FreezeTimeBackup(k); return;
   case fnXray_SetupStage2_ReadBg1_2ndScreen: Xray_SetupStage2_ReadBg1_2ndScreen(); return;
   case fnXray_SetupStage3_ReadBg1_1stScreen: Xray_SetupStage3_ReadBg1_1stScreen(); return;
-  case fnXray_SetupStage4: Xray_SetupStage4(); return;
+  case fnXray_SetupStage4: Xray_SetupStage4(k); return;
   case fnXray_SetupStage5: Xray_SetupStage5(); return;
   case fnXray_SetupStage6: Xray_SetupStage6(); return;
   case fnXray_SetupStage7: Xray_SetupStage7(); return;
