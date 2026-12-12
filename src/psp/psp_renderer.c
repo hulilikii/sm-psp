@@ -6289,6 +6289,7 @@ static GlowBox g_glow_box[kGlowMaxBoxes];
  * to 64 picture pixels (GlowAddM7Masks keeps to that for the whitelist), the title's tube light up to 4, each piece up to the full 128. */
 enum { kGlowMaskMax = 4, kGlowMaskDim = PSP_GLOW_M7_MASK_DIM };
 static int8_t g_glow_boxmask[kGlowMaxBoxes];
+static uint8_t g_glow_boxatt[kGlowMaxBoxes];  /* a -2 box: after its class, the pixels inside its sampled rectangle are scaled by att / 255 (255: not), the crystal flash's and the Eye beam's inside */
 static uint8_t g_glow_boxgx[kGlowMaxBoxes], g_glow_boxgy[kGlowMaxBoxes];  /* a -2 box: the pixels its sampled rectangle is inside it, left / right and top / bottom (1) */
 static PspGlowM7Mask g_glow_mask[kGlowMaskMax];
 static int g_glow_nmask;
@@ -6472,6 +6473,7 @@ static void GlowAddBox(int x0, int y0, int x1, int y1, int srow0, int cls) {
   if (x1 <= x0 || y1 <= y0 || g_glow_nbox >= kGlowMaxBoxes)
     return;
   g_glow_boxmask[g_glow_nbox] = -1;
+  g_glow_boxatt[g_glow_nbox] = 255;
   g_glow_boxgx[g_glow_nbox] = g_glow_boxgy[g_glow_nbox] = 1;
   g_glow_box[g_glow_nbox++] = (GlowBox){(int16_t)x0, (int16_t)y0, (int16_t)x1, (int16_t)y1, (uint8_t)cls};
   GlowBBox(x0, y0, x1, y1, srow0);
@@ -6538,11 +6540,12 @@ static void GlowAddElevator(int x, int y, int srow0) {
  * shape (the picture after the colour math) is the emitter, one box per band of rows (the mean of the band's spans). Soft edge: each box is grown kGlowBlastGrow
  * pixels past the shape and samples the shape's inner rectangle stretched over it (boxmask -2), so the emitter reaches past the circle's edge at full strength
  * and the blur then falls off from there, not from the edge itself; the first and last band grow up / down too. The wider halo (g_glow_wide) is on while it shows. */
-enum { kGlowBlastBand = 10, kGlowBlastGrow = 8 };  /* rows per box: at most 23 of the kGlowMaxBoxes */
-enum { kBlastNone, kBlastBomb, kBlastEyeBeam, kBlastMotherBrain };
+enum { kGlowBlastBand = 10, kGlowBlastGrow = 8, kGlowBeamGrow = 14 };  /* rows per box: at most 23 of the kGlowMaxBoxes */
+enum { kBlastNone, kBlastBomb, kBlastEyeBeam, kBlastMotherBrain, kBlastCrystal, kBlastCeres };
+static int g_glow_blast_kind;  /* this frame's kind (kBlastNone: no blast), for the log */
 static int GlowBlastKind(void) {
   if (GameRam16(0x592) & 0x8000u)  /* power_bomb_explosion_status: set from the spawn to the end of the afterglow (power bomb and crystal flash) */
-    return kBlastBomb;
+    return PspGlow_CrystalFlashOn() ? kBlastCrystal : kBlastBomb;
   const unsigned cfg = GameRam16(0x1986) & 0xFFu;  /* fx_layer_blending_config_c: 10h the eye's beam (its HDMA object holds it), 24h Mother Brain's rainbow beam */
   if (cfg == 0x24)
     return kBlastMotherBrain;
@@ -6550,12 +6553,14 @@ static int GlowBlastKind(void) {
 }
 /* The shape's span on a row: [*x0, *x1), false where the row has none */
 static bool GlowBlastSpan(const LineSnap *ls, int kind, int *x0, int *x1) {
-  if (kind == kBlastMotherBrain) {
-    if (!ls->tint || ls->cwm != 1 || ls->cwl > ls->cwr)
-      return false;
-    *x0 = ls->cwl;
-    *x1 = ls->cwr + 1;
-    return true;
+  if (kind == kBlastMotherBrain || kind == kBlastCeres) {  /* the colour window limits the fixed colour (Ceres: $8B:C345 sets CGWSEL = 10h) */
+    if (ls->tint && ls->cwm == 1 && ls->cwl <= ls->cwr) {
+      *x0 = ls->cwl;
+      *x1 = ls->cwr + 1;
+      return true;
+    }
+    if (kind == kBlastMotherBrain)
+      return false;  /* Ceres goes on to the subscreen form below */
   }
   const BgSnap *b = &ls->bg[2];
   if (!(ls->subfix & 0x8000u) || b->sm != 2 || b->sl > b->sr)
@@ -6564,8 +6569,32 @@ static bool GlowBlastSpan(const LineSnap *ls, int kind, int *x0, int *x1) {
   *x1 = b->sr + 1;
   return true;
 }
+/* A kind's classes: `edge` is the box's own class, so its margin (the soft edge) is edge's; `core` is the class of the inside: where it is weaker than
+ * the edge, the inside is scaled down to it after the edge's class (the box's attenuation, g_glow_boxatt). The power bomb: both BLAST. */
+static void GlowBlastClasses(int kind, int *edge, int *core, int *grow) {
+  *grow = kGlowBlastGrow;
+  switch (kind) {
+  case kBlastEyeBeam:
+    *edge = PSP_GLOW_BLAST_BEAM_EDGE;
+    *core = PSP_GLOW_BLAST_BEAM;
+    *grow = kGlowBeamGrow;
+    break;
+  case kBlastMotherBrain:
+    *edge = *core = PSP_GLOW_BLAST_MB;
+    break;
+  case kBlastCrystal:
+    *edge = PSP_GLOW_BLAST;
+    *core = PSP_GLOW_BLAST_CRYSTAL;
+    break;
+  default:  /* the power bomb, the Ceres Station's last explosion */
+    *edge = *core = PSP_GLOW_BLAST;
+    break;
+  }
+}
 static void GlowAddBlast(int srow0, int kind) {
-  const int cls = kind == kBlastEyeBeam ? PSP_GLOW_BLAST_BEAM : kind == kBlastMotherBrain ? PSP_GLOW_BLAST_MB : PSP_GLOW_BLAST;
+  int cls, core, grow;
+  GlowBlastClasses(kind, &cls, &core, &grow);
+  const int att = kGlowCls[core].gain >= kGlowCls[cls].gain ? 255 : kGlowCls[core].gain * 255 / kGlowCls[cls].gain;
   const int rend = g_line_count < kSrcRows ? g_line_count : kSrcRows;
   int ra = -1, rb = 0, nb = 0, rows = 0;
   for (int r = 0; r < rend; r++) {  /* the first and last row of the shape: its top and bottom edge */
@@ -6594,11 +6623,12 @@ static void GlowAddBlast(int srow0, int kind) {
     const int x0 = sa / n, x1 = sb / n;  /* the band's mean span: its union, grown below, would square the circle off where it narrows fast (top and bottom) */
     const bool top = ya <= ra, bot = yb >= rb;  /* the band that holds the shape's top / bottom row grows that way */
     const int before = g_glow_nbox;
-    GlowAddBox(x0 - kGlowBlastGrow, top ? ya - kGlowBlastGrow : ya, x1 + kGlowBlastGrow, bot ? yb + kGlowBlastGrow : yb, srow0, cls);
+    GlowAddBox(x0 - grow, top ? ya - grow : ya, x1 + grow, bot ? yb + grow : yb, srow0, cls);
     if (g_glow_nbox > before) {
       g_glow_boxmask[before] = -2;
-      g_glow_boxgx[before] = kGlowBlastGrow;
-      g_glow_boxgy[before] = (top || bot) ? kGlowBlastGrow : 0;
+      g_glow_boxatt[before] = (uint8_t)att;
+      g_glow_boxgx[before] = (uint8_t)grow;
+      g_glow_boxgy[before] = (top || bot) ? (uint8_t)grow : 0;
       nb++;
     }
   }
@@ -6606,9 +6636,9 @@ static void GlowAddBlast(int srow0, int kind) {
     g_glow_wide = true;
   (void)rows;
 #if SM_PSP_LOG
-  static unsigned nlog;
-  if (nlog < 60 && (g_frame & 15u) == 0) {
-    nlog++;
+  static unsigned nlog[8];  /* a budget per kind: the eye beam's lines no longer use up the others' */
+  if (kind >= 0 && kind < 8 && nlog[kind] < 24 && (g_frame & 15u) == 0) {
+    nlog[kind]++;
     PspLog("glow: blast kind=%d status=%04x fx=%04x boxes=%d rows=%d..%d f=%u", kind, (unsigned)GameRam16(0x592), (unsigned)GameRam16(0x1986), nb, ra, rb, (unsigned)g_frame);
   }
 #endif
@@ -7139,8 +7169,31 @@ static uint16_t GlowTitleExtra(void) {
   return a > 0x60 ? (uint16_t)((a - 0x60) * (SM_PSP_GE_GLOW_TITLE_REST * 255 / 100) / (0x100 - 0x60)) : 0;
 }
 
+#if SM_PSP_GE_GLOW_SRC & 8
+/* The Ceres Station's last explosion: its cinematic function ($8B:C345) spawns the power bomb's HDMA objects ($88:8AA4, status $592 bit 15) at the
+ * station, so the circle is the power bomb's, and glows as it does (the colour window limits the fixed colour: GlowBlastSpan). The opening cinematic
+ * (game state 1), Samus escaping (22h) and the time running out (25h); the cinematic functions are GlowCineBoomOn's. */
+static int GlowCineBlastKind(void) {
+  const unsigned gs = GameRam16(0x998), cf = GameRam16(0x1F51);
+  if (!g_glow_ok || (gs != 1u && gs != 0x22u && gs != 0x25u) || !(GameRam16(0x592) & 0x8000u))
+    return kBlastNone;
+  return cf == 0xC345u || cf == 0xC5CAu || cf == 0xC610u ? kBlastCeres : kBlastNone;
+}
+/* The ending's Zebes destruction scenes (game state 27h, cinematic functions $8B:D6F2 scene 0 fading in, D701, D731 scene 1 set-up, D7F8, D807, D837
+ * scene 2 set-up, DA02, DA1A cross-fade to the space view): the whole picture glows (ENDING_BOOM). Not the space view, the gunship or the credits. */
+static bool GlowEndingBoomOn(void) {
+  const unsigned cf = GameRam16(0x1F51);
+  if (!g_glow_ok || GameRam16(0x998) != 0x27u)
+    return false;
+  return cf == 0xD6F2u || cf == 0xD701u || cf == 0xD731u || cf == 0xD7F8u || cf == 0xD807u || cf == 0xD837u || cf == 0xDA02u || cf == 0xDA1Au;
+}
+#endif
+
 static bool GlowCollect(int srow0, bool ge_scene) {
   g_glow_nbox = 0;
+#if SM_PSP_GE_GLOW_SRC & 8
+  g_glow_blast_kind = kBlastNone;
+#endif
   g_glow_nmask = 0;
   g_glow_nlt = 0;
   g_glow_obj = g_glow_bg3 = false;
@@ -7151,6 +7204,27 @@ static bool GlowCollect(int srow0, bool ge_scene) {
   g_glow_uy0 = kSrcRows;
   g_glow_ux1 = g_glow_uy1 = 0;
   if (!GlowStateOk()) {
+    int ncine = 0;  /* boxes the cinematics' blasts / the ending's scenes made */
+#if SM_PSP_GE_GLOW_SRC & 8
+    {
+      const int ck = GlowCineBlastKind();
+      if (ck != kBlastNone) {
+        g_glow_blast_kind = ck;
+        GlowAddBlast(srow0, ck);
+      } else if (GlowEndingBoomOn()) {
+        GlowAddBox(0, srow0, kGameWidth, kSrcRows, srow0, PSP_GLOW_ENDING_BOOM);
+        g_glow_wide = g_glow_nbox > 0;  /* the wider halo */
+#if SM_PSP_LOG
+        static unsigned nend;
+        if (nend < 12 && (g_frame & 63u) == 0) {
+          nend++;
+          PspLog("glow: ending boom cf=%04x boxes=%d f=%u", (unsigned)GameRam16(0x1F51), g_glow_nbox, (unsigned)g_frame);
+        }
+#endif
+      }
+      ncine = g_glow_nbox;
+    }
+#endif
 #if SM_PSP_GE_GLOW_SRC & 1
     g_glow_nrule = g_glow_nhit = 0;
     if (ge_scene && GlowCineBoomOn() && ((g_nobjseg > 0 && g_nobjrec > 0) || (g_nsobjseg > 0 && g_nsobjrec > 0))) {  /* the Ceres explosion: its sprites */
@@ -7173,6 +7247,12 @@ static bool GlowCollect(int srow0, bool ge_scene) {
       return g_glow_ux1 > g_glow_ux0 && g_glow_uy1 > g_glow_uy0;
     }
 #endif
+    if (ncine > 0) {  /* a blast / the ending's picture: its boxes (no title tube light) */
+#if SM_PSP_LOG
+      GlowLog(2, srow0);
+#endif
+      return g_glow_ux1 > g_glow_ux0 && g_glow_uy1 > g_glow_uy0;
+    }
     {  /* the title screen: the tube light's Mode 7 pixels (no sprites, lights or boxes of the scene copy) */
       PspGlowM7Mask tk[kGlowMaskMax];
       GlowAddM7Masks(tk, g_glow_ok ? PspGlow_ListTitleM7Masks(tk, kGlowMaskMax) : 0, srow0, kGlowMaskDim);
@@ -7192,6 +7272,7 @@ static bool GlowCollect(int srow0, bool ge_scene) {
 #if SM_PSP_GE_GLOW_SRC & 8
   {
     const int kind = GlowBlastKind();  /* first: the shape's bands get their boxes before anything else can fill the list */
+    g_glow_blast_kind = kind;
     if (kind != kBlastNone)
       GlowAddBlast(srow0, kind);
   }
@@ -7386,6 +7467,16 @@ static bool GlowCollect(int srow0, bool ge_scene) {
   const bool found = g_glow_ux1 > g_glow_ux0 && g_glow_uy1 > g_glow_uy0;
 #if SM_PSP_LOG
   GlowLog(found ? 2 : 1, srow0);
+#if SM_PSP_GE_GLOW_SRC & 8
+  if (g_glow_blast_kind != kBlastNone) {  /* what the sprites do while a blast is up (a room whose eyes / faces do not glow during the beam) */
+    static unsigned nbl;
+    if (nbl < 40 && (g_frame & 31u) == 0) {
+      nbl++;
+      PspLog("glow: blast frame kind=%d spr=%d hit=%d obj=%d ge_scene=%d lost=%d boxes=%d room=%04x f=%u", g_glow_blast_kind, g_glow_obj_n, g_glow_nhit,
+             (int)g_glow_obj, (int)ge_scene, (int)g_glow_geom_lost, g_glow_nbox, (unsigned)GameRam16(0x79B), (unsigned)g_frame);
+    }
+  }
+#endif
 #endif
   return found;
 }
@@ -7576,7 +7667,7 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
   const int nvq = 2 * COMPOSE_STRIPS(kGlowW1);
   TileVert *tv = sceGuGetMemory((int)((nvb + nvq + 4 * 2 * COMPOSE_STRIPS(kGlowW2) + 4 * 2 * COMPOSE_STRIPS(kGlowW3) + 4 * kStrips + 4 + 8 * kStrips) *
                                       sizeof(TileVert)));
-  ColorVert *cv = sceGuGetMemory((int)((8 + 2 * kGlowMaxBoxes) * sizeof(ColorVert)));  /* + the boxes' threshold / gain quads */
+  ColorVert *cv = sceGuGetMemory((int)((8 + 4 * kGlowMaxBoxes) * sizeof(ColorVert)));  /* + the boxes' threshold / gain quads, and their inside's attenuation quads */
   TileVert *vb = tv, *vq = vb + nvb, *v2 = vq + nvq, *v3 = v2 + 4 * 2 * COMPOSE_STRIPS(kGlowW2), *vc = v3 + 4 * 2 * COMPOSE_STRIPS(kGlowW3);
   g_glow_vc = vc;
   const uint32_t thr = 0xff000000u | (uint32_t)kThr * 0x010101u;
@@ -7720,13 +7811,23 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
       const GlowBox *bx = &g_glow_box[b];
       const GlowCls *cl = &kGlowCls[bx->cls];
       const int sc = cl->gain * 255 / gmax, sub = cl->thr * sc / 255;
-      if (sc >= 255 && sub == 0)
-        continue;
-      ColorVert *q = cv + 8 + 2 * b;
-      q[0] = (ColorVert){0xff000000u | (uint32_t)sub * 0x010101u, (int16_t)(kLeft + bx->x0), (int16_t)(kTop + bx->y0), 0};
-      q[1] = (ColorVert){0xff000000u | (uint32_t)sub * 0x010101u, (int16_t)(kLeft + bx->x1), (int16_t)(kTop + bx->y1), 0};
-      sceGuBlendFunc(GU_REVERSE_SUBTRACT, GU_FIX, GU_FIX, 0x00ffffffu, (uint32_t)sc * 0x010101u);
-      GeDraw(kVtColor, 2, q);
+      if (sc < 255 || sub != 0) {
+        ColorVert *q = cv + 8 + 2 * b;
+        q[0] = (ColorVert){0xff000000u | (uint32_t)sub * 0x010101u, (int16_t)(kLeft + bx->x0), (int16_t)(kTop + bx->y0), 0};
+        q[1] = (ColorVert){0xff000000u | (uint32_t)sub * 0x010101u, (int16_t)(kLeft + bx->x1), (int16_t)(kTop + bx->y1), 0};
+        sceGuBlendFunc(GU_REVERSE_SUBTRACT, GU_FIX, GU_FIX, 0x00ffffffu, (uint32_t)sc * 0x010101u);
+        GeDraw(kVtColor, 2, q);
+      }
+      /* the inside (the sampled rectangle) of a soft-edged blast is weaker than its margin: scaled again, dst * att (the class's quad above has been applied to it once) */
+      if (g_glow_boxmask[b] == -2 && g_glow_boxatt[b] < 255) {
+        const int gx = g_glow_boxgx[b], gy = g_glow_boxgy[b];
+        const int ix = bx->x1 - bx->x0 > 2 * gx ? gx : 0, iy = bx->y1 - bx->y0 > 2 * gy ? gy : 0;
+        ColorVert *qa = cv + 8 + 2 * kGlowMaxBoxes + 2 * b;
+        qa[0] = (ColorVert){0xff000000u, (int16_t)(kLeft + bx->x0 + ix), (int16_t)(kTop + bx->y0 + iy), 0};
+        qa[1] = (ColorVert){0xff000000u, (int16_t)(kLeft + bx->x1 - ix), (int16_t)(kTop + bx->y1 - iy), 0};
+        sceGuBlendFunc(GU_REVERSE_SUBTRACT, GU_FIX, GU_FIX, 0x00ffffffu, (uint32_t)g_glow_boxatt[b] * 0x010101u);
+        GeDraw(kVtColor, 2, qa);
+      }
     }
   }
   /* 1. bright pass: half resolution */
@@ -8684,8 +8785,8 @@ static uint32_t ComposeBytesBound(uint32_t *mem_out, uint32_t *calls_out) {
   }
   if (!glow_built && (GlowStateOk() || GlowCineBoomOn() || GlowTitleOn())) {  /* worst case of GlowPrep + ComposeGlowAdd: the box list is only known inside ComposeDraw */
     mem += GuMem((uint32_t)(kGlowMaxBoxes * 2 * COMPOSE_STRIPS(kGameWidth) + 2 * COMPOSE_STRIPS(kGlowW1) + 4 * 2 * COMPOSE_STRIPS(kGlowW2) +
-                            4 * 2 * COMPOSE_STRIPS(kGlowW3) + 4 * kComposeStrips + 4 + 8 * kComposeStrips) * sizeof(TileVert)) + GuMem((8 + 2 * kGlowMaxBoxes) * sizeof(ColorVert));
-    calls += kGlowCalls + 3u * kGlowMaxBoxes + 8u;  /* + a blend function and a draw per box's class quad; + the lightning's four halo draws, a wrap, a blend function */
+                            4 * 2 * COMPOSE_STRIPS(kGlowW3) + 4 * kComposeStrips + 4 + 8 * kComposeStrips) * sizeof(TileVert)) + GuMem((8 + 4 * kGlowMaxBoxes) * sizeof(ColorVert));
+    calls += kGlowCalls + 6u * kGlowMaxBoxes + 8u;  /* + a blend function and a draw per box's class quad; + the lightning's four halo draws, a wrap, a blend function */
 #if SM_PSP_GE_GLOW_SRC & 1
     calls += 6u * (uint32_t)(g_nobjrec + g_nsobjrec) + 2u;  /* GlowDrawSprites: per sprite clut mode, clut load, texture mode, texture image, draw; + the subscreen's depth function twice */
 #endif
