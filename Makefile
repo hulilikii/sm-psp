@@ -27,7 +27,7 @@ PSP_GE_WIN ?= 1
 PSP_GE_SMOOTH_TINT ?= 0
 # PSP_GE_GLOW=1 (experimental, not verified on hardware; off by default, so the original picture is the default): light spreads from
 # selected parts of the picture only. GE only: the emitters (PSP_GE_GLOW_SRC, mask: 1 = sprites, redrawn where they are visible; 2 = door
-# caps; 4 = lava / acid, rain lightning and Wrecked Ship BG lamps) are drawn into a scratch image, then a half-resolution bright pass
+# caps; 4 = lava / acid, rain lightning and Wrecked Ship BG lamps; 8 = the power bomb / crystal flash / Morph Ball Eye beam circles) are drawn into a scratch image, then a half-resolution bright pass
 # (threshold PSP_GE_GLOW_THRESH, 0..254 per channel), two blur stages and additive passes in the composition list, scissored to the
 # emitters; about 86 KB of eDRAM. PSP_GE_GLOW_GAIN: percent, 1..400 (both are the defaults of the classes in src/psp/psp_glow_classes.h, which set them per thing: sprites, each kind of door, shutters, ...). PSP_GE_GLOW_CORE: percent of the half-resolution emitter image
 # added back at screen resolution (0 = off). Only in main gameplay: no glow in the pause screens, the intro or menus. Works with
@@ -46,7 +46,7 @@ PSP_GE_SMOOTH_TINT ?= 0
 PSP_GE_GLOW ?= 0
 PSP_GE_GLOW_THRESH ?= 144
 PSP_GE_GLOW_GAIN ?= 300
-PSP_GE_GLOW_SRC ?= 7
+PSP_GE_GLOW_SRC ?= 15
 PSP_GE_HAZE_LIGHT ?= 0
 PSP_GE_HAZE_LIGHT_GAIN ?= 100
 PSP_GE_HAZE_GLOW ?= 0

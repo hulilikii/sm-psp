@@ -732,6 +732,12 @@ static bool PspGlow_EnemyInRoom(uint32 init) {
   return false;
 }
 
+// The Morph Ball Eye's beam ($88:E8D9 spawns its HDMA object, which holds the layer blending config at $10 while the beam lives: $88:E917, E9E6, EA3C, EACB)
+// and the eye ($A8:9058) is in the room. Only gates the glow: the beam's window rows themselves come from the renderer's line snapshots.
+bool PspGlow_MorphBallEyeBeamOn(void) {
+  return (fx_layer_blending_config_c & 0xFF) == 0x10 && PspGlow_EnemyInRoom((uint32)fnMorphBallEye_Init);
+}
+
 // A "Samus loading" palette FX object ($8D:E1F4 / E1F8 / E1FC: power / varia / gravity suit) is alive: Samus is coming back from a save.
 static bool PspGlow_SamusLoading(void) {
   for (int i = 0; i < 8; i++) {

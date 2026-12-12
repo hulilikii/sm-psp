@@ -103,13 +103,13 @@
 #define SM_PSP_GE_GLOW_GAIN 300
 #endif
 #ifndef SM_PSP_GE_GLOW_SRC
-#define SM_PSP_GE_GLOW_SRC 7
+#define SM_PSP_GE_GLOW_SRC 15
 #endif
 #if SM_PSP_GE_GLOW_THRESH < 0 || SM_PSP_GE_GLOW_THRESH > 254 || SM_PSP_GE_GLOW_GAIN < 1 || SM_PSP_GE_GLOW_GAIN > 400
 #error "SM_PSP_GE_GLOW_THRESH is 0..254, SM_PSP_GE_GLOW_GAIN 1..400"
 #endif
-#if SM_PSP_GE_GLOW_SRC < 0 || SM_PSP_GE_GLOW_SRC > 7
-#error "SM_PSP_GE_GLOW_SRC is a mask of 1 (sprites), 2 (doors), 4 (environment)"
+#if SM_PSP_GE_GLOW_SRC < 0 || SM_PSP_GE_GLOW_SRC > 15
+#error "SM_PSP_GE_GLOW_SRC is a mask of 1 (sprites), 2 (doors), 4 (environment), 8 (blast circles)"
 #endif
 /* Ceres haze light (PSP_GE_HAZE_LIGHT=1, SM_PSP_GE_HAZE_LIGHT in psp_renderer.h): the game no longer writes the haze colour gradient
  * (sm_88.c); ComposeHazeLight adds the gradient it would have written as one smooth GE ramp instead. GAIN: percent of the default strength. */
@@ -6462,6 +6462,50 @@ static void GlowAddElevator(int x, int y, int srow0) {
   }
 }
 
+#if SM_PSP_GE_GLOW_SRC & 8
+/* The blast circles (psp_glow_classes.h, BLAST): the power bomb ($88:8AA4: pre-explosion, explosion, afterglow), the crystal flash ($88:A2A6, the same
+ * HDMA objects) and the Morph Ball Eye's beam ($88:E8D9). Each is an HDMA window over BG3 on the subscreen (window 2 for the bombs, W34SEL 8, TSW 4; window
+ * 1 for the beam, $88:80B8) with the fixed colour COLDATA added where BG3 is hidden: yellow, then white. The renderer's line snapshots already hold that
+ * window per row (LineSnap.subfix with bit 15, BgSnap.sm == 2: BG3 hidden inside [sl, sr]), so the circle is read from them, not recomputed from the
+ * game's tables, and the scene copy inside it (the picture after the colour math) is the emitter. One box per band of rows: its extent is the union of the
+ * band's spans. The X-ray visor and the rainbow beam use the same registers and are not asked for: the game state gates this (GlowBlastOn). */
+enum { kGlowBlastBand = 10 };  /* rows per box: at most 23 of the kGlowMaxBoxes */
+static bool GlowBlastOn(void) {
+  return (GameRam16(0x592) & 0x8000u) != 0 || PspGlow_MorphBallEyeBeamOn();  /* power_bomb_explosion_status: set from the spawn to the end of the afterglow */
+}
+static void GlowAddBlast(int srow0) {
+  int nb = 0, rows = 0;
+  const int rend = g_line_count < kSrcRows ? g_line_count : kSrcRows;
+  for (int r0 = 0; r0 < rend; r0 += kGlowBlastBand) {
+    const int r1 = r0 + kGlowBlastBand < rend ? r0 + kGlowBlastBand : rend;
+    int x0 = kGameWidth, x1 = 0, ya = -1, yb = 0;
+    for (int r = r0; r < r1; r++) {
+      const LineSnap *ls = &g_lines[r];
+      const BgSnap *b = &ls->bg[2];
+      if (!(ls->subfix & 0x8000u) || b->sm != 2 || b->sl > b->sr)
+        continue;
+      x0 = b->sl < x0 ? b->sl : x0;
+      x1 = b->sr + 1 > x1 ? b->sr + 1 : x1;
+      ya = ya < 0 ? r : ya;
+      yb = r + 1;
+      rows++;
+    }
+    if (ya < 0 || x1 - x0 < 2)
+      continue;
+    const int before = g_glow_nbox;
+    GlowAddBox(x0, ya, x1, yb, srow0, PSP_GLOW_BLAST);
+    nb += g_glow_nbox > before;
+  }
+#if SM_PSP_LOG
+  static unsigned nlog;
+  if (nlog < 40 && (g_frame & 15u) == 0) {
+    nlog++;
+    PspLog("glow: blast status=%04x fx=%04x boxes=%d rows=%d f=%u", (unsigned)GameRam16(0x592), (unsigned)GameRam16(0x1986), nb, rows, (unsigned)g_frame);
+  }
+#endif
+}
+#endif
+
 /* A palette entry as a light: transparent unless it is coloured (max - min of its channels >= SM_PSP_GE_GLOW_SAT: pink, yellow, green,
  * blue lights; not grey metal, black or white), then scaled so its strongest channel is 255 (the hue kept, so a dim lamp passes the
  * bright pass). Entries are ABGR 8888; alpha 0 is transparent. */
@@ -7018,6 +7062,10 @@ static bool GlowCollect(int srow0, bool ge_scene) {
   const int cx = (int)GameRam16(0x911), cy = (int)GameRam16(0x915);  /* layer 1 position: level pixel of picture column / row 0 */
   (void)cx;
   (void)cy;
+#if SM_PSP_GE_GLOW_SRC & 8
+  if (GlowBlastOn())  /* first: the circle's bands get their boxes before anything else can fill the list */
+    GlowAddBlast(srow0);
+#endif
 #if SM_PSP_GE_GLOW_SRC & 2
   {
     PspGlowBox db[kGlowDoorMax];
