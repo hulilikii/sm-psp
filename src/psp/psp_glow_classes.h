@@ -74,7 +74,7 @@ GLOW_CLASS(DOOR_LIGHT, GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN
 GLOW_CLASS(STATION,    GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(MAP_STATION,GLOW_K_LIGHTS, 120, 150) // Map station: subdued glow
 GLOW_CLASS(GATE,       GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
-GLOW_CLASS(SPR_BEAM,   GLOW_K_ALL,    0, 250)
+GLOW_CLASS(SPR_BEAM,   GLOW_K_ALL,    0, 300)
 GLOW_CLASS(SPR_ABILITY, GLOW_K_ALL,   SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(SPR_FLASH,  GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(ITEM,       GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
@@ -98,7 +98,7 @@ GLOW_CLASS(WRECKED_SPARK,  GLOW_K_ALL, 0, 300)  // Wrecked Ship sparks, falling 
 GLOW_CLASS(BRINSTAR_SPORES_BG, GLOW_K_ALL, 0, 250)  // BG palette 7 colours 1..3; follows the original palette pulse
 GLOW_CLASS(BEACON_BG, GLOW_K_ALL, 64, 300)  // the beacon lights: the Ceres beacon's strength (CERES_BEACON); its dim steps (red 80..128) still light, and fade with the pulse. Must stay below class 32 (a BG light class)
 GLOW_CLASS(TOURIAN_BG, GLOW_K_ALL, 0, 200)  // Tourian red background lights: low gain, follows the original palette animation
-GLOW_CLASS(KOMA, GLOW_K_BOOST, 248, 400)  // Koma face-block / Morph Ball Eye inner glow: animated OBJ palette colours 9..12, each scaled so its brightest level (248) is full: the pulse and hue kept, the dim steps of the cycle visible, the most gain (these are a few pixels, the blur dilutes them)
+GLOW_CLASS(KOMA, GLOW_K_BOOST, 248, 250)  // Koma face-block / Morph Ball Eye inner glow: animated OBJ palette colours 9..12, 
 GLOW_CLASS(ENEMY_BODY, GLOW_K_ALL, 0, 115)  // enemy bodies / large parts: the same as the beam shots (SPR_BEAM); lower the gain here if they are too strong
 GLOW_CLASS(ENEMY_FIRE, GLOW_K_ALL, 64, 300)  // fire of enemies: the hot colours at the most gain, the dark reds and browns below the threshold (the lava has its own, softer class)
 GLOW_CLASS(ENEMY_FIRE_SOFT, GLOW_K_ALL, 32, 160)  // Kago: hue kept (no lift toward white: not GLOW_K_HOT), well under the lava's gain
@@ -111,4 +111,4 @@ GLOW_CLASS(BLAST_BEAM, GLOW_K_ALL, 80, 75)  // Morph Ball Eye beam: BLAST's thre
 GLOW_CLASS(BLAST_MB, GLOW_K_ALL, 80, 200)  // Mother Brain's rainbow beam: two thirds of BLAST's gain
 GLOW_CLASS(BLAST_CRYSTAL, GLOW_K_ALL, 80, 90)  // crystal flash, inside the circle: about BLAST_BEAM's strength
 GLOW_CLASS(BLAST_BEAM_EDGE, GLOW_K_ALL, 80, 150)  // the Eye beam's margin (twice its inside): the soft edge
-GLOW_CLASS(ENDING_BOOM, GLOW_K_ALL, 96, 200)  // the ending's Zebes explosion scenes: whole picture, only what is brig
+GLOW_CLASS(ENDING_BOOM, GLOW_K_ALL, 96, 200)  // the ending's Zebes explosion scenes: whole picture
