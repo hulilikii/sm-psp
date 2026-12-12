@@ -99,15 +99,16 @@ void LoadXrayBlocks(void) {  // 0x84831A
   for (int i = 78; i >= 0; i -= 2) {
     int v1 = i >> 1;
     if (plm_header_ptr[v1] >= FUNC16(PlmPreInstr_GotoLinkIfTriggered)) {
-      uint16 k = i;
-      uint16 v2 = item_bit_array[PrepareBitAccess(plm_room_arguments[v1])];
-      i = k;
-      if ((bitmask & v2) == 0) {
-        CalculatePlmBlockCoords(k);
-        const uint8 *v3 = RomPtr_84(kXrayBlockDrawingInstrs[plm_variables[k >> 1] >> 1]);
-        LoadBlockToXrayTilemap(GET_WORD(v3 + 2) & 0xFFF, plm_x_block, plm_y_block);
-        i = k;
+      uint16 arg = plm_room_arguments[v1];
+      // $84:8331 bugfix: a negative room argument (respawning PLM) has no item bit; draw it without the lookup.
+      if ((arg & 0x8000) == 0) {
+        uint16 idx = PrepareBitAccess(arg);
+        if (item_bit_array[idx] & bitmask)
+          continue;
       }
+      CalculatePlmBlockCoords(i);
+      const uint8 *v3 = RomPtr_84(kXrayBlockDrawingInstrs[plm_variables[v1] >> 1]);
+      LoadBlockToXrayTilemap(GET_WORD(v3 + 2) & 0xFFF, plm_x_block, plm_y_block);
     }
   }
   RoomDefRoomstate *RS = get_RoomDefRoomstate(roomdefroomstate_ptr);

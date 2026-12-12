@@ -1502,8 +1502,9 @@ LABEL_11:;
     samus_y_speed = kSamus_InitJump_Speed_Y[v1];
   }
   if ((equipped_items & 0x2000) != 0) {
-    samus_y_subspeed += samus_x_extra_run_subspeed;
-    samus_y_speed += samus_x_extra_run_speed >> 1;
+    // $90:9927 bugfix: add half of the 16.16 X extra run speed, carrying from subspeed into speed.
+    AddToHiLo(&samus_y_speed, &samus_y_subspeed,
+              __PAIR32__(samus_x_extra_run_speed, samus_x_extra_run_subspeed) >> 1);
   }
   grapple_walljump_timer = 0;
   reached_ceres_elevator_fade_timer = 0;

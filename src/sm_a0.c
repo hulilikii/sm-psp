@@ -2197,11 +2197,9 @@ void EnemySamusCollHandler_Multibox(void) {  // 0xA09A5A
   if (touch_ai == FUNC16(nullsub_170) || touch_ai == FUNC16(nullsub_169))
     return;
 
-  if (samus_contact_damage_index) {
-    samus_invincibility_timer = 0;
-  } else if (samus_invincibility_timer) {
+  // $A0:9A90 bugfix: contact damage skips the i-frame check but no longer clears the timer.
+  if (!samus_contact_damage_index && samus_invincibility_timer)
     return;
-  }
   if (!sign16(E->spritemap_pointer))
     return;
 
@@ -2425,9 +2423,8 @@ void EnemySamusCollHandler(void) {  // 0xA0A07A
   enemy_processing_stage = 9;
   if (!E->spritemap_pointer)
     return;
-  if (samus_contact_damage_index) {
-    samus_invincibility_timer = 0;
-  } else if (samus_invincibility_timer) {
+  // $A0:A096 bugfix: contact damage skips the i-frame check but no longer clears the timer.
+  if (!samus_contact_damage_index && samus_invincibility_timer) {
     if (E->enemy_ptr != addr_kEnemyDef_DAFF)
       return;
     uint16 some_flag = gEnemySpawnData(cur_enemy_index)->some_flag;

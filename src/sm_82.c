@@ -2958,7 +2958,7 @@ uint16 EquipmentScreenMoveLowerOnSuitsMisc(uint16 v0) {  // 0x82B4B7
 
   while ((kEquipmentBitmasks_Suits[v0 >> 1] & collected_items) == 0) {
     v0 += 2;
-    if ((int16)(v0 - 10) >= 0)
+    if ((int16)(v0 - 12) >= 0)  // $82:B4C4 bugfix: 12, so Screw Attack is searched
       return -1;
   }
   QueueSfx1_Max6(0x37);
