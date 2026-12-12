@@ -239,7 +239,7 @@ GLOW_ENEMY_SPRITE(fnNuclearWaffle_Init,            0, 0xFFFEu, PSP_GLOW_ENEMY_FI
 GLOW_ENEMY_SPRITE(fnBouncingGoofball_Init,         0, 0xFFFEu, PSP_GLOW_ENEMY_BODY)  // boyon ($CEBF)
 GLOW_ENEMY_SPRITE(fnNorfairErraticFireball_Init,   0, 0xFFFEu, PSP_GLOW_ENEMY_FIRE_SOFT)  // multiviola ($D1BF)
 GLOW_ENEMY_SPRITE(fnNorfairSlowFireball_Init,      0, 0xFFFEu, PSP_GLOW_ENEMY_FIRE_SOFT)  // viola ($DABF)
-GLOW_ENEMY_ID_SPRITE(0xD13F,                       0, 0x01FEu, PSP_GLOW_ENEMY_BODY)  // mella ($D13F; mellow $D0FF and memu $D17F share its init, so by ID): colours 1..8
+GLOW_ENEMY_ID_SPRITE(0xD13F,                       0, 0x01FEu, PSP_GLOW_ENEMY_FIRE)  // mella ($D13F; mellow $D0FF and memu $D17F share its init, so by ID): colours 1..8
 GLOW_ENEMY_SPRITE(fnMochtroid_Init,                0, 0x1FFEu, PSP_GLOW_ENEMY_BODY)  // mochtroid ($D8FF): colours 1..C
 GLOW_ENEMY_SPRITE(fnMetroid_Init,                  0, 0xE3FEu, PSP_GLOW_ENEMY_BODY)  // Metroid ($DD7F): all but colours A..C
 GLOW_ENEMY_SPRITE(fnShitroid_Init,                 0, 0x01FEu, PSP_GLOW_ENEMY_BODY)  // Shitroid ($EEBF): colours 1..8
