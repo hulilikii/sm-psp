@@ -43,11 +43,11 @@ PSP_GE_SMOOTH_TINT ?= 0
 # PSP_GE_FOG=1: the fog rooms (FX type fog) and Bomb Torizo's haze get a GE-drawn two-layer cloud overlay (PSP_GE_FOG_ALPHA percent at its
 # densest) instead of the game's BG3 clouds, which are hidden there (a presentation change only; software-PPU frames then show no fog).
 # Frames drawn by the software PPU show no haze with it. PSP_GE_HAZE_LIGHT_GAIN: percent of the default strength.
-PSP_GE_GLOW ?= 0
+PSP_GE_GLOW ?= 1
 PSP_GE_GLOW_THRESH ?= 144
 PSP_GE_GLOW_GAIN ?= 300
 PSP_GE_GLOW_SRC ?= 15
-PSP_GE_HAZE_LIGHT ?= 0
+PSP_GE_HAZE_LIGHT ?= 1
 PSP_GE_HAZE_LIGHT_GAIN ?= 100
 PSP_GE_HAZE_GLOW ?= 0
 PSP_GE_GLOW_CORE ?= 35
@@ -55,7 +55,7 @@ PSP_GE_GLOW_SAT ?= 72
 PSP_GE_HAZE_PULSE ?= 106
 PSP_GE_DITHER ?= 50
 PSP_GE_GLOW_DITHER ?= 0
-PSP_GE_FOG ?= 0
+PSP_GE_FOG ?= 1
 PSP_GE_FOG_ALPHA ?= 45
 PSP_VTX_POOL ?= 0
 # PSP_TRIPLE=1: three frame buffers. Below 60 fps the vblank wait is skipped, so the next frame must not draw into the buffer still on screen. 0: libgu double buffering.

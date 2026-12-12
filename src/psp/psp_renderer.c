@@ -89,7 +89,7 @@
  * the picture, made by the GE in the composition list (GlowPrep / ComposeGlowAdd), with no CPU pixel work. What emits (GlowCollect):
  * SM_PSP_GE_GLOW_SRC bit 0 = sprites (Samus, shots, enemies: their own visible pixels, found by redrawing them with the depth test
  * EQUAL, so what a foreground tile hides does not emit), bit 1 = door caps (their exact blocks), bit 2 = environment (lava / acid
- * layer-3 pixels; rain lightning; Wrecked Ship BG palette-4 colours C/D while their palette FX is active). Room tiles, pause screens and
+ * layer-3 pixels; rain lightning; Wrecked Ship, Brinstar and Tourian BG lights while their palette FX is active). Room tiles, pause screens and
  * the intro never emit.
  * THRESH: per channel level (0..254) below which a pixel does not emit; GAIN: percent of emitted light that is spread (1..400;
  * 100 = as bright as the source above THRESH). Works with PSP_ASYNC 0, 1 and 2 (ComposeBytesBound counts its commands). */
@@ -6302,6 +6302,7 @@ enum { kGlowLtMax = 18, kGlowListMax = 12 };
 #endif
 static GlowBox g_glow_lt[kGlowLtMax];
 CASSERT(PSP_GLOW_BEACON_BG < 32);  /* a light class is a bit of GlowBuildClasses' 32-bit mask */
+CASSERT(PSP_GLOW_TOURIAN_BG < 32);
 static int g_glow_nlt;
 /* The sprite whitelist (psp_glow_list.h, GLOW_SPRITE / GLOW_ENEMY_SPRITE): a sprite (an OAM entry) glows when its palette and its first
  * tile match a rule, and then only the palette colours of the rule's mask. The first matching rule wins. */
@@ -6434,6 +6435,19 @@ static bool GlowBeaconOn(void) {
       return true;
   }
   return false;
+}
+
+/* Normal Tourian's red background animation is palette FX $8D:F7A1.
+ * Escape uses separate FX objects; explicitly exclude them so the normal
+ * Tourian glow cannot be enabled during the escape sequence. */
+static bool GlowTourianBackgroundOn(void) {
+  bool tourian = false, escape = false;
+  for (int i = 0; i < 8; i++) {
+    const unsigned id = GameRam16(0x1E7D + 2 * i);
+    tourian |= id == 0xF7A1u;
+    escape |= id == 0xFFD5u || id == 0xFFCDu || id == 0xFFD1u;
+  }
+  return tourian && !escape;
 }
 
 static void GlowBBox(int x0, int y0, int x1, int y1, int srow0) {
@@ -6663,6 +6677,15 @@ static void GlowBuildClasses(unsigned mask, int gmax) {
         for (int j = 0; j < 16; j++) {
           g_clutobjv[k][pal][j] = 0;
           if (pal != 7 || j < 1 || j > 3)
+            g_clut4v[k][pal][j] = 0;
+        }
+        for (int j = 0; j < 8; j++)
+          g_clut2v[k][pal][j] = 0;
+      }
+      else if (k == PSP_GLOW_TOURIAN_BG) {  /* BG palette 7 colours 4 and 8..E only; never OBJ or 2bpp */
+        for (int j = 0; j < 16; j++) {
+          g_clutobjv[k][pal][j] = 0;
+          if (pal != 7 || (j != 4 && (j < 8 || j > 14)))
             g_clut4v[k][pal][j] = 0;
         }
         for (int j = 0; j < 8; j++)
@@ -7182,6 +7205,8 @@ static bool GlowCollect(int srow0, bool ge_scene) {
       GlowAddLight(0, srow0, kGameWidth, kSrcRows, srow0, PSP_GLOW_BRINSTAR_SPORES_BG);
     if (ge_scene && GlowBeaconOn())
       GlowAddLight(0, srow0, kGameWidth, kSrcRows, srow0, PSP_GLOW_BEACON_BG);
+    if (ge_scene && GlowTourianBackgroundOn())
+      GlowAddLight(0, srow0, kGameWidth, kSrcRows, srow0, PSP_GLOW_TOURIAN_BG);
     const unsigned fx = GameRam16(0x196E), surf = GameRam16(0x1962);  /* fx_type, lava_acid_y_pos */
     if (fx == 0x0A) {  /* rain: only the lightning's own pixels, only while it strikes (redrawn from the GE scene, like the lights) */
       if (ge_scene && GlowLightningOn()) {
@@ -7572,7 +7597,8 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
           if (g_nobjseg > 0 && bx->cls != PSP_GLOW_RAIN &&
             bx->cls != PSP_GLOW_WRECKED_SHIP_BG &&
             bx->cls != PSP_GLOW_BRINSTAR_SPORES_BG &&
-            bx->cls != PSP_GLOW_BEACON_BG)  /* these classes emit BG only */
+            bx->cls != PSP_GLOW_BEACON_BG &&
+            bx->cls != PSP_GLOW_TOURIAN_BG)  /* these classes emit BG only */
           DrawObjSegs(g_objseg, g_nobjseg, g_objbase, kClutBright, false, 0);
       }
       g_clut_var = 0;
@@ -8584,6 +8610,7 @@ static uint32_t GlowLightsBound(void) {
   n += GlowWreckedShipLightsOn();
   n += GlowBrinstarSporesOn();
   n += GlowBeaconOn();
+  n += GlowTourianBackgroundOn();
   n += GameRam16(0x196E) == 0x0A;
 #endif
   return n < (uint32_t)kGlowLtMax ? n : (uint32_t)kGlowLtMax;

@@ -52,6 +52,7 @@
 //   BRINSTAR_SPORES_BG Green Brinstar and Spore Spawn's animated blue background spores.
 //   BEACON_BG   the flashing orange beacon lights of the Statues Hallway (and the same beacon in the rooms that share it): BG palette 7 colours
 //               1..3 and Dh while the "beacon flashing" palette FX ($8D:F781) runs. The glow follows the palette's pulse: dim, bright, dim.
+//   TOURIAN_BG  Tourian's animated red background lights (BG palette 7 colours 4 and 8..E), while palette FX $8D:F7A1 runs.
 //   ENEMY_BODY  enemy bodies and large coloured parts (psp_glow_list.h): every pixel of the listed colours glows, as for the beam shots.
 //   ENEMY_FIRE  fire of Norfair's enemies (their orange / red parts, trails, fireballs): glows like the lava (LAVA): hue kept, dark shades dropped.
 //   ENEMY_FIRE_SOFT  the same for a large fire-coloured body (Kago): a lower gain, so it does not outshine its surroundings.
@@ -91,6 +92,7 @@ GLOW_CLASS(WRECKED_SHIP_BG, GLOW_K_ALL, 0, 200)  // BG palette 4 colours C/D whi
 GLOW_CLASS(WRECKED_SPARK,  GLOW_K_ALL, 0, 300)  // Wrecked Ship sparks, falling projectiles and their trail
 GLOW_CLASS(BRINSTAR_SPORES_BG, GLOW_K_ALL, 0, 250)  // BG palette 7 colours 1..3; follows the original palette pulse
 GLOW_CLASS(BEACON_BG, GLOW_K_ALL, 64, 300)  // the beacon lights: the Ceres beacon's strength (CERES_BEACON); its dim steps (red 80..128) still light, and fade with the pulse. Must stay below class 32 (a BG light class)
+GLOW_CLASS(TOURIAN_BG, GLOW_K_ALL, 0, 120)  // Tourian red background lights: low gain, follows the original palette animation
 GLOW_CLASS(KOMA, GLOW_K_ALL, 0, 225)  // Koma face-block inner glow: animated OBJ palette colours 9..12
 GLOW_CLASS(ENEMY_BODY, GLOW_K_ALL, 0, 250)  // enemy bodies / large parts: the same as the beam shots (SPR_BEAM); lower the gain here if they are too strong
 GLOW_CLASS(ENEMY_FIRE, GLOW_K_ALL, 64, 300)  // fire of enemies: the hot colours at the most gain, the dark reds and browns below the threshold (the lava has its own, softer class)
