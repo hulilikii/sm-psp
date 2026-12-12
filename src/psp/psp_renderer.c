@@ -6301,6 +6301,7 @@ enum { kGlowLtMax = 18, kGlowListMax = 12 };
 #error "SM_PSP_GE_GLOW_SAT must be 0..255"
 #endif
 static GlowBox g_glow_lt[kGlowLtMax];
+CASSERT(PSP_GLOW_BEACON_BG < 32);  /* a light class is a bit of GlowBuildClasses' 32-bit mask */
 static int g_glow_nlt;
 /* The sprite whitelist (psp_glow_list.h, GLOW_SPRITE / GLOW_ENEMY_SPRITE): a sprite (an OAM entry) glows when its palette and its first
  * tile match a rule, and then only the palette colours of the rule's mask. The first matching rule wins. */
@@ -6419,6 +6420,17 @@ static bool GlowBrinstarSporesOn(void) {
   for (int i = 0; i < 8; i++) {
     const unsigned id = GameRam16(0x1E7D + 2 * i);
     if (id == 0xF775u || id == 0xF779u)
+      return true;
+  }
+  return false;
+}
+
+/* The flashing beacon lights (the Statues Hallway, and the same beacon in red Brinstar's mainstreet, its Crateria elevator and the first three rooms
+ * of Kraid's lair) are the BG1/2 palette FX object $8D:F781: it rewrites BG palette 7 colours 1..3 and Dh in six steps, bright to dim. Its live
+ * CGRAM values are what the glow is drawn from; no game state or palette is changed here. */
+static bool GlowBeaconOn(void) {
+  for (int i = 0; i < 8; i++) {
+    if (GameRam16(0x1E7D + 2 * i) == 0xF781u)
       return true;
   }
   return false;
@@ -6633,6 +6645,15 @@ static void GlowBuildClasses(unsigned mask, int gmax) {
         for (int j = 0; j < 16; j++) {
           g_clutobjv[k][pal][j] = 0;
           if (pal != 4 || (j != 12 && j != 13))
+            g_clut4v[k][pal][j] = 0;
+        }
+        for (int j = 0; j < 8; j++)
+          g_clut2v[k][pal][j] = 0;
+      }
+      else if (k == PSP_GLOW_BEACON_BG) {  /* only BG palette 7 colours 1..3 and Dh (the beacon's); never OBJ or 2bpp */
+        for (int j = 0; j < 16; j++) {
+          g_clutobjv[k][pal][j] = 0;
+          if (pal != 7 || !(j == 1 || j == 2 || j == 3 || j == 13))
             g_clut4v[k][pal][j] = 0;
         }
         for (int j = 0; j < 8; j++)
@@ -7159,6 +7180,8 @@ static bool GlowCollect(int srow0, bool ge_scene) {
       GlowAddLight(0, srow0, kGameWidth, kSrcRows, srow0, PSP_GLOW_WRECKED_SHIP_BG);
     if (ge_scene && GlowBrinstarSporesOn())
       GlowAddLight(0, srow0, kGameWidth, kSrcRows, srow0, PSP_GLOW_BRINSTAR_SPORES_BG);
+    if (ge_scene && GlowBeaconOn())
+      GlowAddLight(0, srow0, kGameWidth, kSrcRows, srow0, PSP_GLOW_BEACON_BG);
     const unsigned fx = GameRam16(0x196E), surf = GameRam16(0x1962);  /* fx_type, lava_acid_y_pos */
     if (fx == 0x0A) {  /* rain: only the lightning's own pixels, only while it strikes (redrawn from the GE scene, like the lights) */
       if (ge_scene && GlowLightningOn()) {
@@ -7548,7 +7571,8 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
         }
           if (g_nobjseg > 0 && bx->cls != PSP_GLOW_RAIN &&
             bx->cls != PSP_GLOW_WRECKED_SHIP_BG &&
-            bx->cls != PSP_GLOW_BRINSTAR_SPORES_BG)  /* these classes emit BG only */
+            bx->cls != PSP_GLOW_BRINSTAR_SPORES_BG &&
+            bx->cls != PSP_GLOW_BEACON_BG)  /* these classes emit BG only */
           DrawObjSegs(g_objseg, g_nobjseg, g_objbase, kClutBright, false, 0);
       }
       g_clut_var = 0;
@@ -8559,6 +8583,7 @@ static uint32_t GlowLightsBound(void) {
 #if SM_PSP_GE_GLOW_SRC & 4
   n += GlowWreckedShipLightsOn();
   n += GlowBrinstarSporesOn();
+  n += GlowBeaconOn();
   n += GameRam16(0x196E) == 0x0A;
 #endif
   return n < (uint32_t)kGlowLtMax ? n : (uint32_t)kGlowLtMax;

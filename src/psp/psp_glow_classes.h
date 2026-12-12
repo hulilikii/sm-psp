@@ -50,6 +50,8 @@
 //   WRECKED_SHIP_BG the Wrecked Ship's two animated green background-lamp colours.
 //   WRECKED_SPARK the Wrecked Ship spark enemy, its falling projectiles and trail.
 //   BRINSTAR_SPORES_BG Green Brinstar and Spore Spawn's animated blue background spores.
+//   BEACON_BG   the flashing orange beacon lights of the Statues Hallway (and the same beacon in the rooms that share it): BG palette 7 colours
+//               1..3 and Dh while the "beacon flashing" palette FX ($8D:F781) runs. The glow follows the palette's pulse: dim, bright, dim.
 //   ENEMY_BODY  enemy bodies and large coloured parts (psp_glow_list.h): every pixel of the listed colours glows, as for the beam shots.
 //   ENEMY_FIRE  fire of Norfair's enemies (their orange / red parts, trails, fireballs): glows like the lava (LAVA): hue kept, dark shades dropped.
 //   ENEMY_FIRE_SOFT  the same for a large fire-coloured body (Kago): a lower gain, so it does not outshine its surroundings.
@@ -70,7 +72,7 @@ GLOW_CLASS(SPR_BEAM,   GLOW_K_ALL,    0, 300)
 GLOW_CLASS(SPR_ABILITY, GLOW_K_ALL,   SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(SPR_FLASH,  GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(ITEM,       GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
-GLOW_CLASS(SHIP_GREEN, GLOW_K_ALL,    100, 180)  // the cockpit glass: green, about as bright as a blue door cap (green 255 - 100, gain 220: 155 * 220 against a cap's 111 * 300)
+GLOW_CLASS(SHIP_GREEN, GLOW_K_ALL,    100, 225)  // the cockpit glass: green
 GLOW_CLASS(SHIP_RED,   GLOW_K_BOOST,  112, 300)  // the bands: the flashing palette entry ($8D:CA4E, red up to about 115) scaled to full, so it dims in and out with the graphics; the most gain
 GLOW_CLASS(SPR_ENERGY, GLOW_K_TINT,   0, 225)    // the energy drops: purple (a quarter less than the beam shots' 300)
 GLOW_CLASS(ELEVATOR,   GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
@@ -88,6 +90,7 @@ GLOW_CLASS(CERES_PAD_REST, GLOW_K_ALL, 64, 300)  // the platform at rest: the sa
 GLOW_CLASS(WRECKED_SHIP_BG, GLOW_K_ALL, 0, 200)  // BG palette 4 colours C/D while the Wrecked Ship power FX is active
 GLOW_CLASS(WRECKED_SPARK,  GLOW_K_ALL, 0, 300)  // Wrecked Ship sparks, falling projectiles and their trail
 GLOW_CLASS(BRINSTAR_SPORES_BG, GLOW_K_ALL, 0, 250)  // BG palette 7 colours 1..3; follows the original palette pulse
+GLOW_CLASS(BEACON_BG, GLOW_K_ALL, 64, 300)  // the beacon lights: the Ceres beacon's strength (CERES_BEACON); its dim steps (red 80..128) still light, and fade with the pulse. Must stay below class 32 (a BG light class)
 GLOW_CLASS(KOMA, GLOW_K_ALL, 0, 225)  // Koma face-block inner glow: animated OBJ palette colours 9..12
 GLOW_CLASS(ENEMY_BODY, GLOW_K_ALL, 0, 250)  // enemy bodies / large parts: the same as the beam shots (SPR_BEAM); lower the gain here if they are too strong
 GLOW_CLASS(ENEMY_FIRE, GLOW_K_ALL, 64, 300)  // fire of enemies: the hot colours at the most gain, the dark reds and browns below the threshold (the lava has its own, softer class)

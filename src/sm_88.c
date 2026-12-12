@@ -2369,8 +2369,10 @@ void FxTypeFunc_26_TourianEntranceStatue(void) {  // 0x88DB8A
 #if SM_PSP_GE_FOG
 // Statues room ($8F:A66A, "Tourian entrance"): Bomb Torizo's kind of haze, clinging to the floor. Not in the game; the renderer draws it and
 // it changes no game state. Event Ah (set when the statue has sunk and the way to Tourian is open) starts its fade; a room entered after it has none.
+// The room is two screens high but its scroll data ($8F:A697) locks the camera to the top screen until that event, so the haze lies on the
+// top screen's bottom edge (256), not the room's (512), which is never in view.
 static void PspStatuesRoomFog(void) {
-  PspRenderer_SetFog(2, (int)layer1_x_pos, (int)layer1_y_pos, (int)room_height_in_blocks * 16 - (int)layer1_y_pos);
+  PspRenderer_SetFog(2, (int)layer1_x_pos, (int)layer1_y_pos, 256 - (int)layer1_y_pos);
   PspRenderer_SetFogFade(PspEventAHappened());
 }
 #endif
