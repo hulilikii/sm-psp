@@ -3,6 +3,10 @@
 #define GLOW_ENEMY_ID_PAL_FX_SPRITE(id, pal, fx, span, cols, cls)
 #define GLOW_LIST_ID_DEFAULTS_
 #endif
+#ifndef GLOW_ENEMY_SPRITE_TILES
+#define GLOW_ENEMY_SPRITE_TILES(fn, pmask, pvalue, lo, hi, cols, cls)
+#define GLOW_LIST_ENEMY_SPRITE_TILES_DEFAULTS_
+#endif
 // Glow whitelist: what glows beyond the built-in sources (sprites, door caps, lava / acid, rain). Add a line, rebuild; nothing else.
 // It is read by PspGlow_ListBoxes (sm_84.c); an entry only matters while its thing is in the room and in view.
 //
@@ -115,6 +119,9 @@ GLOW_ENEMY_SPRITE(fnCeresRidley_Init, 0x100, (1u << 12) | (1u << 13) | (1u << 14
 GLOW_ENEMY_SPRITE(fnWalkingSpacePirates_Init, 0,     (1u << 13) | (1u << 14) | (1u << 15), PSP_GLOW_SPR_EYE)
 GLOW_ENEMY_SPRITE(fnWallSpacePirates_Init,    0,     (1u << 13) | (1u << 14) | (1u << 15), PSP_GLOW_SPR_EYE)
 GLOW_ENEMY_SPRITE(fnNinjaSpacePirates_Init,   0,     (1u << 13) | (1u << 14) | (1u << 15), PSP_GLOW_SPR_EYE)
+
+//GLOW_ENEMY_SPRITE_TILES(init, pmask, pvalue, lo, hi, colours, class) enemy-relative sprite tiles, only for instances whose parameter_1 matches the mask/value.
+//Tile offsets are relative to that enemy's allocated VRAM tile base.
 
 // Wrecked Ship spark enemy ($A8:E637): its 16 tiles use OBJ colours 1..5. The falling-spark trail is sprite object 30h,
 // whose spritemaps use tiles $107..$10A; it exists only while this enemy species is in the room.
@@ -254,9 +261,10 @@ GLOW_ENEMY_SPRITE(fnLavaquakeRocks_Init,           0, 0x3E00u, PSP_GLOW_ENEMY_FI
 GLOW_ENEMY_SPRITE(fnRinka_Init,                    0, 0x3E00u, PSP_GLOW_ENEMY_FIRE)  // rinka ($D23F): colours 9..D
 GLOW_ENEMY_SPRITE(fnNorfairLavaMan_Init,           0, 0x1E1Eu, PSP_GLOW_ENEMY_FIRE_SOFT)  // magdollite ($E83F): colours 1..4 and 9..C
 GLOW_ENEMY_SPRITE(fnFastMovingSlowSinkingPlatform_Init, 0, 0x1E00u, PSP_GLOW_ENEMY_FIRE_SOFT)  // tripper ($D7FF): its jet flame, colours 9..C
-// Squeept rocket flame only: its spritemaps use tiles $10D, $10E and $11C..$11E. Ordinary Squeept uses tiles $100..$10C and is deliberately excluded.
-GLOW_SPRITE_IF(fnNorfairLavajumpingEnemy_Init, 8, 0x10D, 0x10E, 0x1E00u, PSP_GLOW_ENEMY_FLAME)
-GLOW_SPRITE_IF(fnNorfairLavajumpingEnemy_Init, 8, 0x11C, 0x11E, 0x1E00u, PSP_GLOW_ENEMY_FLAME)
+// Squeept rocket flame only: parameter_1 bit 15 identifies the flame instance.
+// Its spritemaps use relative tiles $0D, $0E and $1C..$1E. Ordinary Squeept is excluded.
+GLOW_ENEMY_SPRITE_TILES(fnNorfairLavajumpingEnemy_Init, 0x8000u, 0x8000u, 0x0D, 0x0E, 0x1E00u, PSP_GLOW_ENEMY_FLAME)
+GLOW_ENEMY_SPRITE_TILES(fnNorfairLavajumpingEnemy_Init, 0x8000u, 0x8000u, 0x1C, 0x1E, 0x1E00u, PSP_GLOW_ENEMY_FLAME)
 // The three rippers and the tripper share the jet flame of one tile sheet ($AE:C520, colours 9..C; only the palettes differ: gripper and tripper blue, ripper II and ripper yellow to red). A flame is tiny and already as bright as its own hue, so its glow is the class that lifts every colour of it
 // (PSP_GLOW_ENEMY_FLAME), the dim steps of the flame included. Each species has its own init routine, so each needs its own line.
 GLOW_ENEMY_SPRITE(fnGripper_Init,                  0, 0x1E00u, PSP_GLOW_ENEMY_FIRE_SOFT)  // gripper ($D3FF)
@@ -281,4 +289,8 @@ GLOW_ENEMY_ID_PAL_FX_SPRITE(0xEF7F, 1, 0xF75Du, 0, 0x7E00u, PSP_GLOW_TORIZO_FX) 
 #undef GLOW_ENEMY_ID_SPRITE
 #undef GLOW_ENEMY_ID_PAL_FX_SPRITE
 #undef GLOW_LIST_ID_DEFAULTS_
+#endif
+#ifdef GLOW_LIST_ENEMY_SPRITE_TILES_DEFAULTS_
+#undef GLOW_ENEMY_SPRITE_TILES
+#undef GLOW_LIST_ENEMY_SPRITE_TILES_DEFAULTS_
 #endif

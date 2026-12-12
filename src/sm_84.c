@@ -919,6 +919,17 @@ int PspGlow_SpriteRules(PspGlowSprRule *out, int max) {
 #define GLOW_ENEMY_ID_PAL_FX_SPRITE(id, pal, fx, span, cols, cls) \
   if (e->enemy_ptr == (id) && PspGlow_PaletteFxAlive(fx)) \
     GLOW_ENEMY_RULE_PAL_(pal, span, cols, cls)
+#define GLOW_ENEMY_SPRITE_TILES(fn, pmask, pvalue, lo, hi, cols, cls) \
+  if (init == (uint32)(fn) && (e->parameter_1 & (uint16)(pmask)) == (uint16)(pvalue)) { \
+    const unsigned tile_lo_ = (unsigned)(lo); \
+    const unsigned tile_hi_ = (unsigned)(hi); \
+    const unsigned tile_count_ = (unsigned)(ed->tile_data_size >> 5); \
+    const unsigned rule_lo_ = (unsigned)base + tile_lo_; \
+    const unsigned rule_hi_ = (unsigned)base + tile_hi_; \
+    if (tile_hi_ >= tile_lo_ && tile_hi_ < tile_count_ && rule_lo_ <= 0x1FFu) \
+      PspGlow_AddEnemyRule(out, &n, max, (PspGlowSprRule){(uint16_t)rule_lo_, \
+          (uint16_t)(rule_hi_ > 0x1FFu ? 0x1FFu : rule_hi_), (uint16_t)(cols), 8, (uint8_t)(cls)}); \
+  }
 #define GLOW_SPRITE_IF(fn, pal, lo, hi, cols, cls)
 #define GLOW_EPROJ(id, cols, cls)
 #include "src/psp/psp_glow_list.h"
@@ -938,6 +949,7 @@ int PspGlow_SpriteRules(PspGlowSprRule *out, int max) {
 #undef GLOW_ENEMY_SPRITE
 #undef GLOW_ENEMY_ID_SPRITE
 #undef GLOW_ENEMY_ID_PAL_FX_SPRITE
+#undef GLOW_ENEMY_SPRITE_TILES
 #undef GLOW_ENEMY_RULE_
 #undef GLOW_ENEMY_RULE_PAL_
   }
