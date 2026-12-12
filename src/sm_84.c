@@ -940,6 +940,28 @@ int PspGlow_SpriteRules(PspGlowSprRule *out, int max) {
 #undef GLOW_ENEMY_RULE_
 #undef GLOW_ENEMY_RULE_PAL_
   }
+#if SM_PSP_LOG
+  {  /* what the room holds and which rules came of it, once per room (a species that should glow and has no rule line here is the cause) */
+    static uint16 last_room = 0xFFFF;
+    static unsigned nlog;
+    if (room_ptr != last_room && nlog < 40) {
+      last_room = room_ptr;
+      nlog++;
+      PspLog("glow: rules room=%04x enemies=%d rules=%d/%d morph=%d", (unsigned)room_ptr, (int)num_enemies_in_room, n, max, (int)((collected_items >> 2) & 1));
+      const int nl = num_enemies_in_room < 16 ? num_enemies_in_room : 16;
+      for (int i = 0; i < nl; i++) {
+        const EnemyData *e = &enemy_data[i];
+        if (!(e->enemy_ptr & 0x8000) || (e->properties & kEnemyProps_Deleted))
+          continue;
+        const EnemyDef *ed = get_EnemyDef_A2(e->enemy_ptr);
+        PspLog("glow: rules enemy %d init=%06x ptr=%04x tiles=%03x+%02x pal=%04x", i, (unsigned)((uint32)ed->bank << 16 | ed->ai_init), (unsigned)e->enemy_ptr,
+               (unsigned)(0x100u + (e->vram_tiles_index & 0xFFu)), (unsigned)(ed->tile_data_size >> 5), (unsigned)e->palette_index);
+      }
+      for (int i = 0; i < n && i < 24; i++)
+        PspLog("glow: rules %d tiles=%03x..%03x cols=%04x pal=%d cls=%d", i, (unsigned)out[i].tile_lo, (unsigned)out[i].tile_hi, (unsigned)out[i].mask, (int)out[i].pal, (int)out[i].cls);
+    }
+  }
+#endif
   return n;
 }
 #endif

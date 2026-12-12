@@ -6282,13 +6282,14 @@ typedef struct GlowBox { int16_t x0, y0, x1, y1; uint8_t cls; } GlowBox;
 static GlowBox g_glow_box[kGlowMaxBoxes];
 /* Mode 7 emitters (psp_glow_list.h, GLOW_M7_RECT_COLOURS): a box of g_glow_box whose pixels are not the scene copy's but those of a small
  * RGB565 texture built on the CPU (GlowBuildMask): only the picture pixels that show the mask's plane rectangle with a colour index in its
- * range. g_glow_boxmask[b]: the box's mask, -1 for a box of the scene copy, -2 the same, its inner rectangle stretched over the box (grown by a pixel). The textures are for the compose list's emitter pass only and are
+ * range. g_glow_boxmask[b]: the box's mask, -1 for a box of the scene copy, -2 the same, its inner rectangle stretched over the box (grown by g_glow_boxgx / gy pixels: 1 for an elevator lamp, a few for the blast circles' soft edge). The textures are for the compose list's emitter pass only and are
  * double-buffered by frame parity: the CPU writes the one the GE read the frame before (SM_PSP_ASYNC queues one frame), never the one it is
  * reading. 64-byte aligned and sized, written back before the draw. */
 /* kGlowMaskMax masks of kGlowMaskDim x kGlowMaskDim texels, twice (2 x 4 x 128 x 128 x 2 bytes = 256 KB): the Ceres beacon needs 2 of them, each box up
  * to 64 picture pixels (GlowAddM7Masks keeps to that for the whitelist), the title's tube light up to 4, each piece up to the full 128. */
 enum { kGlowMaskMax = 4, kGlowMaskDim = PSP_GLOW_M7_MASK_DIM };
 static int8_t g_glow_boxmask[kGlowMaxBoxes];
+static uint8_t g_glow_boxgx[kGlowMaxBoxes], g_glow_boxgy[kGlowMaxBoxes];  /* a -2 box: the pixels its sampled rectangle is inside it, left / right and top / bottom (1) */
 static PspGlowM7Mask g_glow_mask[kGlowMaskMax];
 static int g_glow_nmask;
 static uint16_t g_glow_masktex[2][kGlowMaskMax][kGlowMaskDim * kGlowMaskDim] __attribute__((aligned(64)));
@@ -6471,6 +6472,7 @@ static void GlowAddBox(int x0, int y0, int x1, int y1, int srow0, int cls) {
   if (x1 <= x0 || y1 <= y0 || g_glow_nbox >= kGlowMaxBoxes)
     return;
   g_glow_boxmask[g_glow_nbox] = -1;
+  g_glow_boxgx[g_glow_nbox] = g_glow_boxgy[g_glow_nbox] = 1;
   g_glow_box[g_glow_nbox++] = (GlowBox){(int16_t)x0, (int16_t)y0, (int16_t)x1, (int16_t)y1, (uint8_t)cls};
   GlowBBox(x0, y0, x1, y1, srow0);
 }
@@ -6526,44 +6528,88 @@ static void GlowAddElevator(int x, int y, int srow0) {
 }
 
 #if SM_PSP_GE_GLOW_SRC & 8
-/* The blast circles (psp_glow_classes.h, BLAST): the power bomb ($88:8AA4: pre-explosion, explosion, afterglow), the crystal flash ($88:A2A6, the same
- * HDMA objects) and the Morph Ball Eye's beam ($88:E8D9). Each is an HDMA window over BG3 on the subscreen (window 2 for the bombs, W34SEL 8, TSW 4; window
- * 1 for the beam, $88:80B8) with the fixed colour COLDATA added where BG3 is hidden: yellow, then white. The renderer's line snapshots already hold that
- * window per row (LineSnap.subfix with bit 15, BgSnap.sm == 2: BG3 hidden inside [sl, sr]), so the circle is read from them, not recomputed from the
- * game's tables, and the scene copy inside it (the picture after the colour math) is the emitter. One box per band of rows: its extent is the union of the
- * band's spans. The X-ray visor and the rainbow beam use the same registers and are not asked for: the game state gates this (GlowBlastOn). */
-enum { kGlowBlastBand = 10 };  /* rows per box: at most 23 of the kGlowMaxBoxes */
-static bool GlowBlastOn(void) {
-  return (GameRam16(0x592) & 0x8000u) != 0 || PspGlow_MorphBallEyeBeamOn();  /* power_bomb_explosion_status: set from the spawn to the end of the afterglow */
+/* The blast circles and beams (psp_glow_classes.h, BLAST*): the power bomb ($88:8AA4: pre-explosion, explosion, afterglow), the crystal flash ($88:A2A6, the same
+ * HDMA objects), the Morph Ball Eye's beam ($88:E8D9) and Mother Brain's rainbow beam ($88:E748). Each is an HDMA window with a fixed colour (COLDATA) added inside it,
+ * in one of two ways, and the renderer's line snapshots already hold both per row, so the shape is read from them, not recomputed from the game's tables:
+ *   subfix: the window hides BG3 on the subscreen (window 2 for the bombs, window 1 for the eye's beam: W34SEL, TSW) and the fixed colour shows there
+ *           (LineSnap.subfix with bit 15, BgSnap.sm == 2: BG3 hidden inside [sl, sr]);
+ *   tint:   the colour window limits the fixed colour (CGWSEL prevent-math, Mother Brain: LineSnap.tint, cwm == 1: math only inside [cwl, cwr]).
+ * The X-ray visor and the Fireflea room use the same registers and are not asked for: the game state picks the kind (GlowBlastKind). The scene copy inside the
+ * shape (the picture after the colour math) is the emitter, one box per band of rows (the mean of the band's spans). Soft edge: each box is grown kGlowBlastGrow
+ * pixels past the shape and samples the shape's inner rectangle stretched over it (boxmask -2), so the emitter reaches past the circle's edge at full strength
+ * and the blur then falls off from there, not from the edge itself; the first and last band grow up / down too. The wider halo (g_glow_wide) is on while it shows. */
+enum { kGlowBlastBand = 10, kGlowBlastGrow = 8 };  /* rows per box: at most 23 of the kGlowMaxBoxes */
+enum { kBlastNone, kBlastBomb, kBlastEyeBeam, kBlastMotherBrain };
+static int GlowBlastKind(void) {
+  if (GameRam16(0x592) & 0x8000u)  /* power_bomb_explosion_status: set from the spawn to the end of the afterglow (power bomb and crystal flash) */
+    return kBlastBomb;
+  const unsigned cfg = GameRam16(0x1986) & 0xFFu;  /* fx_layer_blending_config_c: 10h the eye's beam (its HDMA object holds it), 24h Mother Brain's rainbow beam */
+  if (cfg == 0x24)
+    return kBlastMotherBrain;
+  return cfg == 0x10 && PspGlow_MorphBallEyeBeamOn() ? kBlastEyeBeam : kBlastNone;
 }
-static void GlowAddBlast(int srow0) {
-  int nb = 0, rows = 0;
+/* The shape's span on a row: [*x0, *x1), false where the row has none */
+static bool GlowBlastSpan(const LineSnap *ls, int kind, int *x0, int *x1) {
+  if (kind == kBlastMotherBrain) {
+    if (!ls->tint || ls->cwm != 1 || ls->cwl > ls->cwr)
+      return false;
+    *x0 = ls->cwl;
+    *x1 = ls->cwr + 1;
+    return true;
+  }
+  const BgSnap *b = &ls->bg[2];
+  if (!(ls->subfix & 0x8000u) || b->sm != 2 || b->sl > b->sr)
+    return false;
+  *x0 = b->sl;
+  *x1 = b->sr + 1;
+  return true;
+}
+static void GlowAddBlast(int srow0, int kind) {
+  const int cls = kind == kBlastEyeBeam ? PSP_GLOW_BLAST_BEAM : kind == kBlastMotherBrain ? PSP_GLOW_BLAST_MB : PSP_GLOW_BLAST;
   const int rend = g_line_count < kSrcRows ? g_line_count : kSrcRows;
-  for (int r0 = 0; r0 < rend; r0 += kGlowBlastBand) {
-    const int r1 = r0 + kGlowBlastBand < rend ? r0 + kGlowBlastBand : rend;
-    int x0 = kGameWidth, x1 = 0, ya = -1, yb = 0;
-    for (int r = r0; r < r1; r++) {
-      const LineSnap *ls = &g_lines[r];
-      const BgSnap *b = &ls->bg[2];
-      if (!(ls->subfix & 0x8000u) || b->sm != 2 || b->sl > b->sr)
-        continue;
-      x0 = b->sl < x0 ? b->sl : x0;
-      x1 = b->sr + 1 > x1 ? b->sr + 1 : x1;
-      ya = ya < 0 ? r : ya;
-      yb = r + 1;
+  int ra = -1, rb = 0, nb = 0, rows = 0;
+  for (int r = 0; r < rend; r++) {  /* the first and last row of the shape: its top and bottom edge */
+    int a, b;
+    if (GlowBlastSpan(&g_lines[r], kind, &a, &b) && b - a >= 2) {
+      ra = ra < 0 ? r : ra;
+      rb = r + 1;
       rows++;
     }
-    if (ya < 0 || x1 - x0 < 2)
-      continue;
-    const int before = g_glow_nbox;
-    GlowAddBox(x0, ya, x1, yb, srow0, PSP_GLOW_BLAST);
-    nb += g_glow_nbox > before;
   }
+  for (int r0 = 0; ra >= 0 && r0 < rend; r0 += kGlowBlastBand) {
+    const int r1 = r0 + kGlowBlastBand < rend ? r0 + kGlowBlastBand : rend;
+    int sa = 0, sb = 0, n = 0, ya = -1, yb = 0;
+    for (int r = r0; r < r1; r++) {
+      int a, b;
+      if (!GlowBlastSpan(&g_lines[r], kind, &a, &b) || b - a < 2)
+        continue;
+      sa += a;
+      sb += b;
+      n++;
+      ya = ya < 0 ? r : ya;
+      yb = r + 1;
+    }
+    if (ya < 0)
+      continue;
+    const int x0 = sa / n, x1 = sb / n;  /* the band's mean span: its union, grown below, would square the circle off where it narrows fast (top and bottom) */
+    const bool top = ya <= ra, bot = yb >= rb;  /* the band that holds the shape's top / bottom row grows that way */
+    const int before = g_glow_nbox;
+    GlowAddBox(x0 - kGlowBlastGrow, top ? ya - kGlowBlastGrow : ya, x1 + kGlowBlastGrow, bot ? yb + kGlowBlastGrow : yb, srow0, cls);
+    if (g_glow_nbox > before) {
+      g_glow_boxmask[before] = -2;
+      g_glow_boxgx[before] = kGlowBlastGrow;
+      g_glow_boxgy[before] = (top || bot) ? kGlowBlastGrow : 0;
+      nb++;
+    }
+  }
+  if (nb)
+    g_glow_wide = true;
+  (void)rows;
 #if SM_PSP_LOG
   static unsigned nlog;
-  if (nlog < 40 && (g_frame & 15u) == 0) {
+  if (nlog < 60 && (g_frame & 15u) == 0) {
     nlog++;
-    PspLog("glow: blast status=%04x fx=%04x boxes=%d rows=%d f=%u", (unsigned)GameRam16(0x592), (unsigned)GameRam16(0x1986), nb, rows, (unsigned)g_frame);
+    PspLog("glow: blast kind=%d status=%04x fx=%04x boxes=%d rows=%d..%d f=%u", kind, (unsigned)GameRam16(0x592), (unsigned)GameRam16(0x1986), nb, ra, rb, (unsigned)g_frame);
   }
 #endif
 }
@@ -7144,8 +7190,11 @@ static bool GlowCollect(int srow0, bool ge_scene) {
   (void)cx;
   (void)cy;
 #if SM_PSP_GE_GLOW_SRC & 8
-  if (GlowBlastOn())  /* first: the circle's bands get their boxes before anything else can fill the list */
-    GlowAddBlast(srow0);
+  {
+    const int kind = GlowBlastKind();  /* first: the shape's bands get their boxes before anything else can fill the list */
+    if (kind != kBlastNone)
+      GlowAddBlast(srow0, kind);
+  }
 #endif
 #if SM_PSP_GE_GLOW_SRC & 2
   {
@@ -7614,8 +7663,9 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
       const GlowBox *bx = &g_glow_box[b];
       if (g_glow_boxmask[b] >= 0)
         continue;
-      /* a grown box samples only the rectangle inside it (a side clipped to 2 pixels or less keeps them) */
-      const int ix = g_glow_boxmask[b] == -2 && bx->x1 - bx->x0 > 2, iy = g_glow_boxmask[b] == -2 && bx->y1 - bx->y0 > 2;
+      /* a grown box samples only the rectangle inside it (a box no wider / taller than twice its inset keeps that side) */
+      const int gx = g_glow_boxgx[b], gy = g_glow_boxgy[b];
+      const int ix = g_glow_boxmask[b] == -2 && bx->x1 - bx->x0 > 2 * gx ? gx : 0, iy = g_glow_boxmask[b] == -2 && bx->y1 - bx->y0 > 2 * gy ? gy : 0;
       nv += ComposeQuadStrips(vb + nv, (float)(bx->x0 + ix) + 0.5f, (float)(bx->y0 + iy) + 0.5f, (float)(bx->x1 - ix) - 0.5f,
                               (float)(bx->y1 - iy) - 0.5f, kLeft + bx->x0, kTop + bx->y0, bx->x1 - bx->x0, bx->y1 - bx->y0);
     }

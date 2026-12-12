@@ -57,9 +57,11 @@
 //   ENEMY_FIRE  fire of Norfair's enemies (their orange / red parts, trails, fireballs): glows like the lava (LAVA): hue kept, dark shades dropped.
 //   ENEMY_FIRE_SOFT  the same for a large fire-coloured body (Kago): a lower gain, so it does not outshine its surroundings.
 //   ENEMY_FLAME the jet flames of the rippers and the tripper, and the squeept's rocket (psp_glow_list.h): colours 9..12 of the sprite, GLOW_K_FLAME.
-//   BLAST       the white / yellow circles of the power bomb (pre-explosion, explosion, afterglow), the crystal flash and the Morph Ball Eye's
-//               beam (PSP_GE_GLOW_SRC bit 8): the pixels of the scene inside the HDMA window that carries the fixed colour. Its own class, so the
-//               circles are tuned apart from the explosion sprites (SPR_BOOM). Appended after ELEVATOR_LAMPS: a box class, never drawn from a CLUT.
+//   BLAST       the white / yellow circles of the power bomb (pre-explosion, explosion, afterglow) and the crystal flash (PSP_GE_GLOW_SRC bit 8): the
+//               pixels of the scene inside the HDMA window that carries the fixed colour, grown a few pixels past its edge (soft edge). Its own class, so
+//               the circles are tuned apart from the explosion sprites (SPR_BOOM). Appended after ELEVATOR_LAMPS: a box class, never drawn from a CLUT.
+//   BLAST_BEAM  the same for the Morph Ball Eye's beam: a quarter of BLAST's gain (a long beam covers a lot of the room)
+//   BLAST_MB    the same for Mother Brain's rainbow beam
 //   TORIZO_FX   Bomb / Golden Torizo's eyes and belly (OBJ palette 1 colours 9..E while the fight's belly palette FX runs): the pulse is kept.
 GLOW_CLASS(SPRITES,    GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(LAVA,       GLOW_K_ALL,    80, 170)  // the lava's own hue: a gain that keeps orange orange (400 clipped every channel: yellow); only its top rows emit (kGlowLavaBand)
@@ -101,3 +103,5 @@ GLOW_CLASS(TORIZO_FX, GLOW_K_ALL, 0, 250)  // no threshold: the belly's pulse (b
 GLOW_CLASS(ENEMY_FLAME, GLOW_K_FLAME, 32, 200)  // small flames: all of their colours at full strength and the most gain, so the dim steps of the flame glow too
 GLOW_CLASS(ELEVATOR_LAMPS, GLOW_K_ALL, 72, 250)  // 1 and 2 pixel lamps: the most gain. Kept last (classes drawn from a CLUT must be < 32)
 GLOW_CLASS(BLAST, GLOW_K_ALL, 80, 300)  // blast circles: the yellow (fixed colour 14,14,10 rising to 26,26,0) and white (26,26,26) stages are all above 80; the hue of each pixel is kept
+GLOW_CLASS(BLAST_BEAM, GLOW_K_ALL, 80, 75)  // Morph Ball Eye beam: BLAST's threshold, a quarter of its gain
+GLOW_CLASS(BLAST_MB, GLOW_K_ALL, 80, 200)  // Mother Brain's rainbow beam: two thirds of BLAST's gain

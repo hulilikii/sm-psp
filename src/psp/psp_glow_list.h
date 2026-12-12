@@ -125,8 +125,9 @@ GLOW_SPRITE_IF(fnWreckedShipSpark_Init, 8, 0x107, 0x10A, 0xFFFEu, PSP_GLOW_WRECK
 // Their spritemaps use tiles $100..$10B relative to the enemy's allocated tile base.
 GLOW_ENEMY_SPRITE(fnBlueBrinstarFaceBlock_Init, 0x10, (1u << 9) | (1u << 10) | (1u << 11) | (1u << 12), PSP_GLOW_KOMA)
 
-// Morph Ball Eye ($A8:E6BF): its four yellow/orange palette colours, 9..C.
-GLOW_ENEMY_SPRITE(fnMorphBallEye_Init, 0x10, (1u << 9) | (1u << 10) | (1u << 11) | (1u << 12), PSP_GLOW_KOMA)
+// Morph Ball Eye ($A8:E6BF): its four yellow/orange palette colours, 9..C. Its spritemaps use tiles $100..$10F and, for the mounted (wall) eyes
+// and their sockets ($A8:9241..9363), $117, $11E and $11F too: 0x20 tiles, not 0x10.
+GLOW_ENEMY_SPRITE(fnMorphBallEye_Init, 0x20, (1u << 9) | (1u << 10) | (1u << 11) | (1u << 12), PSP_GLOW_KOMA)
 
 // The enemies' beams (enemy projectiles, bank $86; spritemaps bank $8D, mostly OBJ palette 5 with tiles shared with the explosions, which is why they
 // are taken by the projectile and not by palette and tile). One line per definition; a shared one ($A17B) glows for every enemy that fires it.
