@@ -6252,7 +6252,7 @@ static int g_glow_lava_y1;  /* the lava glow's emitter rows end here (source row
 #error "SM_PSP_GE_GLOW_CORE must be 0..100"
 #endif
 #ifndef SM_PSP_GE_GLOW_DARK
-#define SM_PSP_GE_GLOW_DARK 100 /* percent of the blur added once more, weighted by (1 - picture): lifts the halo over black, nothing over white */
+#define SM_PSP_GE_GLOW_DARK 100 /* percent of the blur used as a floor under the glow add (GlowDarkLift): lifts the halo over dark pixels only */
 #endif
 #if SM_PSP_GE_GLOW_DARK < 0 || SM_PSP_GE_GLOW_DARK > 100
 #error "SM_PSP_GE_GLOW_DARK must be 0..100"
@@ -8161,12 +8161,14 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
 }
 
 #if SM_PSP_GE_GLOW_DARK > 0
-/* The bound blur once more, src * (1 - dst) + dst: a small addition over black is lost in RGB565 and on the LCD, so dark pixels get
- * more of it. Leaves GU_TFX_REPLACE and a white sceGuColor; the caller sets the next blend function. */
-static void GlowDarkLift(int n, const TileVert *v) {
-  sceGuColor(0xff000000u | (uint32_t)(SM_PSP_GE_GLOW_DARK * 255 / 100) * 0x010101u);
+/* A small addition over black is lost in RGB565 and on the LCD. Before the glow is added, raise the picture to at least the bound blur
+ * (weight w, 0..255): max(picture, blur). After the add, black has about twice the blur, the extra shrinks as the picture gets lighter,
+ * and pixels at least as light as the blur are the same as with the add alone (per channel). Must be drawn BEFORE the add. Leaves
+ * GU_TFX_REPLACE and a white sceGuColor; the caller sets the next blend function (GU_MAX ignores the factors). */
+static void GlowDarkLift(int n, const TileVert *v, uint32_t w) {
+  sceGuColor(0xff000000u | w * 0x010101u);
   sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGB);
-  sceGuBlendFunc(GU_ADD, GU_ONE_MINUS_OTHER_COLOR, GU_FIX, 0, 0x00ffffffu);
+  sceGuBlendFunc(GU_MAX, GU_FIX, GU_FIX, 0, 0);
   GeDraw(kVtTile, n, v);
   sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
   sceGuColor(0xffffffffu);
@@ -8204,15 +8206,15 @@ static void ComposeGlowAdd(const ComposeSrc *s, int srow0) {
   sceGuTexImage(0, kGlowW3, kGlowW3, kGlowS3, g_vram_u + kVramGlow3);
   sceGuTexFlush();
   sceGuEnable(GU_BLEND);
-  sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, GlowFade(255u) * 0x010101u, 0x00ffffffu);
   GlowScissor(sx0, sy0, sx1, sy1);
 #if SM_PSP_GE_GLOW_DITHER
   GeDitherOn();  /* off by default: the dither shows as a box over the whole padded rectangle */
 #endif
-  GeDraw(kVtTile, nbl, g_glow_vc);
 #if SM_PSP_GE_GLOW_DARK > 0
-  GlowDarkLift(nbl, g_glow_vc);
+  GlowDarkLift(nbl, g_glow_vc, GlowFade((uint32_t)(SM_PSP_GE_GLOW_DARK * 255 / 100)));
 #endif
+  sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, GlowFade(255u) * 0x010101u, 0x00ffffffu);
+  GeDraw(kVtTile, nbl, g_glow_vc);
   for (int e = g_glow_extra; e > 0; e -= 255) {  /* the title tube light near 1:1: the same blur again */
     sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, GlowFade((uint32_t)(e > 255 ? 255 : e)) * 0x010101u, 0x00ffffffu);
     GeDraw(kVtTile, nbl, g_glow_vc);
@@ -8271,11 +8273,11 @@ static void DsBakeGlow(const ComposeSrc *s, int slot) {
   sceGuTexFlush();
   sceGuTexSync();
   sceGuEnable(GU_BLEND);
+#if SM_PSP_GE_GLOW_DARK > 0
+  GlowDarkLift(n3, v, (uint32_t)(SM_PSP_GE_GLOW_DARK * 255 / 100));
+#endif
   sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, 0x00ffffffu, 0x00ffffffu);
   GeDraw(kVtTile, n3, v);
-#if SM_PSP_GE_GLOW_DARK > 0
-  GlowDarkLift(n3, v);
-#endif
 #if SM_PSP_GE_GLOW_CORE > 0
   const int n1 = ComposeQuadStrips(v + n3, 0.5f / 2, 0.5f / 2, 255.5f / 2, ((float)h - 0.5f) / 2, 0, 0, kGameWidth, h);
   sceGuTexImage(0, kGlowW1, kGlowW1, kGlowW1, g_vram_u + kVramGlow1);
