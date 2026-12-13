@@ -112,4 +112,4 @@ GLOW_CLASS(BLAST_MB, GLOW_K_ALL, 80, 200)  // Mother Brain's rainbow beam: two t
 GLOW_CLASS(BLAST_CRYSTAL, GLOW_K_ALL, 80, 32)  // crystal flash, inside the circle: about BLAST_BEAM's strength
 GLOW_CLASS(BLAST_BEAM_EDGE, GLOW_K_ALL, 80, 150)  // the Eye beam's margin (twice its inside): the soft edge
 GLOW_CLASS(ENDING_BOOM, GLOW_K_ALL, 96, 200)  // the ending's Zebes explosion scenes: whole picture
-GLOW_CLASS(GUNSHIP_ENGINE, GLOW_K_ALL, 64, 300)  // the white engine flicker in the Ceres and Zebes intro Mode 7 scenes
+GLOW_CLASS(GUNSHIP_ENGINE, GLOW_K_ALL, 0, 400)  // the white engine flicker in the Ceres and Zebes intro Mode 7 scenes
