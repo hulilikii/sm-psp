@@ -987,7 +987,11 @@ int PspGlow_SpriteRules(PspGlowSprRule *out, int max) {
   }
 #define GLOW_ENEMY_RULE_(span, cols, cls) GLOW_ENEMY_RULE_PAL_(8, span, cols, cls)
 #define GLOW_ENEMY_SPRITE(fn, span, cols, cls) \
-  if (init == (uint32)(fn) && ((uint32)(fn) != (uint32)fnBlueBrinstarFaceBlock_Init || (collected_items & 0x0004u))) \
+  if (init == (uint32)(fn) && \
+      (init != (uint32)fnBeetom_Init || \
+       e->ai_var_C == (uint16)fnBeetom_Func_32 || \
+       e->ai_var_C == (uint16)fnBeetom_Func_33) && \
+      ((uint32)(fn) != (uint32)fnBlueBrinstarFaceBlock_Init || (collected_items & 0x0004u))) \
     GLOW_ENEMY_RULE_(span, cols, cls)
 /* One species by its enemy ID ($A0 header address) where several share an init routine (mellow / mella / memu) */
 #define GLOW_ENEMY_ID_SPRITE(id, span, cols, cls) \

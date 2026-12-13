@@ -116,3 +116,4 @@ GLOW_CLASS(SPR_CRYSTAL, GLOW_K_LIGHTS, 80, 32)
 GLOW_CLASS(BLAST_CRYSTAL_EDGE, GLOW_K_LIGHTS, 80, 48)
 GLOW_CLASS(ENDING_BOOM, GLOW_K_ALL, 96, 200)  // the ending's Zebes explosion scenes: whole picture
 GLOW_CLASS(GUNSHIP_ENGINE, GLOW_K_ALL, 0, 400)  // the white engine flicker in the Ceres and Zebes intro Mode 7 scenes
+GLOW_CLASS(BEETOM_EYE, GLOW_K_BOOST, 248, 250)  // Beetom's red eye: preserve the source palette's brightness pulse
