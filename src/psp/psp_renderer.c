@@ -6328,6 +6328,39 @@ static bool g_glow_wide;  /* a lightning strike is lit this frame: ComposeGlowAd
 #error "SM_PSP_GE_GLOW_TITLE_REST must be 0..200"
 #endif
 static uint16_t g_glow_extra;  /* extra weight of the blur this frame, 255 = once more */
+static uint8_t g_glow_core;    /* percent of the half-resolution emitter image added this frame (SM_PSP_GE_GLOW_CORE unless a scene sets it) */
+/* The intro gunship's engines (the Ceres approach and the flight to Zebes, Mode 7 colour $5F, palette FX $8D:E1A8). Their white flicker is
+ * a few pixels, so it gets a stronger glow than other emitters (more blur draws, more of the sharp image: *_ENGINE_EXTRA percent of one more
+ * blur, 0..510; *_ENGINE_CORE percent) and an afterburner trail: copies of the blur displaced against the engines' screen motion, fading
+ * with the distance (kTrailN of them, SM_PSP_GE_GLOW_TRAIL percent at the first, up to SM_PSP_GE_GLOW_TRAIL_MAX picture pixels long, about
+ * SM_PSP_GE_GLOW_TRAIL_LEN frames of the motion). No motion, no trail. */
+#ifndef SM_PSP_GE_GLOW_ENGINE_EXTRA
+#define SM_PSP_GE_GLOW_ENGINE_EXTRA 510
+#endif
+#ifndef SM_PSP_GE_GLOW_ENGINE_CORE
+#define SM_PSP_GE_GLOW_ENGINE_CORE 80
+#endif
+#ifndef SM_PSP_GE_GLOW_TRAIL
+#define SM_PSP_GE_GLOW_TRAIL 70
+#endif
+#ifndef SM_PSP_GE_GLOW_TRAIL_MAX
+#define SM_PSP_GE_GLOW_TRAIL_MAX 48
+#endif
+#ifndef SM_PSP_GE_GLOW_TRAIL_LEN
+#define SM_PSP_GE_GLOW_TRAIL_LEN 14
+#endif
+#if SM_PSP_GE_GLOW_ENGINE_EXTRA < 0 || SM_PSP_GE_GLOW_ENGINE_EXTRA > 510 || SM_PSP_GE_GLOW_ENGINE_CORE < 0 || SM_PSP_GE_GLOW_ENGINE_CORE > 100 || \
+    SM_PSP_GE_GLOW_TRAIL < 0 || SM_PSP_GE_GLOW_TRAIL > 100
+#error "SM_PSP_GE_GLOW_ENGINE_EXTRA 0..510, SM_PSP_GE_GLOW_ENGINE_CORE and SM_PSP_GE_GLOW_TRAIL 0..100"
+#endif
+enum { kTrailN = 5 };
+static uint8_t g_glow_trail;                  /* quads of the trail this frame (0 = none) */
+static float g_trail_du[kTrailN], g_trail_dv[kTrailN];  /* their displacement, in texels of the 32 px blur (8 picture pixels each) */
+static uint8_t g_trail_w[kTrailN];            /* their weights, 0..255 */
+static int g_eng_sx, g_eng_sy, g_eng_n;       /* this frame's engine pixels: coordinate sums and count (GlowBuildMask) */
+static float g_eng_cx, g_eng_cy, g_eng_vx, g_eng_vy;  /* last frame's centre and the smoothed velocity, picture pixels a frame */
+static unsigned g_eng_last;
+static bool g_eng_have;
 #if SM_PSP_LOG
 static unsigned g_glow_probe_room;
 #endif
@@ -7281,8 +7314,11 @@ static bool GlowCollect(int srow0, bool ge_scene) {
       PspGlowM7Mask gm[kGlowMaskMax];
       const int nm = g_glow_ok ? PspGlow_ListGunshipM7Masks(gm, kGlowMaskMax) : 0;
       GlowAddM7Masks(gm, nm, srow0, kGlowMaskDim);
-      if (g_glow_nmask > 0)
+      if (g_glow_nmask > 0) {
+        g_glow_extra = SM_PSP_GE_GLOW_ENGINE_EXTRA;  /* the engines: a stronger glow than the other emitters' */
+        g_glow_core = SM_PSP_GE_GLOW_ENGINE_CORE;
         return g_glow_ux1 > g_glow_ux0 && g_glow_uy1 > g_glow_uy0;
+      }
     }
     if (ncine > 0) {  /* a blast / the ending's picture: its boxes (no title tube light) */
 #if SM_PSP_LOG
@@ -7595,7 +7631,12 @@ static unsigned GlowBuildMask(const PspGlowM7Mask *mk, const GlowBox *bx, uint16
   const int w = bx->x1 - bx->x0, h = bx->y1 - bx->y0;
   uint16_t pal[256];
   for (unsigned j = mk->lo; j <= mk->hi; j++) {
-    const uint32_t c = BakeColor(g_cgram[j], kClutBright, false);  /* 0xAABBGGRR */
+    uint32_t c = BakeColor(g_cgram[j], kClutBright, false);  /* 0xAABBGGRR */
+    if (mk->cls == PSP_GLOW_GUNSHIP_ENGINE) {  /* the flicker alternates white / black every frame ($8D:E1A8): its dark half keeps a third of the light, not none */
+      for (int sh = 0; sh < 24; sh += 8)
+        if (((c >> sh) & 0xffu) < 0x73u)
+          c = (c & ~(0xffu << sh)) | (0x73u << sh);
+    }
     pal[j] = (uint16_t)(((c & 0xffu) >> 3) | (((c >> 8 & 0xffu) >> 2) << 5) | (((c >> 16 & 0xffu) >> 3) << 11));
   }
   memset(tex, 0, (size_t)h * kGlowMaskDim * sizeof(uint16_t));
@@ -7643,6 +7684,11 @@ static unsigned GlowBuildMask(const PspGlowM7Mask *mk, const GlowBox *bx, uint16
         continue;
       tex[ty * kGlowMaskDim + tx] = pal[idx];
       hits++;
+      if (mk->cls == PSP_GLOW_GUNSHIP_ENGINE) {  /* the trail follows where these pixels go */
+        g_eng_sx += x;
+        g_eng_sy += r;
+        g_eng_n++;
+      }
     }
   }
   return hits;
@@ -7665,6 +7711,54 @@ static bool GlowSubNeeded(void) {
   return false;
 }
 
+/* The engines' trail of this frame, from the pixels GlowBuildMask found: their centre's motion since the last frame, smoothed (0.75 / 0.25),
+ * gives the trail's direction (against the motion) and length. Quad k of kTrailN is displaced k / kTrailN of the length and weighs less the
+ * farther it is; the weights fade in with the length, so a trail never starts with a pop. The emitters' bounding box grows by the length. */
+static void GlowEngineTrail(void) {
+  g_glow_trail = 0;
+  if (g_eng_n <= 0 || SM_PSP_GE_GLOW_TRAIL <= 0) {
+    g_eng_have = false;
+    g_eng_vx = g_eng_vy = 0.0f;
+    return;
+  }
+  const float cx = (float)g_eng_sx / (float)g_eng_n, cy = (float)g_eng_sy / (float)g_eng_n;
+  const unsigned dt = (unsigned)g_frame - g_eng_last;
+  if (!g_eng_have || dt > 3u) {
+    g_eng_vx = g_eng_vy = 0.0f;
+  } else if (dt >= 1u) {
+    g_eng_vx = 0.75f * g_eng_vx + 0.25f * (cx - g_eng_cx) / (float)dt;
+    g_eng_vy = 0.75f * g_eng_vy + 0.25f * (cy - g_eng_cy) / (float)dt;
+  }
+  if (!g_eng_have || dt >= 1u) {
+    g_eng_cx = cx;
+    g_eng_cy = cy;
+    g_eng_last = (unsigned)g_frame;
+  }
+  g_eng_have = true;
+  const float speed = __builtin_sqrtf(g_eng_vx * g_eng_vx + g_eng_vy * g_eng_vy);
+  float len = speed * (float)SM_PSP_GE_GLOW_TRAIL_LEN;
+  len = len > (float)SM_PSP_GE_GLOW_TRAIL_MAX ? (float)SM_PSP_GE_GLOW_TRAIL_MAX : len;
+  if (len < 1.0f)
+    return;
+  const float tx = -g_eng_vx / speed * len, ty = -g_eng_vy / speed * len;  /* the trail's end, from the engines, in picture pixels */
+  const float fade = len >= 16.0f ? 1.0f : len / 16.0f;
+  for (int k = 0; k < kTrailN; k++) {
+    const float f = (float)(k + 1) / (float)kTrailN;
+    g_trail_du[k] = -tx * f * 0.125f;  /* sampling the blur this far behind the picture moves its light that far along the trail */
+    g_trail_dv[k] = -ty * f * 0.125f;
+    g_trail_w[k] = (uint8_t)((float)(SM_PSP_GE_GLOW_TRAIL * 255 / 100) * (float)(kTrailN - k) / (float)(kTrailN + 1) * fade);
+  }
+  g_glow_trail = kTrailN;
+  if (tx < 0.0f)
+    g_glow_ux0 += (int)tx - 1;
+  else
+    g_glow_ux1 += (int)tx + 1;
+  if (ty < 0.0f)
+    g_glow_uy0 += (int)ty - 1;
+  else
+    g_glow_uy1 += (int)ty + 1;
+}
+
 static bool GlowPrep(const ComposeSrc *s, int srow0) {
   /* The threshold is applied per class, to each class's own pixels as they are drawn (CLUT entries; a quad over a box), together with the
    * class's share of the gain: so the hardware's bright pass subtracts nothing and its final stage applies the strongest class's gain. */
@@ -7679,6 +7773,9 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
   g_glow_live = false;
   g_glow_wide = false;
   g_glow_extra = 0;
+  g_glow_core = SM_PSP_GE_GLOW_CORE;
+  g_glow_trail = 0;
+  g_eng_sx = g_eng_sy = g_eng_n = 0;
   const bool ge_scene = s->psm == GU_PSM_5650 && s->w == kGameWidth;  /* the GE drew this frame's geometry (not the software image) */
 #if SM_PSP_LOG
   {  /* a gameplay frame the software PPU drew has no GE geometry to redraw lights and sprites from: no glow on it. Which reasons sent it there: */
@@ -7702,7 +7799,7 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
   for (int b = 0; b < g_glow_nbox; b++)
     nvb += 2 * COMPOSE_STRIPS(g_glow_box[b].x1 - g_glow_box[b].x0);
   const int nvq = 2 * COMPOSE_STRIPS(kGlowW1);
-  TileVert *tv = sceGuGetMemory((int)((nvb + nvq + 4 * 2 * COMPOSE_STRIPS(kGlowW2) + 4 * 2 * COMPOSE_STRIPS(kGlowW3) + 4 * kStrips + 4 + 8 * kStrips) *
+  TileVert *tv = sceGuGetMemory((int)((nvb + nvq + 4 * 2 * COMPOSE_STRIPS(kGlowW2) + 4 * 2 * COMPOSE_STRIPS(kGlowW3) + 4 * kStrips + 4 + 8 * kStrips + 2 * kTrailN * kStrips) *
                                       sizeof(TileVert)));
   ColorVert *cv = sceGuGetMemory((int)((8 + 4 * kGlowMaxBoxes) * sizeof(ColorVert)));  /* + the boxes' threshold / gain quads, and their inside's attenuation quads */
   TileVert *vb = tv, *vq = vb + nvb, *v2 = vq + nvq, *v3 = v2 + 4 * 2 * COMPOSE_STRIPS(kGlowW2), *vc = v3 + 4 * 2 * COMPOSE_STRIPS(kGlowW3);
@@ -8017,6 +8114,12 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
                         ((float)(kSrcRows - srow0) - 0.5f) / 8.0f + dv[q], kCompX, kCompY, kCompW, kCompH);
   }
 #endif
+  GlowEngineTrail();
+  if (g_glow_trail) {  /* the engines' trail: the blur again at kTrailN displacements along it */
+    for (int q = 0; q < kTrailN; q++)
+      ComposeQuadStrips(vc + (6 + q) * nbl, 0.5f / 8.0f + g_trail_du[q], 0.5f / 8.0f + g_trail_dv[q], 255.5f / 8.0f + g_trail_du[q],
+                        ((float)(kSrcRows - srow0) - 0.5f) / 8.0f + g_trail_dv[q], kCompX, kCompY, kCompW, kCompH);
+  }
   g_glow_live = true;
   return true;
 }
@@ -8070,10 +8173,17 @@ static void ComposeGlowAdd(const ComposeSrc *s, int srow0) {
       GeDraw(kVtTile, nbl, g_glow_vc + (2 + q) * nbl);
   }
 #endif
+  if (g_glow_trail) {  /* the engines' afterburner trail: the displaced blurs, still bound; texture clamp for the displaced edges */
+    sceGuTexWrap(GU_CLAMP, GU_CLAMP);
+    for (int q = 0; q < kTrailN; q++) {
+      sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, GlowFade(g_trail_w[q]) * 0x010101u, 0x00ffffffu);
+      GeDraw(kVtTile, nbl, g_glow_vc + (6 + q) * nbl);
+    }
+  }
 #if SM_PSP_GE_GLOW_CORE > 0
   sceGuTexImage(0, kGlowW1, kGlowW1, kGlowW1, g_vram_u + kVramGlow1);
   sceGuTexFlush();
-  sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, GlowFade((uint32_t)(SM_PSP_GE_GLOW_CORE * 255 / 100)) * 0x010101u, 0x00ffffffu);
+  sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, GlowFade((uint32_t)g_glow_core * 255u / 100u) * 0x010101u, 0x00ffffffu);
   GeDraw(kVtTile, nbl, g_glow_vc + nbl);
 #endif
 #if SM_PSP_GE_GLOW_DITHER
@@ -8960,8 +9070,8 @@ static uint32_t ComposeBytesBound(uint32_t *mem_out, uint32_t *calls_out) {
   }
   if (!glow_built && (GlowStateOk() || GlowCineBoomOn() || GlowTitleOn())) {  /* worst case of GlowPrep + ComposeGlowAdd: the box list is only known inside ComposeDraw */
     mem += GuMem((uint32_t)(kGlowMaxBoxes * 2 * COMPOSE_STRIPS(kGameWidth) + 2 * COMPOSE_STRIPS(kGlowW1) + 4 * 2 * COMPOSE_STRIPS(kGlowW2) +
-                            4 * 2 * COMPOSE_STRIPS(kGlowW3) + 4 * kComposeStrips + 4 + 8 * kComposeStrips) * sizeof(TileVert)) + GuMem((8 + 4 * kGlowMaxBoxes) * sizeof(ColorVert));
-    calls += kGlowCalls + 6u * kGlowMaxBoxes + 8u;  /* + a blend function and a draw per box's class quad; + the lightning's four halo draws, a wrap, a blend function */
+                            4 * 2 * COMPOSE_STRIPS(kGlowW3) + 4 * kComposeStrips + 4 + 8 * kComposeStrips + 2 * kTrailN * kComposeStrips) * sizeof(TileVert)) + GuMem((8 + 4 * kGlowMaxBoxes) * sizeof(ColorVert));
+    calls += kGlowCalls + 6u * kGlowMaxBoxes + 8u + 2u * kTrailN + 5u;  /* + the engines' trail: a blend function and a draw per quad, a wrap; two more blur draws */  /* + a blend function and a draw per box's class quad; + the lightning's four halo draws, a wrap, a blend function */
 #if SM_PSP_GE_GLOW_SRC & 1
     calls += 6u * (uint32_t)(g_nobjrec + g_nsobjrec) + 2u;  /* GlowDrawSprites: per sprite clut mode, clut load, texture mode, texture image, draw; + the subscreen's depth function twice */
 #endif
