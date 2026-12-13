@@ -5758,7 +5758,7 @@ static void GeDitherOff(void) { sceGuDisable(GU_DITHER); }
 /* The light's shape: BOTTOM = its brightness at the bottom of the picture, percent of the game's own (15/31 of the channel); CURVE =
  * 100 (a straight ramp) .. 200 (squared): the higher, the longer the light stays low and the more it gathers at the bottom (the top of
  * the picture stays dark either way). MENU_GAIN: the same for the title screen's and the game over screen's light (percent of the game's
- * gradient). ON_FRAMES / OFF_FRAMES: the menus' light comes on from nothing over ON frames and follows its level down over OFF frames.
+ * gradient). ON_FRAMES / OFF_FRAMES: once open, the menus' light follows a rising / falling level at 16 steps over ON / OFF frames.
  * Ceres's lights (blue and the red alarm) are steady: on at full as soon as the room's haze runs, and a door snapshot carries them. */
 #ifndef SM_PSP_GE_HAZE_BOTTOM
 #define SM_PSP_GE_HAZE_BOTTOM 150
@@ -5814,16 +5814,17 @@ void PspRenderer_SetHazeLightMix(unsigned level, unsigned red) {
   g_haze_red = (float)(red > 256 ? 256 : red) * (1.0f / 256.0f);
 }
 
-/* The title screen and the game over screen: level 0..16 (the title's follows the zoom), the light coming on from nothing and following the
- * level at its own pace, eased. */
+/* The title screen and the game over screen: level 0..16 (the title's follows the zoom). The light opens at the level asked for, so it is part
+ * of the picture while the screen transitions in; after that it follows the level at its own pace, eased. */
 void PspRenderer_SetMenuLight(unsigned level, unsigned mask) {
   const uint32_t gap = g_frame - g_haze_frame;
   const float target = (float)(level > 16 ? 16 : level);
-  if (gap > 2u || g_haze_mask != mask || !g_haze_menu)  /* the screen opens: from nothing */
-    g_haze_ld = 0.0f;
+  const bool open = gap > 2u || g_haze_mask != mask || !g_haze_menu;  /* the screen opens */
   g_haze_menu = true;
   g_haze_red = 0.0f;
-  if (g_frame != g_haze_frame || gap > 2u) {  /* once a frame: toward the level at the light's own pace */
+  if (open)
+    g_haze_ld = target;
+  else if (g_frame != g_haze_frame) {  /* once a frame: toward the level at the light's own pace */
     const float rise = 16.0f / (float)SM_PSP_GE_HAZE_ON_FRAMES, fall = 16.0f / (float)SM_PSP_GE_HAZE_OFF_FRAMES;
     if (g_haze_ld < target)
       g_haze_ld = g_haze_ld + rise < target ? g_haze_ld + rise : target;
@@ -5834,6 +5835,21 @@ void PspRenderer_SetMenuLight(unsigned level, unsigned mask) {
   g_haze_lv = 16.0f * u * u * (3.0f - 2.0f * u);  /* eased: the light swells rather than ramps */
   g_haze_mask = mask;
   g_haze_frame = g_frame;
+}
+
+void PspRenderer_ResetMenuLight(void) {
+  if (g_haze_menu) {
+    g_haze_menu = false;
+    g_haze_lv = 0.0f;
+  }
+}
+
+/* The menus' gradient is part of the picture: the screen brightness dims it, as on the SNES (no light on a black screen). */
+static float HazeBrightness(void) {
+  if (!g_haze_menu || !g_ge_active || !g_line_count)
+    return 1.0f;
+  const LineSnap *ls = &g_lines[g_line_count / 2];
+  return ls->forced ? 0.0f : (float)ls->brightness * (1.0f / 15.0f);
 }
 
 enum { kHazeCalls = 32, kHazeRows = 12 };  /* the haze strip: state, vertices (up to 10 rows), blend, dither, shading: well under 32 calls */
@@ -5892,7 +5908,7 @@ static void HazeDrawMesh(float scale, float tw, float th, float ox, float oy, bo
   }
   rows[nrow++] = (float)kSrcRows;
   const float k = (255.0f / 31.0f) * ((float)SM_PSP_GE_HAZE_LIGHT_GAIN * 0.01f) * ((float)(g_haze_menu ? SM_PSP_GE_HAZE_MENU_GAIN : SM_PSP_GE_HAZE_BOTTOM) * 0.01f) *
-                  HazePulse() * scale;
+                  HazePulse() * HazeBrightness() * scale;
   ColorVertF *v = sceGuGetMemory((int)(2 * nrow * sizeof(ColorVertF)));
   const float span = (float)(kSrcRows - srow0);
   for (int i = 0; i < nrow; i++) {
@@ -5919,6 +5935,8 @@ static void HazeDrawMesh(float scale, float tw, float th, float ox, float oy, bo
 
 /* on the picture, after the scaled image */
 static void ComposeHazeLight(int srow0) {
+  if (HazeBrightness() <= 0.0f)
+    return;  /* black screen: the dithered strip would still mark it */
   HazeDrawMesh(g_haze_via_glow ? 1.0f - (float)SM_PSP_GE_HAZE_GLOW * 0.01f : 1.0f, (float)kCompW, (float)kCompH, (float)kCompX, (float)kCompY, true,
                srow0);
   sceGuEnable(GU_TEXTURE_2D);

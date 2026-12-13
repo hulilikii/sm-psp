@@ -31,6 +31,8 @@
 #define g_off_93A1A1 ((unaligned_uint16*)RomFixedPtr(0x93a1a1))
 #define kExpandingSquareVels ((ExpandingSquareVels*)RomFixedPtr(0x81aa34))
 
+void PspTitleDirectAfterReset(void);  // sm_8b.c
+
 static void PspMenuMosaicReset(void) {
   PspRenderer_SetMosaicTransition(1);
 }
@@ -502,7 +504,7 @@ static Func_V *const kGameOverMenuFuncs[8] = {  // 0x8190AE
 };
 void GameOverMenu(void) {
 #if SM_PSP_GE_HAZE_LIGHT
-  if (menu_index >= 2 && menu_index != 6)  // from the init to the exit (6 loads the map view): the light, full, coming on over a second or two
+  if (menu_index >= 2 && menu_index != 6)  // from the init to the exit (6 loads the map view): the light, full, in with the screen's fade-in
     PspRenderer_SetMenuLight(16, SM_PSP_GE_HAZE_MENU_MASK);
 #endif
   kGameOverMenuFuncs[menu_index]();
@@ -527,6 +529,7 @@ void GameOverMenu_7_FadeOutToSoftReset(void) {  // 0x8190FE
   HandleGameOverBabyMetroid();
   if (PspMosaicFadeOut()) {
     PspMenuMosaicReset();
+    PspTitleDirectAfterReset();  // PSP: "no, go to title" skips the intro
     SoftReset();
   }
 }

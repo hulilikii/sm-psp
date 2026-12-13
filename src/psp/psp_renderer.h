@@ -86,8 +86,11 @@ void PspRenderer_GlowEproj(unsigned id, unsigned first, unsigned n);
 void PspRenderer_SetHazeLight(unsigned level, unsigned mask);
 // the blue light (mask 80h) with a red share (0..256) of its colour: Ceres Ridley's room, the blue light handing over to the red alarm light
 void PspRenderer_SetHazeLightMix(unsigned level, unsigned red);
-// The title screen's and the game over screen's light: level 0..16, coming on from nothing and following the level, eased; SM_PSP_GE_HAZE_MENU_GAIN.
+// The title screen's and the game over screen's light: level 0..16; SM_PSP_GE_HAZE_MENU_GAIN. It opens at its level at once (the screen's own
+// transition brings it in, and the screen brightness dims it), then follows the level, eased (the title zoom starts at 0 and rises).
 void PspRenderer_SetMenuLight(unsigned level, unsigned mask);
+// The next SetMenuLight opens anew (the title screen reached by a jump, not by its zoom).
+void PspRenderer_ResetMenuLight(void);
 // sm_88.c / sm_89.c (PSP_GE_FOG): the room has the fog the renderer draws instead of the game's BG3 clouds: kind 1 = FX type fog, 2 =
 // Bomb Torizo's haze. x, y = the layer 1 scroll (the fog drifts on its own clock: no counter of the game's, which wraps). bottom = the
 // picture row of the room's bottom edge (kind 2: the haze clings to it and thins upward). Set every frame the effect's object runs;

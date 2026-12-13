@@ -1644,6 +1644,9 @@ void HandleCinematicsTransitions_1(void) {  // 0x8B9A83
 }
 
 void HandleCinematicsTransitions_2(void) {  // 0x8B9A9C
+#if SM_PSP_GE_HAZE_LIGHT
+  PspRenderer_ResetMenuLight();  // jumping to the title screen (maybe from mid-zoom): its light is there in full as it fades in
+#endif
   ClearCinematicSprites();
   SpawnCinematicSpriteObject(addr_kCinematicSpriteObjectDef_8BA119, 0);
   SpawnCinematicSpriteObject(addr_kCinematicSpriteObjectDef_8BA125, 0);
@@ -1715,9 +1718,24 @@ void HandleCinematicsTransitions(void) {
     off_8B9A7B[cinematic_var18]();
 }
 
+// Set by the game over menu's "no, go to title" (sm_81.c): the reset that follows opens on the title screen, not the intro.
+static bool g_psp_title_direct;
+
+void PspTitleDirectAfterReset(void) {
+  g_psp_title_direct = true;
+}
+
 void CinematicFunctionOpening(void) {  // 0x8B9B68
   LoadTitleSequenceGraphics();
   QueueMusic_Delayed8(0xFF03);
+  if (g_psp_title_direct) {  // the state the skip handler leaves ($8B:9A83), without the intro
+    g_psp_title_direct = false;
+    QueueMusic_Delayed8(6);
+    cinematic_function = FUNC16(nullsub_117);
+    cinematic_var18 = 2;  // HandleCinematicsTransitions_2 prepares the title screen this frame
+    PspRenderer_SetMosaicTransition(16);  // its fade-in starts at the peak
+    return;
+  }
   cinematic_function = FUNC16(CinematicFunctionNone);
   SpawnCinematicSpriteObject(addr_kCinematicSpriteObjectDef_8BA0EF, FUNC16(CinematicFunctionNone));
   QueueMusic_Delayed8(5);
@@ -2040,7 +2058,7 @@ void ConfigureTitleSequenceGradientHDMA(void) {  // 0x8BA00A
 #if SM_PSP_GE_HAZE_LIGHT
   // The gradient (dark at the top, blue-green at the bottom, by the zoom level) is not written: the renderer's haze light replaces it,
   // rising from the bottom with the zoom (the zoom scene runs cinematic_var6 from 67 to 256; no light at 67, full at 256) and staying at
-  // full once the title screen is up.
+  // full once the title screen is up. A title screen reached without the zoom has it at full from the start of its transition.
   hdma_table_1[0] = 0;
   {
     const int z = (int)(int16)cinematic_var6 - 67;
