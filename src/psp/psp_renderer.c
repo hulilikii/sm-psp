@@ -9127,7 +9127,8 @@ static uint32_t ComposeBytesBound(uint32_t *mem_out, uint32_t *calls_out) {
   if (!glow_built && (GlowStateOk() || GlowCineBoomOn() || GlowTitleOn())) {  /* worst case of GlowPrep + ComposeGlowAdd: the box list is only known inside ComposeDraw */
     mem += GuMem((uint32_t)(kGlowMaxBoxes * 2 * COMPOSE_STRIPS(kGameWidth) + 2 * COMPOSE_STRIPS(kGlowW1) + 4 * 2 * COMPOSE_STRIPS(kGlowW2) +
                             4 * 2 * COMPOSE_STRIPS(kGlowW3) + 4 * kComposeStrips + 4 + 8 * kComposeStrips + 2 * kTrailN * kComposeStrips) * sizeof(TileVert)) + GuMem((8 + 4 * kGlowMaxBoxes) * sizeof(ColorVert));
-    calls += kGlowCalls + 6u * kGlowMaxBoxes + 8u + 2u * kTrailN + 5u;  /* + the engines' trail: a blend function and a draw per quad, a wrap; two more blur draws */  /* + a blend function and a draw per box's class quad; + the lightning's four halo draws, a wrap, a blend function */
+    calls += kGlowCalls + 6u * kGlowMaxBoxes + 8u + 2u * kTrailN + 5u;
+/* + a blend function and a draw per box's class quad; + the lightning's four halo draws, a wrap, a blend function; + the engines' trail: a blend function and a draw per quad, a wrap, and two more blur draws */
 #if SM_PSP_GE_GLOW_SRC & 1
     calls += 6u * (uint32_t)(g_nobjrec + g_nsobjrec) + 2u;  /* GlowDrawSprites: per sprite clut mode, clut load, texture mode, texture image, draw; + the subscreen's depth function twice */
 #endif

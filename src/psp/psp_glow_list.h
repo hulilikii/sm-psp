@@ -195,6 +195,8 @@ GLOW_PLM(fnPlmSetup_PlmB6EB_EnergyStation, PSP_GLOW_STATION)  // the missile mac
 // set up by $84:C6E0 and $84:C73A) are the coloured switches (blue left/right, red, green, yellow) that open and close a gate (PLMs $C826..
 // $C832); the gate is not lit, only its lamp.
 GLOW_GATES(PSP_GLOW_GATE)
+// Gadora (the eye door; the red / green / grey door itself is the door's): the eye, PLM $DB48 (facing right) and $DB56 (facing left), setup $84:DA8C.
+GLOW_PLM(fnPlmSetup_EyeDoorEye, PSP_GLOW_GADORA_EYE)
 GLOW_PLM(fnPlmSetup_C836_DownwardsGateShootblock, PSP_GLOW_GATE)
 GLOW_PLM(fnPlmSetup_C73A_UpwardsGateShootblock, PSP_GLOW_GATE)
 
