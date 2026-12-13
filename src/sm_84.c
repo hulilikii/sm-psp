@@ -800,7 +800,12 @@ static bool PspGlow_EnemyInRoom(uint32 init) {
 // The power bomb HDMA objects ($88:8AA4 / $88:A2A6) are up with no power bomb placed ($0CEE = 0): the crystal flash (88:IsCrystalFlashActive). The Ceres
 // Station's last explosion also spawns the power bomb's objects, but it is not in gameplay, where the renderer asks.
 bool PspGlow_CrystalFlashOn(void) {
-  return (power_bomb_explosion_status & 0x8000) != 0 && power_bomb_flag == 0;
+  static bool active;
+  if (!(power_bomb_explosion_status & 0x8000))
+    active = false;
+  else if (power_bomb_flag == 0)
+    active = true;
+  return active;
 }
 
 // A "Samus loading" palette FX object ($8D:E1F4 / E1F8 / E1FC: power / varia / gravity suit) is alive: Samus is coming back from a save.
