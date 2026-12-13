@@ -925,6 +925,10 @@ int PspGlow_SpriteRules(PspGlowSprRule *out, int max) {
     }
   }
 
+// Crystal Flash's Samus spritemap uses palette 6, tiles 000h..00Eh (the OAM records observed during the Crystal Flash pose). Keep its white pixels out of the general beam glow: SPR_CRYSTAL emits only saturated colours. This follows the frozen-enemy exclusions and precedes the broad palette-6 SPR_BEAM whitelist rule; projectile-tagged enemy sprites are matched first by the renderer and are unaffected.
+  if (PspGlow_CrystalFlashOn() && n < max)
+    out[n++] = (PspGlowSprRule){0x000, 0x00E, 0xFFFEu, 6, PSP_GLOW_SPR_CRYSTAL};
+
 #define GLOW_PLM(fn, m)
 #define GLOW_PLM_LIST(il, m)
 #define GLOW_PLM_DRAW(fn, draw, m)
