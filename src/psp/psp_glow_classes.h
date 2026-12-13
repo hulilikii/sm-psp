@@ -13,6 +13,7 @@
 //           GLOW_K_TINT    any colour above a dim floor glows PSP_GE_GLOW_TINT (a fixed colour: purple), as bright as the pixel is.
 //           GLOW_K_FLAME   a flame (sprites only): every colour that is not near black glows at full strength whatever its own level, lifted toward white
 //                          as for GLOW_K_HOT, so a dim colour of the flame (and a white or an already saturated one) glows as well.
+//           GLOW_K_RED     any colour glows pure red, as bright as its strongest channel (the red cap's lavender and magenta shades).
 //   thresh  0..254: the per-channel level below which a pixel of this class does not glow (higher: fewer pixels glow).
 //   gain    1..400: percent of the light above `thresh` that is spread (higher: brighter and wider).
 //
@@ -44,7 +45,8 @@
 //   LAVA        the layer-3 pixels of lava and acid rooms
 //   RAIN        the lightning of a rain room: BG palette 5 colours 4..11 while it strikes   (always GLOW_K_ALL)
 //   DOOR_BLUE   blue door caps (closed, and opening)
-//   DOOR_LIGHT  red, green and yellow door caps
+//   DOOR_LIGHT  green and yellow door caps
+//   DOOR_RED    red door caps: BG palette 2 colours 1..3 only, emitted as red light (GLOW_K_RED)
 //   STATION     map, energy and missile stations
 //   GATE        the lamps of the gate switches
 //   WRECKED_SHIP_BG the Wrecked Ship's two animated green background-lamp colours.
@@ -69,7 +71,8 @@ GLOW_CLASS(SPRITES,    GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN
 GLOW_CLASS(LAVA,       GLOW_K_ALL,    80, 170)  // the lava's own hue: a gain that keeps orange orange (400 clipped every channel: yellow); only its top rows emit (kGlowLavaBand)
 GLOW_CLASS(RAIN,       GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(DOOR_BLUE,  GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
-GLOW_CLASS(DOOR_LIGHT, GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)  // red / green / yellow caps: a lower threshold, the most gain, and a light that blooms toward white
+GLOW_CLASS(DOOR_LIGHT, GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)  // green / yellow caps
+GLOW_CLASS(DOOR_RED,   GLOW_K_RED,    0, 340)  // red caps: gain sets how much red light they cast
 GLOW_CLASS(STATION,    GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(MAP_STATION,GLOW_K_LIGHTS, 120, 150) // Map station: subdued glow
 GLOW_CLASS(GATE,       GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)

@@ -274,7 +274,8 @@ static inline uint8 *RomPtr_84orRAM(uint16_t addr) {
 // Glow emitters: the door caps in view, as boxes in picture pixels (the 256 x 224 scene; read only).
 //  - Coloured doors (setup 0x84C7B1: orange / red / green / yellow, in the room's PLM list) and opening blue doors (0x84C7BB, spawned
 //    when a blue door is shot): from each PLM's current draw instruction (same walk as ProcessPlmDrawInstruction). Grey doors
-//    (0x84C794) are left out.
+//    (0x84C794) only while they show the blue cap frame: the flash of a cleared grey door ($84:BE8C, BEF5, BF5E, BFC7, BA9B).
+//    A hit red door flashes with the same frames, and glows blue for them.
 //  - Closed blue doors are not PLMs: the room's level data holds the cap as a block of type 0xC with BTS 0x40..0x43 (0x40 left,
 //    0x41 right, as PlmInstr_MoveUpAndMakeBlueDoorFacing* writes them) followed by continuation blocks: type 0xD below it for the
 //    left / right caps (0xD0FF, 0xD0FE, 0xD0FD: sub_84D7EF), type 0x5 to its right for the up / down ones. At most 4 blocks.
@@ -290,9 +291,12 @@ int PspGlow_DoorBoxes(PspGlowBox *out, uint8_t *classes, int max) {
     if (!(hdr & 0x8000))
       continue;
     const uint16 setup = GET_WORD(RomPtr_84(hdr));
-    if (setup != (fnPlmSetup_Door_Colored & 0xFFFF) && setup != (fnPlmSetup_Door_Blue & 0xFFFF))
-      continue;
     const uint16 dp = plm_instruction_draw_ptr[i];
+    const bool blue_cap = dp == 0xA9B3 || dp == 0xA9EF || dp == 0xAA2B || dp == 0xAA67;  // left, right, up, down
+    const bool colored = setup == (fnPlmSetup_Door_Colored & 0xFFFF);
+    const bool grey_flash = setup == (fnPlmSetup_C794_GreyDoor & 0xFFFF) && blue_cap;
+    if (!colored && !grey_flash && setup != (fnPlmSetup_Door_Blue & 0xFFFF))
+      continue;
     if (!(dp & 0x8000) || dp == addr_kDefaultPlmDrawInstruction)  // custom (RAM) draw instruction, or nothing drawn yet
       continue;
     const unaligned_uint16 *p = (const unaligned_uint16 *)RomPtr_84orRAM(dp);
@@ -316,7 +320,8 @@ int PspGlow_DoorBoxes(PspGlowBox *out, uint8_t *classes, int max) {
       gy = by + (int8)(off >> 8);
       p++;
     }
-    classes[n] = setup == (fnPlmSetup_Door_Colored & 0xFFFF) ? PSP_GLOW_DOOR_LIGHT : PSP_GLOW_DOOR_BLUE;  // red, green, yellow / blue
+    // $84:C88A..C89C are the four red doors; green and yellow are the other coloured ones
+    classes[n] = !colored || blue_cap ? PSP_GLOW_DOOR_BLUE : hdr >= 0xC88A && hdr <= 0xC89C ? PSP_GLOW_DOOR_RED : PSP_GLOW_DOOR_LIGHT;
     out[n++] = (PspGlowBox){(int16_t)(x0 * 16 - cx), (int16_t)(y0 * 16 - cy), (int16_t)(x1 * 16 - cx), (int16_t)(y1 * 16 - cy)};
   }
   const int bx0 = cx >> 4, bx1 = (cx + 255) >> 4, by0 = cy >> 4, by1 = (cy + 223) >> 4;

@@ -6251,9 +6251,15 @@ static int g_glow_lava_y1;  /* the lava glow's emitter rows end here (source row
 #if SM_PSP_GE_GLOW_CORE < 0 || SM_PSP_GE_GLOW_CORE > 100
 #error "SM_PSP_GE_GLOW_CORE must be 0..100"
 #endif
+#ifndef SM_PSP_GE_GLOW_DARK
+#define SM_PSP_GE_GLOW_DARK 100 /* percent of the blur added once more, weighted by (1 - picture): lifts the halo over black, nothing over white */
+#endif
+#if SM_PSP_GE_GLOW_DARK < 0 || SM_PSP_GE_GLOW_DARK > 100
+#error "SM_PSP_GE_GLOW_DARK must be 0..100"
+#endif
 /* The glow classes (src/psp/psp_glow_classes.h): a thing's own threshold and gain. */
-enum { GLOW_K_ALL = 0, GLOW_K_LIGHTS = 1, GLOW_K_HOT = 2, GLOW_K_BOOST = 3, GLOW_K_TINT = 4, GLOW_K_FLAME = 5 };
-typedef struct GlowCls { uint8_t lights; uint16_t thr, gain; } GlowCls;  /* lights: the kind (0 all, 1 lights, 2 hot lights: both coloured only; 3 boost, 4 tint, 5 flame: sprite classes only) */
+enum { GLOW_K_ALL = 0, GLOW_K_LIGHTS = 1, GLOW_K_HOT = 2, GLOW_K_BOOST = 3, GLOW_K_TINT = 4, GLOW_K_FLAME = 5, GLOW_K_RED = 6 };
+typedef struct GlowCls { uint8_t lights; uint16_t thr, gain; } GlowCls;  /* lights: the kind (0 all, 1 lights, 2 hot lights: both coloured only; 3 boost, 4 tint, 5 flame: sprite classes only; 6 red: the red door caps) */
 #ifndef SM_PSP_GE_GLOW_TINT
 #define SM_PSP_GE_GLOW_TINT 0xFF40A0u /* GLOW_K_TINT: the colour (0xBBGGRR, here purple) of a tinted sprite's glow, as bright as the pixel */
 #endif
@@ -6759,6 +6765,12 @@ static uint32_t GlowClassEntry(uint32_t c, int lights, int thr, int sc) {
     for (int i = 0; i < 3; i++)
       fc[i] = fc[i] < (uint32_t)SM_PSP_GE_GLOW_HOT ? (uint32_t)SM_PSP_GE_GLOW_HOT : fc[i];
     c = 0xff000000u | fc[2] << 16 | fc[1] << 8 | fc[0];
+  } else if (lights == GLOW_K_RED) {  /* red light as bright as the colour's strongest channel (a little G / B, so it is not a flat primary) */
+    const uint32_t r = c & 255u, g = (c >> 8) & 255u, b = (c >> 16) & 255u;
+    const uint32_t mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
+    if ((c >> 24) == 0)
+      return 0;
+    c = 0xff000000u | (mx >> 5) << 16 | (mx >> 4) << 8 | mx;
   } else if (lights == GLOW_K_HOT)
     c = GlowHotEntry(c);
   else if (lights)
@@ -6789,6 +6801,15 @@ static void GlowBuildClasses(unsigned mask, int gmax) {
         for (int j = 0; j < 16; j++) {
           g_clutobjv[k][pal][j] = 0;
           if (pal != 5 || j < 4 || j > 11)
+            g_clut4v[k][pal][j] = 0;
+        }
+        for (int j = 0; j < 8; j++)
+          g_clut2v[k][pal][j] = 0;
+      }
+      else if (k == PSP_GLOW_DOOR_RED) {  /* the red cap's own colours only (BG palette 2, 1..3): not its metal frame, nor what shows behind it */
+        for (int j = 0; j < 16; j++) {
+          g_clutobjv[k][pal][j] = 0;
+          if (pal != 2 || j < 1 || j > 3)
             g_clut4v[k][pal][j] = 0;
         }
         for (int j = 0; j < 8; j++)
@@ -7369,10 +7390,10 @@ static bool GlowCollect(int srow0, bool ge_scene) {
     for (int i = 0; i < n; i++) {
       if (dl[i] >= PSP_GLOW_CLASS_COUNT)
         continue;
-      if (kGlowCls[dl[i]].lights && ge_scene)  /* a lights class (red, green, yellow caps): redrawn from the GE scene, coloured pixels only */
-        GlowAddLight(db[i].x0, db[i].y0, db[i].x1, db[i].y1, srow0, dl[i]);
-      else
+      if (!kGlowCls[dl[i]].lights)
         GlowAddBox(db[i].x0, db[i].y0, db[i].x1, db[i].y1, srow0, dl[i]);
+      else if (ge_scene)  /* a lights class (red caps): redrawn from the GE scene; a box of the picture would light its frame too */
+        GlowAddLight(db[i].x0, db[i].y0, db[i].x1, db[i].y1, srow0, dl[i]);
     }
 #if SM_PSP_LOG
     static int last_n = -1;
@@ -7882,6 +7903,7 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
             DrawBgPass(1, pr);
         }
           if (g_nobjseg > 0 && bx->cls != PSP_GLOW_RAIN &&
+            bx->cls != PSP_GLOW_DOOR_RED &&
             bx->cls != PSP_GLOW_WRECKED_SHIP_BG &&
             bx->cls != PSP_GLOW_BRINSTAR_SPORES_BG &&
             bx->cls != PSP_GLOW_BEACON_BG &&
@@ -8063,7 +8085,7 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
       g_clut_var = bx->cls + 1;
       GlowScissor(bx->x0, bx->y0, bx->x1, bx->y1);
       DrawBlendBgs(false, g_simg_on[1] ? 1u : 3u);
-      if (bx->cls != PSP_GLOW_RAIN)
+      if (bx->cls != PSP_GLOW_RAIN && bx->cls != PSP_GLOW_DOOR_RED)
         DrawObjSegs(g_sobjseg, g_nsobjseg, g_sobjbase, kClutBright, false, 0);
     }
     g_clut_var = 0;
@@ -8138,6 +8160,19 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
   return true;
 }
 
+#if SM_PSP_GE_GLOW_DARK > 0
+/* The bound blur once more, src * (1 - dst) + dst: a small addition over black is lost in RGB565 and on the LCD, so dark pixels get
+ * more of it. Leaves GU_TFX_REPLACE and a white sceGuColor; the caller sets the next blend function. */
+static void GlowDarkLift(int n, const TileVert *v) {
+  sceGuColor(0xff000000u | (uint32_t)(SM_PSP_GE_GLOW_DARK * 255 / 100) * 0x010101u);
+  sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGB);
+  sceGuBlendFunc(GU_ADD, GU_ONE_MINUS_OTHER_COLOR, GU_FIX, 0, 0x00ffffffu);
+  GeDraw(kVtTile, n, v);
+  sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
+  sceGuColor(0xffffffffu);
+}
+#endif
+
 /* After the picture (and the haze light): add the glow inside the emitters' bounding box + margin. */
 /* The weight [w] (0..255) of a glow add, dimmed by the screen brightness while the room fades in (game state 7). The emitters are drawn at full
  * brightness (kClutBright), so without it a light would shine over a black screen. Other states: unchanged. */
@@ -8175,6 +8210,9 @@ static void ComposeGlowAdd(const ComposeSrc *s, int srow0) {
   GeDitherOn();  /* off by default: the dither shows as a box over the whole padded rectangle */
 #endif
   GeDraw(kVtTile, nbl, g_glow_vc);
+#if SM_PSP_GE_GLOW_DARK > 0
+  GlowDarkLift(nbl, g_glow_vc);
+#endif
   for (int e = g_glow_extra; e > 0; e -= 255) {  /* the title tube light near 1:1: the same blur again */
     sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, GlowFade((uint32_t)(e > 255 ? 255 : e)) * 0x010101u, 0x00ffffffu);
     GeDraw(kVtTile, nbl, g_glow_vc);
@@ -8235,6 +8273,9 @@ static void DsBakeGlow(const ComposeSrc *s, int slot) {
   sceGuEnable(GU_BLEND);
   sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, 0x00ffffffu, 0x00ffffffu);
   GeDraw(kVtTile, n3, v);
+#if SM_PSP_GE_GLOW_DARK > 0
+  GlowDarkLift(n3, v);
+#endif
 #if SM_PSP_GE_GLOW_CORE > 0
   const int n1 = ComposeQuadStrips(v + n3, 0.5f / 2, 0.5f / 2, 255.5f / 2, ((float)h - 0.5f) / 2, 0, 0, kGameWidth, h);
   sceGuTexImage(0, kGlowW1, kGlowW1, kGlowW1, g_vram_u + kVramGlow1);
@@ -9081,7 +9122,7 @@ static uint32_t ComposeBytesBound(uint32_t *mem_out, uint32_t *calls_out) {
   const bool glow_built = g_glow_in_list;
   if (GlowStateOk() || GlowCineBoomOn() || GlowTitleOn()) {  /* ComposeGlowAdd and DsBakeGlow beyond the sum below */
     mem += GuMem(2 * COMPOSE_STRIPS(kGameWidth) * sizeof(TileVert)) + GuMem(2 * sizeof(ColorVert)) + GuMem(4 * COMPOSE_STRIPS(kGameWidth) * sizeof(TileVert));
-    calls += 72u;
+    calls += 84u;  /* incl. GlowDarkLift, twice */
   }
   if (!glow_built && (GlowStateOk() || GlowCineBoomOn() || GlowTitleOn())) {  /* worst case of GlowPrep + ComposeGlowAdd: the box list is only known inside ComposeDraw */
     mem += GuMem((uint32_t)(kGlowMaxBoxes * 2 * COMPOSE_STRIPS(kGameWidth) + 2 * COMPOSE_STRIPS(kGlowW1) + 4 * 2 * COMPOSE_STRIPS(kGlowW2) +

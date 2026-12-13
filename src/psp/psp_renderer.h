@@ -39,7 +39,7 @@ enum PspGlowClass {
 };
 // sm_84.c: boxes (picture pixels) of the door caps in view: coloured / opening-blue door PLMs by their current draw instruction, and the
 // closed blue caps in the level data (type 0xC, BTS 0x40..0x43, with their 0xD / 0x5 continuation blocks). classes[i] = the box's glow
-// class: PSP_GLOW_DOOR_LIGHT for a coloured (red, green, yellow) door, PSP_GLOW_DOOR_BLUE for a blue one. None in Ceres Station. At
+// class: PSP_GLOW_DOOR_RED / PSP_GLOW_DOOR_LIGHT (green, yellow) / PSP_GLOW_DOOR_BLUE (also the blue flash frames). None in Ceres Station. At
 // most max; returns how many.
 int PspGlow_DoorBoxes(PspGlowBox *out, uint8_t *classes, int max);
 // sm_84.c: boxes of the whitelist's things in view (src/psp/psp_glow_list.h): out[i], classes[i] = the entry's glow class.
