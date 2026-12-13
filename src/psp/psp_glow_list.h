@@ -158,6 +158,14 @@ GLOW_EPROJ(addr_stru_86DFBC,                          0xFFFEu, PSP_GLOW_ENEMY_FI
 GLOW_EPROJ(addr_stru_86DFCA,                          0xFFFEu, PSP_GLOW_ENEMY_FIRE)  // fune's fireball ($DFCA)
 GLOW_EPROJ(addr_kEproj_LavaThrownByLavaman,           0xFFFEu, PSP_GLOW_ENEMY_FIRE)  // lava thrown by magdollite ($E0E0)
 GLOW_EPROJ(addr_kEproj_NuclearWaffleBody,             0xFFFEu, PSP_GLOW_ENEMY_FIRE_SOFT)  // fire arc body ($BBC7)
+GLOW_EPROJ(addr_stru_868F8F,                          0xFFFEu, PSP_GLOW_ENEMY_FIRE)  // Crocomire's fireball ($8F8F, spritemaps $8D:802A..806C; its shot explosion too)
+// Ridley's afterburn: the flames that spread along the floor where his fireball ($9634 / $9642, glowing through GLOW_SPRITE_IF above) lands (Ceres, and Mother Brain's bombs). Spritemaps $8D:80E6..8102, OBJ palette 5 tiles 0x5F 0x76 0x78 0x98 0x9E: explosion glow, like the other explosions.
+GLOW_EPROJ(addr_stru_869650,                          0xFFFEu, PSP_GLOW_SPR_BOOM)  // horizontal afterburn, centre ($9650)
+GLOW_EPROJ(0x965E,                                    0xFFFEu, PSP_GLOW_SPR_BOOM)  // vertical afterburn, centre ($965E)
+GLOW_EPROJ(0x966C,                                    0xFFFEu, PSP_GLOW_SPR_BOOM)  // horizontal afterburn, right ($966C)
+GLOW_EPROJ(0x967A,                                    0xFFFEu, PSP_GLOW_SPR_BOOM)  // horizontal afterburn, left ($967A)
+GLOW_EPROJ(0x9688,                                    0xFFFEu, PSP_GLOW_SPR_BOOM)  // vertical afterburn, up ($9688)
+GLOW_EPROJ(0x9696,                                    0xFFFEu, PSP_GLOW_SPR_BOOM)  // vertical afterburn, down ($9696)
 // To glow something else, add a line: GLOW_SPRITE(5, first_tile, last_tile, (1u << 2) | (1u << 3), PSP_GLOW_SPRITES)
 // or, for an enemy: GLOW_ENEMY_SPRITE(fn<Name>_Init, 0x40, 1u << 6, PSP_GLOW_SPRITES)
 
