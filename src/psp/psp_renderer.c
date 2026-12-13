@@ -6583,7 +6583,7 @@ static void GlowBlastClasses(int kind, int *edge, int *core, int *grow) {
     *edge = *core = PSP_GLOW_BLAST_MB;
     break;
   case kBlastCrystal:
-    *edge = PSP_GLOW_BLAST;
+    *edge = PSP_GLOW_BLAST_CRYSTAL_EDGE;
     *core = PSP_GLOW_BLAST_CRYSTAL;
     break;
   default:  /* the power bomb, the Ceres Station's last explosion */
