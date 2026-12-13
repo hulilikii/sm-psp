@@ -6347,12 +6347,38 @@ static inline bool GlowStateOk(void) {
 #endif
     return true;
   }
+  if (gs == 7)  /* kGameState_7_MainGameplayFadingIn: the same gameplay ($82:8B20) under the fade, so a light is on from its first frame (ComposeGlowAdd dims it with the fade) */
+    return true;
 #if SM_PSP_DOOR_SNAP
   /* the door slide: the frames up to and including the two that are snapshotted, and Samus's walk-in after it */
   if (g_ds_state == kDsArmed || g_ds_state == kDsHaveA || g_ds_state == kDsWaitB || (g_ds_walkin && gs == 0x0B))
     return true;
 #endif
   return false;
+}
+/* The gunship's landing on Zebes ($7E:D914 = 0x22, from the Ceres escape until the entrance closes; $A2:A80C descends it in states 7 and 8): its red bands
+ * are the palette FX $8D:CA4E, which starts at black and takes about 35 frames to reach full red. The glow of the bands is held at the FX's middle
+ * level (palette step $0C0A) from the first frame, so it does not fade in with the FX; once the landing is over the hold is released slowly (about 85
+ * frames, 3/255 a frame) instead of at once. Only the glow's colour is raised, the graphics are the game's own. */
+static uint8_t g_ship_floor;
+static inline void GlowShipFloorUpdate(void) {
+  const unsigned gs = GameRam16(0x998);
+  if (g_glow_ok && (gs == 7u || gs == 8u) && GameRam16(0xD914) == 0x22u)
+    g_ship_floor = 255u;
+  else if (g_ship_floor)
+    g_ship_floor = g_ship_floor > 3u ? (uint8_t)(g_ship_floor - 3u) : 0u;
+}
+/* ABGR8888 colour [c], each channel raised to at least the held level (82, 0, 24: R 10, G 0, B 3 of 31) times [g_ship_floor] / 255. */
+static inline uint32_t GlowShipFloorColor(uint32_t c) {
+  if (!g_ship_floor)
+    return c;
+  const uint32_t fl[3] = {82u, 0u, 24u};  /* R, G, B */
+  for (int ch = 0; ch < 3; ch++) {
+    const uint32_t sh = (uint32_t)ch * 8u, v = (c >> sh) & 0xffu, f = fl[ch] * g_ship_floor / 255u;
+    if (v < f)
+      c = (c & ~(0xffu << sh)) | (f << sh);
+  }
+  return c;
 }
 /* The Ceres Station explosion (cinematic functions $8B:C345, $C5CA, $C610: the build-up, the explosions, the gunship leaving) glows through
  * its explosion sprites only, as the gameplay explosions do (SPR_BOOM). The same functions run in the opening cinematic (game state 1), after
@@ -6782,7 +6808,10 @@ static void GlowBuildRules(int gmax) {
         for (int q = r; q < g_glow_nrule && g_glow_rule[q].pal == ru->pal && g_glow_rule[q].tile_lo == ru->tile_lo && g_glow_rule[q].tile_hi == ru->tile_hi; q++) {
           if (j != 0 && (g_glow_rule[q].mask >> j & 1u)) {
             const GlowCls *cq = &kGlowCls[g_glow_rule[q].cls];
-            e = GlowClassEntry(g_clutobj[kClutBright][pal][j], cq->lights, cq->thr, cq->gain * 256 / gmax);
+            uint32_t col = g_clutobj[kClutBright][pal][j];
+            if (g_glow_rule[q].cls == PSP_GLOW_SHIP_RED)
+              col = GlowShipFloorColor(col);  /* the landing: no fade-in of the bands' glow */
+            e = GlowClassEntry(col, cq->lights, cq->thr, cq->gain * 256 / gmax);
             break;
           }
         }
@@ -7203,6 +7232,7 @@ static bool GlowCollect(int srow0, bool ge_scene) {
   g_glow_ux0 = kGameWidth;
   g_glow_uy0 = kSrcRows;
   g_glow_ux1 = g_glow_uy1 = 0;
+  GlowShipFloorUpdate();
   if (!GlowStateOk()) {
     int ncine = 0;  /* boxes the cinematics' blasts / the ending's scenes made */
 #if SM_PSP_GE_GLOW_SRC & 8
@@ -7992,6 +8022,16 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
 }
 
 /* After the picture (and the haze light): add the glow inside the emitters' bounding box + margin. */
+/* The weight [w] (0..255) of a glow add, dimmed by the screen brightness while the room fades in (game state 7). The emitters are drawn at full
+ * brightness (kClutBright), so without it a light would shine over a black screen. Other states: unchanged. */
+static inline uint32_t GlowFade(uint32_t w) {
+  if (GameRam16(0x998) != 7u || !g_line_count)
+    return w;
+  const LineSnap *ls = &g_lines[g_line_count / 2];
+  const uint32_t b = ls->forced ? 0u : (uint32_t)ls->brightness;
+  return b >= 15u ? w : w * b / 15u;
+}
+
 static void ComposeGlowAdd(const ComposeSrc *s, int srow0) {
   if (!g_glow_live)
     return;
@@ -8012,20 +8052,20 @@ static void ComposeGlowAdd(const ComposeSrc *s, int srow0) {
   sceGuTexImage(0, kGlowW3, kGlowW3, kGlowS3, g_vram_u + kVramGlow3);
   sceGuTexFlush();
   sceGuEnable(GU_BLEND);
-  sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, 0x00ffffffu, 0x00ffffffu);
+  sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, GlowFade(255u) * 0x010101u, 0x00ffffffu);
   GlowScissor(sx0, sy0, sx1, sy1);
 #if SM_PSP_GE_GLOW_DITHER
   GeDitherOn();  /* off by default: the dither shows as a box over the whole padded rectangle */
 #endif
   GeDraw(kVtTile, nbl, g_glow_vc);
   for (int e = g_glow_extra; e > 0; e -= 255) {  /* the title tube light near 1:1: the same blur again */
-    sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, (uint32_t)(e > 255 ? 255 : e) * 0x010101u, 0x00ffffffu);
+    sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, GlowFade((uint32_t)(e > 255 ? 255 : e)) * 0x010101u, 0x00ffffffu);
     GeDraw(kVtTile, nbl, g_glow_vc);
   }
 #if SM_PSP_GE_GLOW_WIDE > 0
   if (g_glow_wide) {  /* texture clamp: the displaced quads reach past the blur's edge (it repeats the edge texel) */
     sceGuTexWrap(GU_CLAMP, GU_CLAMP);
-    sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, (uint32_t)(SM_PSP_GE_GLOW_WIDE * 255 / 100) * 0x010101u, 0x00ffffffu);
+    sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, GlowFade((uint32_t)(SM_PSP_GE_GLOW_WIDE * 255 / 100)) * 0x010101u, 0x00ffffffu);
     for (int q = 0; q < 4; q++)
       GeDraw(kVtTile, nbl, g_glow_vc + (2 + q) * nbl);
   }
@@ -8033,7 +8073,7 @@ static void ComposeGlowAdd(const ComposeSrc *s, int srow0) {
 #if SM_PSP_GE_GLOW_CORE > 0
   sceGuTexImage(0, kGlowW1, kGlowW1, kGlowW1, g_vram_u + kVramGlow1);
   sceGuTexFlush();
-  sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, (uint32_t)(SM_PSP_GE_GLOW_CORE * 255 / 100) * 0x010101u, 0x00ffffffu);
+  sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, GlowFade((uint32_t)(SM_PSP_GE_GLOW_CORE * 255 / 100)) * 0x010101u, 0x00ffffffu);
   GeDraw(kVtTile, nbl, g_glow_vc + nbl);
 #endif
 #if SM_PSP_GE_GLOW_DITHER
