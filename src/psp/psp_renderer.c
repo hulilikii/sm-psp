@@ -6625,7 +6625,7 @@ static void GlowAddBlast(int srow0, int kind) {
       nb++;
     }
   }
-  if (nb)
+  if (nb && kind != kBlastCrystal)
     g_glow_wide = true;
   (void)rows;
 #if SM_PSP_LOG

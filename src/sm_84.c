@@ -923,7 +923,7 @@ int PspGlow_SpriteRules(PspGlowSprRule *out, int max) {
 #define GLOW_M7_RECT(room, x0, y0, x1, y1, m)
 #define GLOW_M7_RECT_COLOURS(room, x0, y0, x1, y1, lo, hi, m)
 #define GLOW_M7_COLOURS(room, lo, hi, m)
-#define GLOW_SPRITE(pal, lo, hi, cols, cls) if (n < max) out[n++] = (PspGlowSprRule){(uint16_t)(lo), (uint16_t)(hi), (uint16_t)(cols), (uint8_t)(pal), (uint8_t)(cls)};
+#define GLOW_SPRITE(pal, lo, hi, cols, cls) if (n < max) out[n++] = (PspGlowSprRule){(uint16_t)(lo), (uint16_t)(hi), (uint16_t)(cols), (uint8_t)(pal), (uint8_t)(PspGlow_CrystalFlashOn() && (pal) == 5 && (lo) == 0x026 && (hi) == 0x027 ? PSP_GLOW_SPR_CRYSTAL : (cls))};
 #define GLOW_SAMUS_SPECIAL(cols, cls) if (n < max && PspRenderer_SamusSpecialActive()) out[n++] = (PspGlowSprRule){0, 0x1FF, (uint16_t)(cols), 4, (uint8_t)(PspGlow_CrystalFlashOn() ? PSP_GLOW_SPR_CRYSTAL : (cls))};
 #define GLOW_SAMUS_LOADING(cols, cls) if (n < max && PspGlow_SamusLoading()) out[n++] = (PspGlowSprRule){0, 0x1FF, (uint16_t)(cols), 4, (uint8_t)(cls)};
 #define GLOW_ENEMY_SPRITE(fn, span, cols, cls)
