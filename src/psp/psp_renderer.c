@@ -7042,12 +7042,18 @@ bool PspRenderer_M7ColourRect(unsigned lo, unsigned hi, int *x0, int *y0, int *x
  * the largest group first; groups of fewer than 4 pixels are not listed. At most max (and 8); returns how many. Cached; rescanned every 64
  * frames, every 8 while nothing is found (the plane is not loaded yet). The plane does not wrap here (a group crossing the 1024 pixel edge is
  * two). */
+static bool g_m7_groups_force_refresh;
+
+void PspRenderer_InvalidateM7ColourGroups(void) {
+  g_m7_groups_force_refresh = true;
+}
+
 int PspRenderer_M7ColourGroups(unsigned lo, unsigned hi, PspM7Group *out, int max) {
   enum { kGroups = 8, kReach = 2, kStack = 1024 };
   static struct { bool valid; uint16_t lo, hi; uint32_t frame; int n; PspM7Group g[kGroups]; } c;
   if (hi < lo || hi - lo > 7)
     return 0;
-  if (!c.valid || c.lo != lo || c.hi != hi || g_frame - c.frame >= (c.n ? 64u : 8u)) {
+  if (!c.valid || g_m7_groups_force_refresh || c.lo != lo || c.hi != hi || g_frame - c.frame >= (c.n ? 64u : 8u)) {
     uint8_t cnt[256], kinds[256];  /* per tile: pixels of the range, and which indices of it */
     memset(cnt, 0, sizeof(cnt));
     memset(kinds, 0, sizeof(kinds));
@@ -7118,6 +7124,7 @@ int PspRenderer_M7ColourGroups(unsigned lo, unsigned hi, PspM7Group *out, int ma
     c.lo = (uint16_t)lo;
     c.hi = (uint16_t)hi;
     c.frame = g_frame;
+    g_m7_groups_force_refresh = false;
 #if SM_PSP_LOG
     {
       static unsigned nlog;
@@ -7247,6 +7254,13 @@ static bool GlowCollect(int srow0, bool ge_scene) {
       return g_glow_ux1 > g_glow_ux0 && g_glow_uy1 > g_glow_uy0;
     }
 #endif
+    {
+      PspGlowM7Mask gm[kGlowMaskMax];
+      const int nm = g_glow_ok ? PspGlow_ListGunshipM7Masks(gm, kGlowMaskMax) : 0;
+      GlowAddM7Masks(gm, nm, srow0, kGlowMaskDim);
+      if (g_glow_nmask > 0)
+        return g_glow_ux1 > g_glow_ux0 && g_glow_uy1 > g_glow_uy0;
+    }
     if (ncine > 0) {  /* a blast / the ending's picture: its boxes (no title tube light) */
 #if SM_PSP_LOG
       GlowLog(2, srow0);

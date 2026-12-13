@@ -96,7 +96,7 @@ GLOW_CLASS(CERES_PAD_REST, GLOW_K_ALL, 64, 300)  // the platform at rest: the sa
 GLOW_CLASS(WRECKED_SHIP_BG, GLOW_K_ALL, 0, 200)  // BG palette 4 colours C/D while the Wrecked Ship power FX is active
 GLOW_CLASS(WRECKED_SPARK,  GLOW_K_ALL, 0, 300)  // Wrecked Ship sparks, falling projectiles and their trail
 GLOW_CLASS(BRINSTAR_SPORES_BG, GLOW_K_ALL, 0, 250)  // BG palette 7 colours 1..3; follows the original palette pulse
-GLOW_CLASS(BEACON_BG, GLOW_K_ALL, 64, 300)  // the beacon lights: the Ceres beacon's strength (CERES_BEACON); its dim steps (red 80..128) still light, and fade with the pulse. Must stay below class 32 (a BG light class)
+GLOW_CLASS(BEACON_BG, GLOW_K_ALL, 32, 300)  // the beacon lights: the Ceres beacon's strength (CERES_BEACON); its dim steps (red 80..128) still light, and fade with the pulse. Must stay below class 32 (a BG light class)
 GLOW_CLASS(TOURIAN_BG, GLOW_K_ALL, 0, 200)  // Tourian red background lights: low gain, follows the original palette animation
 GLOW_CLASS(KOMA, GLOW_K_BOOST, 248, 250)  // Koma face-block / Morph Ball Eye inner glow: animated OBJ palette colours 9..12, 
 GLOW_CLASS(ENEMY_BODY, GLOW_K_ALL, 0, 115)  // enemy bodies / large parts: the same as the beam shots (SPR_BEAM); lower the gain here if they are too strong
@@ -109,6 +109,7 @@ GLOW_CLASS(ELEVATOR_LAMPS, GLOW_K_ALL, 72, 250)  // 1 and 2 pixel lamps: the mos
 GLOW_CLASS(BLAST, GLOW_K_ALL, 80, 200)  // blast circles: the yellow (fixed colour 14,14,10 rising to 26,26,0) and white (26,26,26) stages are all above 80; the hue of each pixel is kept
 GLOW_CLASS(BLAST_BEAM, GLOW_K_ALL, 80, 75)  // Morph Ball Eye beam: BLAST's threshold, a quarter of its gain
 GLOW_CLASS(BLAST_MB, GLOW_K_ALL, 80, 200)  // Mother Brain's rainbow beam: two thirds of BLAST's gain
-GLOW_CLASS(BLAST_CRYSTAL, GLOW_K_ALL, 80, 90)  // crystal flash, inside the circle: about BLAST_BEAM's strength
+GLOW_CLASS(BLAST_CRYSTAL, GLOW_K_ALL, 80, 32)  // crystal flash, inside the circle: about BLAST_BEAM's strength
 GLOW_CLASS(BLAST_BEAM_EDGE, GLOW_K_ALL, 80, 150)  // the Eye beam's margin (twice its inside): the soft edge
 GLOW_CLASS(ENDING_BOOM, GLOW_K_ALL, 96, 200)  // the ending's Zebes explosion scenes: whole picture
+GLOW_CLASS(GUNSHIP_ENGINE, GLOW_K_ALL, 64, 300)  // the white engine flicker in the Ceres and Zebes intro Mode 7 scenes

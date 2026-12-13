@@ -544,6 +544,68 @@ int PspGlow_ListTitleM7Masks(PspGlowM7Mask *out, int max) {
   return n;
 }
 
+// The intro gunship engine flicker: palette FX $8D:E1A8 animates BG colour
+// index $5F between white and black. Both the Ceres approach and the
+// flight-to-Zebes scene use this same palette FX object.
+enum { kGunshipMaxDepth = 4 };
+
+static int PspGlow_GunshipRect(PspGlowM7Mask *out, int n, int max,
+                               int x0, int y0, int x1, int y1, int depth) {
+  PspGlowBox bx;
+  if (!PspGlow_M7Screen(&bx, x0, y0, x1, y1))
+    return n;
+
+  if (bx.x1 - bx.x0 <= PSP_GLOW_M7_MASK_DIM &&
+      bx.y1 - bx.y0 <= PSP_GLOW_M7_MASK_DIM) {
+    if (n >= max)
+      return n;
+    out[n].box = bx;
+    out[n].px0 = (int16_t)x0;
+    out[n].py0 = (int16_t)y0;
+    out[n].px1 = (int16_t)x1;
+    out[n].py1 = (int16_t)y1;
+    out[n].lo = 0x5F;
+    out[n].hi = 0x5F;
+    out[n].cls = (uint8_t)PSP_GLOW_GUNSHIP_ENGINE;
+    return n + 1;
+  }
+
+  const bool wide = x1 - x0 >= y1 - y0;
+  const int a = wide ? x0 : y0;
+  const int mid = a + ((((wide ? x1 : y1) - a) / 2) & ~7);
+  if (depth >= kGunshipMaxDepth || mid <= a)
+    return n;
+
+  n = PspGlow_GunshipRect(out, n, max,
+                          x0, y0, wide ? mid : x1, wide ? y1 : mid, depth + 1);
+  return PspGlow_GunshipRect(out, n, max,
+                             wide ? mid : x0, wide ? y0 : mid, x1, y1, depth + 1);
+}
+
+int PspGlow_ListGunshipM7Masks(PspGlowM7Mask *out, int max) {
+  bool fx = false;
+  for (int i = 0; i < 8; i++)
+    fx |= palettefx_ids[i] == 0xE1A8;
+
+  const bool active = reg_BGMODE == 7 && fx;
+  static bool was_active;
+  if (active != was_active) {
+    PspRenderer_InvalidateM7ColourGroups();
+    was_active = active;
+  }
+
+  if (!active || max <= 0)
+    return 0;
+
+  PspM7Group g[8];
+  const int ng = PspRenderer_M7ColourGroups(0x5F, 0x5F, g, 8);
+  int n = 0;
+  for (int i = 0; i < ng && n < max; i++)
+    n = PspGlow_GunshipRect(out, n, max,
+                            g[i].x0, g[i].y0, g[i].x1, g[i].y1, 0);
+  return n;
+}
+
 int PspGlow_ListBoxes(PspGlowBox *out, uint8_t *classes, int max) {
   const int w = room_width_in_blocks, h = room_height_in_blocks, cx = layer1_x_pos, cy = layer1_y_pos;
   int n = 0;
