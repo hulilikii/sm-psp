@@ -6289,7 +6289,7 @@ static GlowBox g_glow_box[kGlowMaxBoxes];
  * to 64 picture pixels (GlowAddM7Masks keeps to that for the whitelist), the title's tube light up to 4, each piece up to the full 128. */
 enum { kGlowMaskMax = 4, kGlowMaskDim = PSP_GLOW_M7_MASK_DIM };
 static int8_t g_glow_boxmask[kGlowMaxBoxes];
-static uint8_t g_glow_boxatt[kGlowMaxBoxes];  /* a -2 box: after its class, the pixels inside its sampled rectangle are scaled by att / 255 (255: not), the crystal flash's and the Eye beam's inside */
+static uint8_t g_glow_boxatt[kGlowMaxBoxes];  /* a -2 box: after its class, the pixels inside its sampled rectangle are scaled by att / 255 (255: not), the crystal flash's inside */
 static uint8_t g_glow_boxgx[kGlowMaxBoxes], g_glow_boxgy[kGlowMaxBoxes];  /* a -2 box: the pixels its sampled rectangle is inside it, left / right and top / bottom (1) */
 static PspGlowM7Mask g_glow_mask[kGlowMaskMax];
 static int g_glow_nmask;
@@ -6531,25 +6531,23 @@ static void GlowAddElevator(int x, int y, int srow0) {
 
 #if SM_PSP_GE_GLOW_SRC & 8
 /* The blast circles and beams (psp_glow_classes.h, BLAST*): the power bomb ($88:8AA4: pre-explosion, explosion, afterglow), the crystal flash ($88:A2A6, the same
- * HDMA objects), the Morph Ball Eye's beam ($88:E8D9) and Mother Brain's rainbow beam ($88:E748). Each is an HDMA window with a fixed colour (COLDATA) added inside it,
+ * HDMA objects) and Mother Brain's rainbow beam ($88:E748). The Morph Ball Eye's beam does not glow (ComposeBeamSoft softens its edge). Each is an HDMA window with a fixed colour (COLDATA) added inside it,
  * in one of two ways, and the renderer's line snapshots already hold both per row, so the shape is read from them, not recomputed from the game's tables:
- *   subfix: the window hides BG3 on the subscreen (window 2 for the bombs, window 1 for the eye's beam: W34SEL, TSW) and the fixed colour shows there
+ *   subfix: the window hides BG3 on the subscreen (window 2 for the bombs: W34SEL, TSW) and the fixed colour shows there
  *           (LineSnap.subfix with bit 15, BgSnap.sm == 2: BG3 hidden inside [sl, sr]);
  *   tint:   the colour window limits the fixed colour (CGWSEL prevent-math, Mother Brain: LineSnap.tint, cwm == 1: math only inside [cwl, cwr]).
  * The X-ray visor and the Fireflea room use the same registers and are not asked for: the game state picks the kind (GlowBlastKind). The scene copy inside the
  * shape (the picture after the colour math) is the emitter, one box per band of rows (the mean of the band's spans). Soft edge: each box is grown kGlowBlastGrow
  * pixels past the shape and samples the shape's inner rectangle stretched over it (boxmask -2), so the emitter reaches past the circle's edge at full strength
  * and the blur then falls off from there, not from the edge itself; the first and last band grow up / down too. The wider halo (g_glow_wide) is on while it shows. */
-enum { kGlowBlastBand = 10, kGlowBlastGrow = 8, kGlowBeamGrow = 14 };  /* rows per box: at most 23 of the kGlowMaxBoxes */
-enum { kBlastNone, kBlastBomb, kBlastEyeBeam, kBlastMotherBrain, kBlastCrystal, kBlastCeres };
+enum { kGlowBlastBand = 10, kGlowBlastGrow = 8 };  /* rows per box: at most 23 of the kGlowMaxBoxes */
+enum { kBlastNone, kBlastBomb, kBlastMotherBrain, kBlastCrystal, kBlastCeres };
 static int g_glow_blast_kind;  /* this frame's kind (kBlastNone: no blast), for the log */
 static int GlowBlastKind(void) {
   if (GameRam16(0x592) & 0x8000u)  /* power_bomb_explosion_status: set from the spawn to the end of the afterglow (power bomb and crystal flash) */
     return PspGlow_CrystalFlashOn() ? kBlastCrystal : kBlastBomb;
-  const unsigned cfg = GameRam16(0x1986) & 0xFFu;  /* fx_layer_blending_config_c: 10h the eye's beam (its HDMA object holds it), 24h Mother Brain's rainbow beam */
-  if (cfg == 0x24)
-    return kBlastMotherBrain;
-  return cfg == 0x10 && PspGlow_MorphBallEyeBeamOn() ? kBlastEyeBeam : kBlastNone;
+  /* fx_layer_blending_config_c: 24h Mother Brain's rainbow beam */
+  return (GameRam16(0x1986) & 0xFFu) == 0x24 ? kBlastMotherBrain : kBlastNone;
 }
 /* The shape's span on a row: [*x0, *x1), false where the row has none */
 static bool GlowBlastSpan(const LineSnap *ls, int kind, int *x0, int *x1) {
@@ -6574,11 +6572,6 @@ static bool GlowBlastSpan(const LineSnap *ls, int kind, int *x0, int *x1) {
 static void GlowBlastClasses(int kind, int *edge, int *core, int *grow) {
   *grow = kGlowBlastGrow;
   switch (kind) {
-  case kBlastEyeBeam:
-    *edge = PSP_GLOW_BLAST_BEAM_EDGE;
-    *core = PSP_GLOW_BLAST_BEAM;
-    *grow = kGlowBeamGrow;
-    break;
   case kBlastMotherBrain:
     *edge = *core = PSP_GLOW_BLAST_MB;
     break;
@@ -6636,7 +6629,7 @@ static void GlowAddBlast(int srow0, int kind) {
     g_glow_wide = true;
   (void)rows;
 #if SM_PSP_LOG
-  static unsigned nlog[8];  /* a budget per kind: the eye beam's lines no longer use up the others' */
+  static unsigned nlog[8];  /* a budget per kind */
   if (kind >= 0 && kind < 8 && nlog[kind] < 24 && (g_frame & 15u) == 0) {
     nlog[kind]++;
     PspLog("glow: blast kind=%d status=%04x fx=%04x boxes=%d rows=%d..%d f=%u", kind, (unsigned)GameRam16(0x592), (unsigned)GameRam16(0x1986), nb, ra, rb, (unsigned)g_frame);
@@ -8572,6 +8565,124 @@ static void GlAborted(const char *what) {
  * may hold part of the composition, so ComposeGeFrame composes from that copy instead of copying the draw buffer. */
 static bool g_compose_copied, g_compose_resume;
 
+/* Morph Ball Eye beam ($88:E8D9, layer blending config 10h): a soft edge. The beam is the fixed colour added where window 1 hides BG3
+ * on the subscreen (LineSnap.subfix, BgSnap.sm == 2 inside [sl, sr]), so its edge is a hard step. Outside each row's span this adds the
+ * beam's own colour, from full at the edge to nothing SM_PSP_BEAM_SOFT picture pixels away (0: off). The distance also counts the
+ * rows above and below, so flat edges and the tip are as soft as steep ones. Read from the frame's line snapshots, so it sweeps and
+ * flickers with the beam. Drawn into the scene right before composition copies it: pixel-exact against the beam, and after any
+ * software-PPU comparison (those frames are compared before they are composed). */
+#ifndef SM_PSP_BEAM_SOFT
+#define SM_PSP_BEAM_SOFT 12
+#endif
+#if SM_PSP_BEAM_SOFT < 0 || SM_PSP_BEAM_SOFT == 1 || SM_PSP_BEAM_SOFT > 24
+#error "SM_PSP_BEAM_SOFT must be 0 or 2..24"
+#endif
+#if SM_PSP_BEAM_SOFT
+enum { kBeamRowVerts = 16, kBeamSoftCalls = 24 };
+static inline bool BeamSoftOn(void) { return (GameRam16(0x1986) & 0xFFu) == 0x10; }  /* fx_layer_blending_config_c */
+
+/* One run of the strip over scene row y: n columns x[] (picture pixels) of strength a[] (0..256) times the colour (5-5-5) at
+ * brightness br. Runs are joined by zero-area triangles. */
+static int BeamRun(ColorVert *v, int nv, const int *x, const int *a, int n, unsigned fix, int br, int y) {
+  for (int i = 0; i < n; i++) {
+    const unsigned m = (unsigned)(a[i] * br);  /* 0..256 * 0..15 */
+    const unsigned r = ((fix & 31u) * 255u / 31u) * m / 3840u, g = ((fix >> 5 & 31u) * 255u / 31u) * m / 3840u,
+                   b = ((fix >> 10 & 31u) * 255u / 31u) * m / 3840u;
+    const uint32_t c = 0xff000000u | b << 16 | g << 8 | r;
+    const ColorVert t = {c, (int16_t)(kLeft + x[i]), (int16_t)(kTop + y), 0}, u = {c, t.x, (int16_t)(kTop + y + 1), 0};
+    if (i == 0 && nv > 0) {
+      v[nv] = v[nv - 1];
+      v[nv + 1] = t;
+      nv += 2;
+    }
+    v[nv++] = t;
+    v[nv++] = u;
+  }
+  return nv;
+}
+
+/* Into an open list with the draw buffer selected; sets every state it needs and leaves GU_FLAT shading (ComposeDraw sets the rest). */
+static void ComposeBeamSoft(void) {
+  enum { kR = SM_PSP_BEAM_SOFT, kMid = 90 /* strength half way out: a light falls off faster than a straight ramp */ };
+  int16_t lo[kSrcRows], hi[kSrcRows];  /* each row's beam span [lo, hi), lo < 0: none */
+  int off = 0;
+  const int srow0 = HudResolve(&off) == kHudOk ? 32 : 0;  /* the HUD rows stay as they are */
+  const int rend = g_line_count < kSrcRows ? g_line_count : kSrcRows;
+  int ra = rend, rb = 0;
+  for (int r = 0; r < rend; r++) {
+    const LineSnap *ls = &g_lines[r];
+    const BgSnap *bg = &ls->bg[2];
+    lo[r] = -1;
+    if (r >= srow0 && (ls->subfix & 0x8000u) && (ls->subfix & 0x7fffu) && !ls->forced && bg->sm == 2 && bg->sl <= bg->sr) {
+      lo[r] = bg->sl;
+      hi[r] = (int16_t)(bg->sr + 1);
+      ra = r < ra ? r : ra;
+      rb = r + 1;
+    }
+  }
+  if (rb <= ra)
+    return;
+  ra = ra - kR < srow0 ? srow0 : ra - kR;
+  rb = rb + kR > rend ? rend : rb + kR;
+  int w[kR + 1];  /* how far the light reaches sideways from a span k rows away: the circle of radius kR */
+  for (int k = 0, x = kR; k <= kR; k++) {
+    while (x * x > kR * kR - k * k)
+      x--;
+    w[k] = x;
+  }
+  ColorVert *v = sceGuGetMemory((rb - ra) * kBeamRowVerts * (int)sizeof(ColorVert));
+  int nv = 0;
+  for (int r = ra; r < rb; r++) {
+    int x0 = 4096, x1 = -4096, dy = kR, near = -1;
+    for (int k = -kR; k <= kR; k++) {
+      const int j = r + k, d = k < 0 ? -k : k;
+      if (j < 0 || j >= rend || lo[j] < 0)
+        continue;
+      x0 = lo[j] - w[d] < x0 ? lo[j] - w[d] : x0;
+      x1 = hi[j] + w[d] > x1 ? hi[j] + w[d] : x1;
+      if (d < dy) {
+        dy = d;
+        near = j;
+      }
+    }
+    if (near < 0)
+      continue;
+    const int s = dy * 512 / kR;  /* 0..511: the strength straight above / below the nearest span */
+    const int a = s < 256 ? 256 - s * (256 - kMid) / 256 : kMid - (s - 256) * kMid / 256;
+    const int l = lo[near], h = hi[near], br = g_lines[near].brightness;
+    const unsigned fix = g_lines[near].subfix & 0x7fffu;
+    const int xs[6] = {x0, (x0 + l) / 2, l, h, (h + x1) / 2, x1};
+    const int as[6] = {0, a * kMid / 256, a, a, a * kMid / 256, 0};
+    if (dy == 0) {  /* a row of the beam: outside its span only */
+      nv = BeamRun(v, nv, xs, as, 3, fix, br, r);
+      nv = BeamRun(v, nv, xs + 3, as + 3, 3, fix, br, r);
+    } else {
+      nv = BeamRun(v, nv, xs, as, 6, fix, br, r);
+    }
+  }
+  if (nv == 0)
+    return;
+  sceGuDisable(GU_DEPTH_TEST);
+  sceGuDisable(GU_ALPHA_TEST);
+  sceGuDisable(GU_STENCIL_TEST);
+  sceGuDisable(GU_CULL_FACE);
+  sceGuDisable(GU_DITHER);
+  sceGuDisable(GU_TEXTURE_2D);
+  sceGuEnable(GU_BLEND);
+  sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, 0x00ffffffu, 0x00ffffffu);
+  sceGuEnable(GU_SCISSOR_TEST);
+  if (g_scissor_mode == 2)  /* the scene's 256 x 224 only: the ramps may start left of it */
+    sceGuScissor(kLeft, kTop, kGameWidth, kSrcRows);
+  else
+    sceGuScissor(kLeft, kTop, kLeft + kGameWidth, kTop + kSrcRows);
+  sceGuShadeModel(GU_SMOOTH);
+  sceGuDrawArray(GU_TRIANGLE_STRIP, kVtColor, nv, NULL, v);
+  sceGuShadeModel(GU_FLAT);
+  sceGuScissor(0, 0, kPspWidth, kPspHeight);
+  sceGuDisable(GU_BLEND);
+}
+#endif
+
 /* GE scene: it is complete in the draw buffer (previous list synced, so the multisub / mosaic users of the texture region are
  * done). Copy its 256x224 to the texture region, wait for the copy (TexSync), then compose into the same draw buffer from the
  * copy. Own short list; g_gu_list is idle here. It starts behind the scene's commands, whose vertex data the glow draws again;
@@ -8594,6 +8705,10 @@ static void ComposeGeFrame(void) {
   GL_ARM();
   SelectDrawBuffer();
   if (!resume) {
+#if SM_PSP_BEAM_SOFT
+    if (BeamSoftOn())
+      ComposeBeamSoft();
+#endif
     sceGuCopyImage(GU_PSM_5650, kLeft, kTop, kGameWidth, kSrcRows, 512, (void *)(uintptr_t)(0x04000000u | g_draw_off), 0, 0,
                    kGameWidth, (void *)(uintptr_t)(0x04000000u | (uint32_t)kVramTexture));
     sceGuTexSync();
@@ -8786,6 +8901,12 @@ static uint32_t ComposeBytesBound(uint32_t *mem_out, uint32_t *calls_out) {
   uint32_t mem = GuMem((kComposeStrips + kHudRectN + 2) * 2 * sizeof(TileVert)) + GuMem(2 * sizeof(TileVert)) +
                  GuMem(2 * sizeof(ColorVert)) + GuMem(2 * sizeof(ColorVert)) + GuMem(kGuClearBytes);
   uint32_t calls = kComposeFixedCalls + kComposeEvolutionCalls;
+#if SM_PSP_BEAM_SOFT
+  if (BeamSoftOn()) {  /* ComposeBeamSoft */
+    mem += GuMem(kSrcRows * kBeamRowVerts * sizeof(ColorVert));
+    calls += kBeamSoftCalls;
+  }
+#endif
 #if SM_PSP_DOOR_SNAP
   mem += kDsMaxMem;
   calls += kDsMaxCalls;
@@ -8979,6 +9100,10 @@ static bool ComposeGeAsync(void) {
   GL_ARM();
   g_compose_copied = false;
   SelectDrawBuffer();
+#if SM_PSP_BEAM_SOFT
+  if (BeamSoftOn())
+    ComposeBeamSoft();
+#endif
   sceGuCopyImage(GU_PSM_5650, kLeft, kTop, kGameWidth, kSrcRows, 512, (void *)(uintptr_t)(0x04000000u | g_draw_off), 0, 0,
                  kGameWidth, (void *)(uintptr_t)(0x04000000u | (uint32_t)kVramTexture));
   sceGuTexSync();

@@ -60,10 +60,8 @@
 //   BLAST       the white / yellow circles of the power bomb (pre-explosion, explosion, afterglow) and the crystal flash (PSP_GE_GLOW_SRC bit 8): the
 //               pixels of the scene inside the HDMA window that carries the fixed colour, grown a few pixels past its edge (soft edge). Its own class, so
 //               the circles are tuned apart from the explosion sprites (SPR_BOOM). Appended after ELEVATOR_LAMPS: a box class, never drawn from a CLUT.
-//   BLAST_BEAM  the same for the Morph Ball Eye's beam: a quarter of BLAST's gain (a long beam covers a lot of the room)
 //   BLAST_MB    the same for Mother Brain's rainbow beam
-//   BLAST_CRYSTAL the crystal flash's inside (BLAST keeps its soft edge): Samus and her pink stay visible; close to BLAST_BEAM
-//   BLAST_BEAM_EDGE the Morph Ball Eye beam's soft edge (BLAST_BEAM keeps its inside): more than the inside, so the fade past the beam shows
+//   BLAST_CRYSTAL the crystal flash's inside (BLAST keeps its soft edge): Samus and her pink stay visible
 //   ENDING_BOOM the whole picture of the ending's Zebes destruction scenes ($8B:D6F2..DA1A): bright parts only
 //   TORIZO_FX   Bomb / Golden Torizo's eyes and belly (OBJ palette 1 colours 9..E while the fight's belly palette FX runs): the pulse is kept.
 GLOW_CLASS(SPRITES,    GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
@@ -107,11 +105,9 @@ GLOW_CLASS(ENEMY_FLAME, GLOW_K_FLAME, 0, 150)  // small flames: all of their col
 GLOW_CLASS(SQUEEPT_FLAME, GLOW_K_FLAME, 0, 300)  // Squeept rocket flame: stronger halo without changing other small flames
 GLOW_CLASS(ELEVATOR_LAMPS, GLOW_K_ALL, 72, 250)  // 1 and 2 pixel lamps: the most gain. Kept last (classes drawn from a CLUT must be < 32)
 GLOW_CLASS(BLAST, GLOW_K_ALL, 80, 200)  // blast circles: the yellow (fixed colour 14,14,10 rising to 26,26,0) and white (26,26,26) stages are all above 80; the hue of each pixel is kept
-GLOW_CLASS(BLAST_BEAM, GLOW_K_ALL, 80, 75)  // Morph Ball Eye beam: BLAST's threshold, a quarter of its gain
 GLOW_CLASS(BLAST_MB, GLOW_K_ALL, 80, 200)  // Mother Brain's rainbow beam: two thirds of BLAST's gain
-GLOW_CLASS(BLAST_CRYSTAL, GLOW_K_ALL, 80, 32)  // crystal flash, inside the circle: about BLAST_BEAM's strength
+GLOW_CLASS(BLAST_CRYSTAL, GLOW_K_ALL, 80, 32)  // crystal flash, inside the circle
 GLOW_CLASS(SPR_CRYSTAL, GLOW_K_ALL, 80, 48)
 GLOW_CLASS(BLAST_CRYSTAL_EDGE, GLOW_K_ALL, 80, 48)
-GLOW_CLASS(BLAST_BEAM_EDGE, GLOW_K_ALL, 80, 150)  // the Eye beam's margin (twice its inside): the soft edge
 GLOW_CLASS(ENDING_BOOM, GLOW_K_ALL, 96, 200)  // the ending's Zebes explosion scenes: whole picture
 GLOW_CLASS(GUNSHIP_ENGINE, GLOW_K_ALL, 0, 400)  // the white engine flicker in the Ceres and Zebes intro Mode 7 scenes

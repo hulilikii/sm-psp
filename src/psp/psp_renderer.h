@@ -44,8 +44,6 @@ enum PspGlowClass {
 int PspGlow_DoorBoxes(PspGlowBox *out, uint8_t *classes, int max);
 // sm_84.c: boxes of the whitelist's things in view (src/psp/psp_glow_list.h): out[i], classes[i] = the entry's glow class.
 int PspGlow_ListBoxes(PspGlowBox *out, uint8_t *classes, int max);
-// sm_84.c: the Morph Ball Eye's beam is up (layer blending config $1986 = $10, the eye in the room): its HDMA window is a glow emitter (PSP_GLOW_BLAST).
-bool PspGlow_MorphBallEyeBeamOn(void);
 // sm_84.c: a crystal flash (the power bomb's HDMA objects are up, no power bomb placed): its inside glows less than a power bomb's (PSP_GLOW_BLAST_CRYSTAL).
 bool PspGlow_CrystalFlashOn(void);
 // sm_84.c: Mode 7 emitters of the whitelist (psp_glow_list.h, GLOW_M7_RECT_COLOURS): only the pixels of the picture that show a rectangle of the

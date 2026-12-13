@@ -293,7 +293,7 @@ int PspGlow_DoorBoxes(PspGlowBox *out, uint8_t *classes, int max) {
     if (setup != (fnPlmSetup_Door_Colored & 0xFFFF) && setup != (fnPlmSetup_Door_Blue & 0xFFFF))
       continue;
     const uint16 dp = plm_instruction_draw_ptr[i];
-    if (!(dp & 0x8000))  // custom (RAM) draw instruction: not a plain door shell
+    if (!(dp & 0x8000) || dp == addr_kDefaultPlmDrawInstruction)  // custom (RAM) draw instruction, or nothing drawn yet
       continue;
     const unaligned_uint16 *p = (const unaligned_uint16 *)RomPtr_84orRAM(dp);
     const int blk = plm_block_indices[i] >> 1, bx = blk % w, by = blk / w;
@@ -650,7 +650,9 @@ int PspGlow_ListBoxes(PspGlowBox *out, uint8_t *classes, int max) {
     if (mode < 0)
       continue;
     const uint16 dp = plm_instruction_draw_ptr[i];
-    if (!(dp & 0x8000))
+    // $84:8DA0, the default draw instruction, is invalid (count 80h) and never drawn: a PLM that has not drawn yet (a hidden item
+    // in a shot block, sleeping in $84:E007) holds it, and walking it made a box over most of the room.
+    if (!(dp & 0x8000) || dp == addr_kDefaultPlmDrawInstruction)
       continue;
     const unaligned_uint16 *p = (const unaligned_uint16 *)RomPtr_84orRAM(dp);
     const int blk = plm_block_indices[i] >> 1, bx = blk % w, by = blk / w;
@@ -793,12 +795,6 @@ static bool PspGlow_EnemyInRoom(uint32 init) {
       return true;
   }
   return false;
-}
-
-// The Morph Ball Eye's beam ($88:E8D9 spawns its HDMA object, which holds the layer blending config at $10 while the beam lives: $88:E917, E9E6, EA3C, EACB)
-// and the eye ($A8:9058) is in the room. Only gates the glow: the beam's window rows themselves come from the renderer's line snapshots.
-bool PspGlow_MorphBallEyeBeamOn(void) {
-  return (fx_layer_blending_config_c & 0xFF) == 0x10 && PspGlow_EnemyInRoom((uint32)fnMorphBallEye_Init);
 }
 
 // The power bomb HDMA objects ($88:8AA4 / $88:A2A6) are up with no power bomb placed ($0CEE = 0): the crystal flash (88:IsCrystalFlashActive). The Ceres
