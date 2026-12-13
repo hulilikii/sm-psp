@@ -106,8 +106,8 @@ GLOW_CLASS(SQUEEPT_FLAME, GLOW_K_FLAME, 0, 300)  // Squeept rocket flame: strong
 GLOW_CLASS(ELEVATOR_LAMPS, GLOW_K_ALL, 72, 250)  // 1 and 2 pixel lamps: the most gain. Kept last (classes drawn from a CLUT must be < 32)
 GLOW_CLASS(BLAST, GLOW_K_ALL, 80, 200)  // blast circles: the yellow (fixed colour 14,14,10 rising to 26,26,0) and white (26,26,26) stages are all above 80; the hue of each pixel is kept
 GLOW_CLASS(BLAST_MB, GLOW_K_ALL, 80, 200)  // Mother Brain's rainbow beam: two thirds of BLAST's gain
-GLOW_CLASS(BLAST_CRYSTAL, GLOW_K_ALL, 80, 32)  // crystal flash, inside the circle
-GLOW_CLASS(SPR_CRYSTAL, GLOW_K_ALL, 80, 48)
-GLOW_CLASS(BLAST_CRYSTAL_EDGE, GLOW_K_ALL, 80, 48)
+GLOW_CLASS(BLAST_CRYSTAL, GLOW_K_LIGHTS, 80, 32)  // crystal flash, inside the circle
+GLOW_CLASS(SPR_CRYSTAL, GLOW_K_LIGHTS, 80, 48)
+GLOW_CLASS(BLAST_CRYSTAL_EDGE, GLOW_K_LIGHTS, 80, 48)
 GLOW_CLASS(ENDING_BOOM, GLOW_K_ALL, 96, 200)  // the ending's Zebes explosion scenes: whole picture
 GLOW_CLASS(GUNSHIP_ENGINE, GLOW_K_ALL, 0, 400)  // the white engine flicker in the Ceres and Zebes intro Mode 7 scenes
