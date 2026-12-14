@@ -6270,7 +6270,7 @@ static int g_glow_lava_y1;  /* the lava glow's emitter rows end here (source row
 #error "SM_PSP_GE_GLOW_CORE must be 0..100"
 #endif
 #ifndef SM_PSP_GE_GLOW_DARK
-#define SM_PSP_GE_GLOW_DARK 30 /* percent of the blur used as a floor under the glow add (GlowDarkLift): lifts the halo over dark pixels only */
+#define SM_PSP_GE_GLOW_DARK 60 /* percent of the blur used as a floor under the glow add (GlowDarkLift): lifts the halo over dark pixels only */
 #endif
 #if SM_PSP_GE_GLOW_DARK < 0 || SM_PSP_GE_GLOW_DARK > 100
 #error "SM_PSP_GE_GLOW_DARK must be 0..100"
