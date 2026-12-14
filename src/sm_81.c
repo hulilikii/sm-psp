@@ -31,7 +31,7 @@
 #define g_off_93A1A1 ((unaligned_uint16*)RomFixedPtr(0x93a1a1))
 #define kExpandingSquareVels ((ExpandingSquareVels*)RomFixedPtr(0x81aa34))
 
-void PspTitleDirectAfterReset(void);  // sm_8b.c
+void PspTitleSkipIntro(void);  // sm_8b.c
 
 static void PspMenuMosaicReset(void) {
   PspRenderer_SetMosaicTransition(1);
@@ -529,7 +529,7 @@ void GameOverMenu_7_FadeOutToSoftReset(void) {  // 0x8190FE
   HandleGameOverBabyMetroid();
   if (PspMosaicFadeOut()) {
     PspMenuMosaicReset();
-    PspTitleDirectAfterReset();  // PSP: "no, go to title" skips the intro
+    PspTitleSkipIntro();  // PSP: "no, go to title" goes to the title screen
     SoftReset();
   }
 }
@@ -722,6 +722,7 @@ void FileSelectMenu_33_FadeOutToTitle(void) {  // 0x8194D5
   DrawFileSelectSamusHelmets();
   if (PspMosaicFadeOut()) {
     PspMenuMosaicReset();
+    PspTitleSkipIntro();  // PSP: file select exit goes to the title screen
     SoftReset();
   }
 }

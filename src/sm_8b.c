@@ -29,6 +29,13 @@ static void TitleMosaicInTick(void) {
   }
 }
 
+// PSP: the intro plays on a fresh boot only. Every other way to the title screen skips it and mosaics in like the menus.
+static bool g_psp_title_skip_intro, g_psp_title_fade;
+
+void PspTitleSkipIntro(void) {
+  g_psp_title_skip_intro = true;  // taken by the next CinematicFunctionOpening
+}
+
 #define kPalettes_Intro ((unaligned_uint16*)RomFixedPtr(0x8ce3e9))
 #define kPalettes_Intro2 ((unaligned_uint16*)RomFixedPtr(0x8ce5e9))
 #define kPalettes_Intro4 ((unaligned_uint16*)RomFixedPtr(0x8ce7e9))
@@ -1699,7 +1706,10 @@ void CinematicSpriteInit_9(uint16 j) {  // 0x8B9B40
 }
 
 void HandleCinematicsTransitions_3(void) {  // 0x8B9B53
-  if (PspMosaicFastIn()) {
+  // Intro skipped: held black until the title music is loaded (the upload would stall the transition), then the menus' mosaic fade-in.
+  const bool done = g_psp_title_fade ? !HasQueuedMusic() && PspMosaicFadeIn() : PspMosaicFastIn();
+  if (done) {
+    g_psp_title_fade = false;
     cinematic_var18 = 0;
     demo_timer = 900;
     cinematic_function = FUNC16(CinematicFunc_Func1);
@@ -1718,22 +1728,16 @@ void HandleCinematicsTransitions(void) {
     off_8B9A7B[cinematic_var18]();
 }
 
-// Set by the game over menu's "no, go to title" (sm_81.c): the reset that follows opens on the title screen, not the intro.
-static bool g_psp_title_direct;
-
-void PspTitleDirectAfterReset(void) {
-  g_psp_title_direct = true;
-}
-
 void CinematicFunctionOpening(void) {  // 0x8B9B68
   LoadTitleSequenceGraphics();
   QueueMusic_Delayed8(0xFF03);
-  if (g_psp_title_direct) {  // the state the skip handler leaves ($8B:9A83), without the intro
-    g_psp_title_direct = false;
+  if (g_psp_title_skip_intro) {  // the state the skip handler leaves ($8B:9A83), without the intro
+    g_psp_title_skip_intro = false;
+    g_psp_title_fade = true;
     QueueMusic_Delayed8(6);
     cinematic_function = FUNC16(nullsub_117);
     cinematic_var18 = 2;  // HandleCinematicsTransitions_2 prepares the title screen this frame
-    PspRenderer_SetMosaicTransition(16);  // its fade-in starts at the peak
+    PspRenderer_SetMosaicTransition(16);  // the fade-in starts at the peak
     return;
   }
   cinematic_function = FUNC16(CinematicFunctionNone);

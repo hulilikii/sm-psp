@@ -514,6 +514,8 @@ CoroutineRet GameState_43_TransitionFromDemo(void) {  // 0x828593
   return kCoroutineNone;
 }
 
+void PspTitleSkipIntro(void);  // sm_8b.c
+
 CoroutineRet GameState_44_TransitionFromDemo(void) {  // 0x8285FB
   game_state = kGameState_1_OpeningCinematic;
   if ((substate & 0x8000) != 0) {
@@ -525,6 +527,7 @@ CoroutineRet GameState_44_TransitionFromDemo(void) {  // 0x8285FB
   } else {
     QueueMusic_Delayed8(0);
     debug_disable_sounds = 0;
+    PspTitleSkipIntro();  // PSP: after the last demo of a set, back to the title screen (the intro plays on a fresh boot only)
     cinematic_function = FUNC16(CinematicFunctionOpening);
   }
   return kCoroutineNone;
