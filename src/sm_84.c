@@ -552,41 +552,11 @@ int PspGlow_ListTitleM7Masks(PspGlowM7Mask *out, int max) {
 // The intro gunship engine flicker: palette FX $8D:E1A8 animates BG colour
 // index $5F between white and black. Both the Ceres approach and the
 // flight-to-Zebes scene use this same palette FX object.
-enum { kGunshipMaxDepth = 4 };
-
-static int PspGlow_GunshipRect(PspGlowM7Mask *out, int n, int max,
-                               int x0, int y0, int x1, int y1, int depth) {
-  PspGlowBox bx;
-  if (!PspGlow_M7Screen(&bx, x0, y0, x1, y1))
-    return n;
-
-  if (bx.x1 - bx.x0 <= PSP_GLOW_M7_MASK_DIM &&
-      bx.y1 - bx.y0 <= PSP_GLOW_M7_MASK_DIM) {
-    if (n >= max)
-      return n;
-    out[n].box = bx;
-    out[n].px0 = (int16_t)x0;
-    out[n].py0 = (int16_t)y0;
-    out[n].px1 = (int16_t)x1;
-    out[n].py1 = (int16_t)y1;
-    out[n].lo = 0x5F;
-    out[n].hi = 0x5F;
-    out[n].cls = (uint8_t)PSP_GLOW_GUNSHIP_ENGINE;
-    return n + 1;
-  }
-
-  const bool wide = x1 - x0 >= y1 - y0;
-  const int a = wide ? x0 : y0;
-  const int mid = a + ((((wide ? x1 : y1) - a) / 2) & ~7);
-  if (depth >= kGunshipMaxDepth || mid <= a)
-    return n;
-
-  n = PspGlow_GunshipRect(out, n, max,
-                          x0, y0, wide ? mid : x1, wide ? y1 : mid, depth + 1);
-  return PspGlow_GunshipRect(out, n, max,
-                             wide ? mid : x0, wide ? y0 : mid, x1, y1, depth + 1);
-}
-
+//
+// One mask for all engine groups: the union of their boxes in the picture, clamped to the picture (256 x 224), and of their plane rectangles.
+// Where the ship is magnified (the Zebes flight starts at zoom $10, the Ceres approach just under $20) a group's box is far larger than the
+// picture; splitting the plane rectangle into pieces of at most 128 picture pixels ran out of masks (or of splitting depth) and the engines had no
+// glow until the ship was small again. The renderer samples a box larger than one mask texture every second pixel (GlowMaskStep).
 int PspGlow_ListGunshipM7Masks(PspGlowM7Mask *out, int max) {
   bool fx = false;
   for (int i = 0; i < 8; i++)
@@ -604,11 +574,38 @@ int PspGlow_ListGunshipM7Masks(PspGlowM7Mask *out, int max) {
 
   PspM7Group g[8];
   const int ng = PspRenderer_M7ColourGroups(0x5F, 0x5F, g, 8);
-  int n = 0;
-  for (int i = 0; i < ng && n < max; i++)
-    n = PspGlow_GunshipRect(out, n, max,
-                            g[i].x0, g[i].y0, g[i].x1, g[i].y1, 0);
-  return n;
+  int sx0 = 256, sy0 = 224, sx1 = 0, sy1 = 0;     // the union in the picture
+  int px0 = 0x7FFF, py0 = 0x7FFF, px1 = 0, py1 = 0;  // and in the plane
+  for (int i = 0; i < ng; i++) {
+    PspGlowBox bx;
+    if (!PspGlow_M7Screen(&bx, g[i].x0, g[i].y0, g[i].x1, g[i].y1))
+      continue;
+    bx.x0 = bx.x0 < 0 ? 0 : bx.x0;
+    bx.y0 = bx.y0 < 0 ? 0 : bx.y0;
+    bx.x1 = bx.x1 > 256 ? 256 : bx.x1;
+    bx.y1 = bx.y1 > 224 ? 224 : bx.y1;
+    if (bx.x1 <= bx.x0 || bx.y1 <= bx.y0)
+      continue;
+    sx0 = bx.x0 < sx0 ? bx.x0 : sx0;
+    sy0 = bx.y0 < sy0 ? bx.y0 : sy0;
+    sx1 = bx.x1 > sx1 ? bx.x1 : sx1;
+    sy1 = bx.y1 > sy1 ? bx.y1 : sy1;
+    px0 = g[i].x0 < px0 ? g[i].x0 : px0;
+    py0 = g[i].y0 < py0 ? g[i].y0 : py0;
+    px1 = g[i].x1 > px1 ? g[i].x1 : px1;
+    py1 = g[i].y1 > py1 ? g[i].y1 : py1;
+  }
+  if (sx1 <= sx0 || sy1 <= sy0)
+    return 0;
+  out[0].box = (PspGlowBox){(int16_t)sx0, (int16_t)sy0, (int16_t)sx1, (int16_t)sy1};
+  out[0].px0 = (int16_t)px0;
+  out[0].py0 = (int16_t)py0;
+  out[0].px1 = (int16_t)px1;
+  out[0].py1 = (int16_t)py1;
+  out[0].lo = 0x5F;
+  out[0].hi = 0x5F;
+  out[0].cls = (uint8_t)PSP_GLOW_GUNSHIP_ENGINE;
+  return 1;
 }
 
 int PspGlow_ListBoxes(PspGlowBox *out, uint8_t *classes, int max) {
@@ -811,6 +808,20 @@ bool PspGlow_CrystalFlashOn(void) {
   else if (power_bomb_flag == 0)
     active = true;
   return active;
+}
+
+// The power bomb / crystal flash routine is running; the renderer holds all other glow back for its length (psp_renderer.c, GlowCollect).
+// Power bomb: its HDMA objects from the spawn ($88:8AA4: status $0592 bit 15, power bomb flag $0CEE set at placement $90:C036) through the explosion and
+// the after-glow ($88:8B98) to the clean-up ($88:8B4E), which clears the status. Crystal flash: if Samus is at the explosion, $90:D5A2 starts it in that
+// same call (Samus movement handler $90:D678, raise), then $90:D6CE (ammo) and $90:D75B (finish) until Samus stands. The crystal flash's HDMA after-glow
+// ($88:A35D) runs inside that window; its status bit is not used here: in rooms with a backdrop colour effect the after-glow object never wakes
+// ($88:A35D comment), so the bit can stay set long after the flash.
+bool PspGlow_BlastRoutineOn(void) {
+  if ((power_bomb_explosion_status & 0x8000) && power_bomb_flag != 0)
+    return true;
+  const uint16 h = samus_movement_handler;
+  return h == FUNC16(SamusMoveHandler_CrystalFlashStart) || h == FUNC16(SamusMoveHandler_CrystalFlashMain) ||
+         h == FUNC16(kSamusMoveHandler_CrystalFlashFinish);
 }
 
 // A "Samus loading" palette FX object ($8D:E1F4 / E1F8 / E1FC: power / varia / gravity suit) is alive: Samus is coming back from a save.

@@ -6354,6 +6354,55 @@ static bool g_glow_wide;  /* a lightning strike is lit this frame: ComposeGlowAd
 #endif
 static uint16_t g_glow_extra;  /* extra weight of the blur this frame, 255 = once more */
 static uint8_t g_glow_core;    /* percent of the half-resolution emitter image added this frame (SM_PSP_GE_GLOW_CORE unless a scene sets it) */
+/* The intro gunship's glow follows the ship's size on screen (GlowEngineAtt: screen pixels per plane pixel of the Mode 7 matrix, 1.0 = 1:1). The wide
+ * glow (blur, extra blurs, trail) is full from *_WIDE_FULL percent of that size and gone at *_WIDE_ZERO percent; the tight glow (the half-resolution
+ * image, a few pixels around the engines) is full from *_CORE_FULL and gone at *_CORE_ZERO. A ship shrinking into the distance so keeps its light
+ * inside its own outline instead of leaving a spot on the background / planet. 255 = full. */
+#ifndef SM_PSP_GE_GLOW_ENGINE_WIDE_FULL
+#define SM_PSP_GE_GLOW_ENGINE_WIDE_FULL 50
+#endif
+#ifndef SM_PSP_GE_GLOW_ENGINE_WIDE_ZERO
+#define SM_PSP_GE_GLOW_ENGINE_WIDE_ZERO 20
+#endif
+#ifndef SM_PSP_GE_GLOW_ENGINE_CORE_FULL
+#define SM_PSP_GE_GLOW_ENGINE_CORE_FULL 25
+#endif
+#ifndef SM_PSP_GE_GLOW_ENGINE_CORE_ZERO
+#define SM_PSP_GE_GLOW_ENGINE_CORE_ZERO 6
+#endif
+#if SM_PSP_GE_GLOW_ENGINE_WIDE_ZERO < 0 || SM_PSP_GE_GLOW_ENGINE_WIDE_ZERO >= SM_PSP_GE_GLOW_ENGINE_WIDE_FULL || SM_PSP_GE_GLOW_ENGINE_CORE_ZERO < 0 || \
+    SM_PSP_GE_GLOW_ENGINE_CORE_ZERO >= SM_PSP_GE_GLOW_ENGINE_CORE_FULL
+#error "SM_PSP_GE_GLOW_ENGINE_*_ZERO must be 0 and below the matching *_FULL"
+#endif
+static uint8_t g_glow_att = 255, g_glow_core_att = 255;  /* this frame's weights of the wide / tight glow adds, 0..255 (255 unless the engines set them) */
+/* Power Bomb / Crystal Flash (PspGlow_BlastRoutineOn: the Power Bomb from its spawn $88:8AA4 to its clean-up $88:8B4E, the Crystal Flash from its start
+ * $90:D678 until Samus is standing again $90:D75B): while the routine runs only the blast's own glow is collected (every other emitter is left out, GlowCollect).
+ * When it ends the glow of everything else comes back from nothing to full over SM_PSP_GE_GLOW_BLAST_RETURN frames (g_glow_hold, 0..255, the weight of
+ * every glow add: GlowHoldW), while the blast's own light has faded out in the game's after-glow. */
+#ifndef SM_PSP_GE_GLOW_BLAST_RETURN
+#define SM_PSP_GE_GLOW_BLAST_RETURN 90
+#endif
+#if SM_PSP_GE_GLOW_BLAST_RETURN < 1 || SM_PSP_GE_GLOW_BLAST_RETURN > 600
+#error "SM_PSP_GE_GLOW_BLAST_RETURN must be 1..600 frames"
+#endif
+static uint8_t g_glow_hold = 255;                                   /* this frame's weight of the glow adds (255 unless the glow is returning) */
+static int g_glow_hold_t = SM_PSP_GE_GLOW_BLAST_RETURN;             /* frames since the routine ended; SM_PSP_GE_GLOW_BLAST_RETURN and above: idle */
+static uint32_t g_glow_hold_f;                                      /* g_frame of the last update */
+static inline uint32_t GlowHoldW(uint32_t w) {
+  return w * (uint32_t)g_glow_hold / 255u;
+}
+/* Lava rooms (fx type 2): no glow under the surface. g_glow_clip_y: the surface line (source row); the emitters other than the lava's own glow band are
+ * not drawn below it (GlowPrep). g_glow_clip_add_y: the end of the lava glow band (the line + kGlowLavaBand); nothing is added below it (ComposeGlowAdd,
+ * DsBakeGlow). kSrcRows: no clip. */
+static int g_glow_clip_y = kSrcRows, g_glow_clip_add_y = kSrcRows;
+/* Explosions and damage glow under the lava too: the sprites of these classes (explosions, Samus's bombs, an enemy flashing white from a hit) are
+ * drawn once more below the surface line (GlowDrawSprites, under), and the add reaches kGlowMargin rows past the lowest of them. The Power Bomb /
+ * Crystal Flash blast is not clipped at all. g_glow_under: such a sprite is in view this frame; g_glow_under_y1: the bottom of the lowest one. */
+static bool g_glow_under;
+static int g_glow_under_y1;
+static inline bool GlowUnderLava(int cls) {
+  return cls == PSP_GLOW_SPR_BOOM || cls == PSP_GLOW_SPR_BOMB || cls == PSP_GLOW_SPR_FLASH;
+}
 /* The intro gunship's engines (the Ceres approach and the flight to Zebes, Mode 7 colour $5F, palette FX $8D:E1A8). Their white flicker is
  * a few pixels, so it gets a stronger glow than other emitters (more blur draws, more of the sharp image: *_ENGINE_EXTRA percent of one more
  * blur, 0..510; *_ENGINE_CORE percent) and an afterburner trail: copies of the blur displaced against the engines' screen motion, fading
@@ -6965,7 +7014,7 @@ static int GlowEprojRule(int k) {
 
 /* The whitelisted sprites, from the main geometry: each sprite's own vertex range, in the order it was built (so the depth markers still
  * decide what shows), through its rule's CLUT. Neighbours with one rule and palette whose vertices follow on are one draw. */
-static void GlowDrawSprites(const ObjRec *recs, int nrec, const BgVert *base, int sub) {
+static void GlowDrawSprites(const ObjRec *recs, int nrec, const BgVert *base, int sub, bool under) {  /* under: only the sprites that glow under lava too */
 #if SM_PSP_LOG
   int ndrawn = 0, nenemy = 0, nvtx = 0, ntile = -1;
 #endif
@@ -6973,7 +7022,7 @@ static void GlowDrawSprites(const ObjRec *recs, int nrec, const BgVert *base, in
     const ObjRec *a = &recs[i];
     const int ru = g_glow_sprr[a->k];
     int n = a->n, j = i + 1;
-    if (ru < 0) {
+    if (ru < 0 || (under && !GlowUnderLava(g_glow_rule[ru].cls))) {
       i++;
       continue;
     }
@@ -7270,6 +7319,40 @@ static void GlowAddM7Masks(const PspGlowM7Mask *mk, int nm, int srow0, int maxdi
   }
 }
 
+/* A mask texture holds kGlowMaskDim x kGlowMaskDim texels. A box of a side above that (only the gunship engines' box, GlowAddM7Masks allows it
+ * twice the dimension: the ship magnified, the box is the whole picture) is sampled every second picture pixel and stretched back by the GE
+ * (nearest): the glow chain averages 2 x 2 first anyway. Every other mask is 1:1. */
+static inline int GlowMaskStep(int w, int h) {
+  return w > kGlowMaskDim || h > kGlowMaskDim ? 2 : 1;
+}
+
+/* Screen pixels per plane pixel of the Mode 7 matrix over a box (1.0 at zoom $100): the middle row's, or the first Mode 7 row of the box.
+ * 1.0 (no attenuation) where the box has no Mode 7 row (its mask is empty then) or the matrix has no inverse. */
+static float GlowM7Scale(const GlowBox *bx) {
+  int r = (bx->y0 + bx->y1) / 2;
+  if (r < 0 || r >= g_line_count || !g_lines[r].m7on) {
+    for (r = bx->y0; r < bx->y1 && r < g_line_count; r++)
+      if (r >= 0 && g_lines[r].m7on)
+        break;
+    if (r < 0 || r >= bx->y1 || r >= g_line_count)
+      return 1.0f;
+  }
+  const int16_t *m = g_lines[r].m7m;
+  float det = (float)m[0] * (float)m[3] - (float)m[1] * (float)m[2];
+  det = det < 0.0f ? -det : det;
+  return det < 1.0f ? 1.0f : 256.0f / __builtin_sqrtf(det);
+}
+
+/* 255 at and above scale `full` percent, 0 at and below `zero` percent, linear between. */
+static uint8_t GlowScaleRamp(float s, int zero, int full) {
+  const float z = (float)zero * 0.01f, f = (float)full * 0.01f;
+  if (s >= f)
+    return 255u;
+  if (s <= z)
+    return 0u;
+  return (uint8_t)((s - z) / (f - z) * 255.0f + 0.5f);
+}
+
 /* 0 up to the closest pan shot's scale (matrix A <= $60), rising to SM_PSP_GE_GLOW_TITLE_REST at 1:1 ($100): follows the zoom out without a step. */
 static uint16_t GlowTitleExtra(void) {
   const int r = kSrcRows / 2;
@@ -7301,6 +7384,11 @@ static bool GlowEndingBoomOn(void) {
 }
 #endif
 
+/* The emitters' union does not reach below a lava room's glow band (ComposeGlowAdd would not add there). */
+static inline void GlowClipUnion(void) {
+  g_glow_uy1 = g_glow_uy1 > g_glow_clip_add_y ? g_glow_clip_add_y : g_glow_uy1;
+}
+
 static bool GlowCollect(int srow0, bool ge_scene) {
   g_glow_nbox = 0;
 #if SM_PSP_GE_GLOW_SRC & 8
@@ -7315,8 +7403,13 @@ static bool GlowCollect(int srow0, bool ge_scene) {
   g_glow_ux0 = kGameWidth;
   g_glow_uy0 = kSrcRows;
   g_glow_ux1 = g_glow_uy1 = 0;
+  g_glow_hold = 255;
+  g_glow_clip_y = g_glow_clip_add_y = kSrcRows;
+  g_glow_under = false;
+  g_glow_under_y1 = 0;
   GlowShipFloorUpdate();
   if (!GlowStateOk()) {
+    g_glow_hold_t = SM_PSP_GE_GLOW_BLAST_RETURN;  /* not in gameplay: no hold to come back from */
     int ncine = 0;  /* boxes the cinematics' blasts / the ending's scenes made */
 #if SM_PSP_GE_GLOW_SRC & 8
     {
@@ -7363,10 +7456,14 @@ static bool GlowCollect(int srow0, bool ge_scene) {
     {
       PspGlowM7Mask gm[kGlowMaskMax];
       const int nm = g_glow_ok ? PspGlow_ListGunshipM7Masks(gm, kGlowMaskMax) : 0;
-      GlowAddM7Masks(gm, nm, srow0, kGlowMaskDim);
+      const int eb = g_glow_nbox;  /* the engines' box (a cinematic blast's boxes may come before it) */
+      GlowAddM7Masks(gm, nm, srow0, 2 * kGlowMaskDim);  /* a box up to the whole picture (the ship magnified): GlowMaskStep */
       if (g_glow_nmask > 0) {
         g_glow_extra = SM_PSP_GE_GLOW_ENGINE_EXTRA;  /* the engines: a stronger glow than the other emitters' */
         g_glow_core = SM_PSP_GE_GLOW_ENGINE_CORE;
+        const float ss = GlowM7Scale(&g_glow_box[eb]);  /* the ship's size: its light shrinks with it */
+        g_glow_att = GlowScaleRamp(ss, SM_PSP_GE_GLOW_ENGINE_WIDE_ZERO, SM_PSP_GE_GLOW_ENGINE_WIDE_FULL);
+        g_glow_core_att = GlowScaleRamp(ss, SM_PSP_GE_GLOW_ENGINE_CORE_ZERO, SM_PSP_GE_GLOW_ENGINE_CORE_FULL);
         return g_glow_ux1 > g_glow_ux0 && g_glow_uy1 > g_glow_uy0;
       }
     }
@@ -7391,15 +7488,50 @@ static bool GlowCollect(int srow0, bool ge_scene) {
   }
   const int cx = (int)GameRam16(0x911), cy = (int)GameRam16(0x915);  /* layer 1 position: level pixel of picture column / row 0 */
   (void)cx;
-  (void)cy;
+  bool blast_hold;
+  {  /* Power Bomb / Crystal Flash: the routine's glow is the blast's alone; once it is over everything else's comes back over SM_PSP_GE_GLOW_BLAST_RETURN frames */
+    blast_hold = PspGlow_BlastRoutineOn();
+    const uint32_t df = g_frame - g_glow_hold_f;
+    g_glow_hold_f = g_frame;
+    if (blast_hold)
+      g_glow_hold_t = 0;
+    else if (g_glow_hold_t < SM_PSP_GE_GLOW_BLAST_RETURN)
+      g_glow_hold_t += (int)(df > 4u ? 4u : df);
+    g_glow_hold = (blast_hold || g_glow_hold_t >= SM_PSP_GE_GLOW_BLAST_RETURN) ? 255u : (uint8_t)(g_glow_hold_t * 255 / SM_PSP_GE_GLOW_BLAST_RETURN);
+  }
+  bool lava_sub = false;  /* the whole picture is under the lava */
+  {  /* lava (fx type 2, lava_acid_y_pos): no glow under the surface, except explosions and damage (g_glow_under) and the Power Bomb / Crystal Flash blast.
+      * Above the line the emitters are as before; the lava's own glow band (the line and kGlowLavaBand rows) too, and the add stops where the band does. */
+    const unsigned lfx = GameRam16(0x196E), lsurf = GameRam16(0x1962);
+    if (lfx == 0x02 && lsurf < 0x4000) {
+      const int line = (int)lsurf - cy;
+      if (line + kGlowLavaBand <= kHudRowsMax) {
+        lava_sub = true;
+      } else if (line < kSrcRows) {  /* the surface is in view (or above it) */
+        g_glow_clip_add_y = line + kGlowLavaBand < kSrcRows ? line + kGlowLavaBand : kSrcRows;
+        g_glow_clip_y = line > kHudRowsMax ? line : kHudRowsMax;
+      }
+    }
+  }
+  bool blast_on = false;
 #if SM_PSP_GE_GLOW_SRC & 8
   {
     const int kind = GlowBlastKind();  /* first: the shape's bands get their boxes before anything else can fill the list */
     g_glow_blast_kind = kind;
-    if (kind != kBlastNone)
+    blast_on = kind != kBlastNone;
+    if (blast_on) {
+      g_glow_clip_y = g_glow_clip_add_y = kSrcRows;  /* the blast glows under the lava as well */
+      lava_sub = false;
       GlowAddBlast(srow0, kind);
+    }
   }
 #endif
+  if (lava_sub)
+    return false;
+  if (blast_hold) {  /* the routine's glow is the blast's alone: no door, light, sprite, environment or haze emitters */
+    GlowClipUnion();
+    return g_glow_ux1 > g_glow_ux0 && g_glow_uy1 > g_glow_uy0;
+  }
 #if SM_PSP_GE_GLOW_SRC & 2
   {
     PspGlowBox db[kGlowDoorMax];
@@ -7520,8 +7652,17 @@ static bool GlowCollect(int srow0, bool ge_scene) {
       GlowBBox(sp->x, sp->y, sp->x + sp->size, sp->y + sp->size, srow0);
       if (sp->y + sp->size > 256)  /* rows wrap modulo 256 */
         GlowBBox(sp->x, sp->y - 256, sp->x + sp->size, sp->y - 256 + sp->size, srow0);
+      const int yb = sp->y + sp->size < 256 ? sp->y + sp->size : 256;  /* rows wrap modulo 256: the lower part reaches the bottom */
+      if (GlowUnderLava(g_glow_rule[g_glow_sprr[i]].cls) && yb > g_glow_clip_y) {  /* an explosion / hit flash that reaches below a lava surface */
+        g_glow_under = true;
+        g_glow_under_y1 = g_glow_under_y1 > yb ? g_glow_under_y1 : yb;
+      }
     }
     g_glow_obj = g_glow_nhit > 0;
+    if (g_glow_under && g_glow_clip_add_y < kSrcRows) {  /* the add reaches the lowest of them (and the blur's margin) */
+      const int e = g_glow_under_y1 + kGlowMargin < kSrcRows ? g_glow_under_y1 + kGlowMargin : kSrcRows;
+      g_glow_clip_add_y = g_glow_clip_add_y > e ? g_glow_clip_add_y : e;
+    }
 #if SM_PSP_LOG
     {  /* the sprite rules of a room (once per room and rule count), and which of them hit a sprite (once per change): a species that does not glow is either
         * not in the rules, or in them with no hit (its tiles / palette differ from the rule's) */
@@ -7589,6 +7730,7 @@ static bool GlowCollect(int srow0, bool ge_scene) {
   if (g_haze_via_glow)
     GlowBBox(0, srow0, kGameWidth, kSrcRows, srow0);
 #endif
+  GlowClipUnion();
   const bool found = g_glow_ux1 > g_glow_ux0 && g_glow_uy1 > g_glow_uy0;
 #if SM_PSP_LOG
   GlowLog(found ? 2 : 1, srow0);
@@ -7681,6 +7823,7 @@ static void GlowProbe(void) {
  * Returns the pixel count. CPU only, kGlowMaskDim x kGlowMaskDim (128 x 128) texels at most, only the box's own. */
 static unsigned GlowBuildMask(const PspGlowM7Mask *mk, const GlowBox *bx, uint16_t *tex) {
   const int w = bx->x1 - bx->x0, h = bx->y1 - bx->y0;
+  const int step = GlowMaskStep(w, h), tw = (w + step - 1) / step, th = (h + step - 1) / step;  /* the texture's texels: every step-th picture pixel */
   uint16_t pal[256];
   for (unsigned j = mk->lo; j <= mk->hi; j++) {
     uint32_t c = BakeColor(g_cgram[j], kClutBright, false);  /* 0xAABBGGRR */
@@ -7691,10 +7834,10 @@ static unsigned GlowBuildMask(const PspGlowM7Mask *mk, const GlowBox *bx, uint16
     }
     pal[j] = (uint16_t)(((c & 0xffu) >> 3) | (((c >> 8 & 0xffu) >> 2) << 5) | (((c >> 16 & 0xffu) >> 3) << 11));
   }
-  memset(tex, 0, (size_t)h * kGlowMaskDim * sizeof(uint16_t));
+  memset(tex, 0, (size_t)th * kGlowMaskDim * sizeof(uint16_t));
   unsigned hits = 0;
-  for (int ty = 0; ty < h; ty++) {
-    const int r = bx->y0 + ty;
+  for (int ty = 0; ty < th; ty++) {
+    const int r = bx->y0 + ty * step;
     if (r < 0 || r >= g_line_count || !g_lines[r].m7on)
       continue;
     const LineSnap *ls = &g_lines[r];
@@ -7718,8 +7861,8 @@ static unsigned GlowBuildMask(const PspGlowM7Mask *mk, const GlowBox *bx, uint16
                         ((uint32_t)yCenter << 8);
     const uint32_t outside = (fl & 1) ? 0x3ffffu : 0xffffffffu;
     const bool xf = (fl & 4) != 0;
-    for (int tx = 0; tx < w; tx++) {
-      const int x = bx->x0 + tx;
+    for (int tx = 0; tx < tw; tx++) {
+      const int x = bx->x0 + tx * step;
       if (x < 0 || x >= 256)
         continue;
       const int xq = mos ? x - x % size : x;  /* a mosaic block takes the position of its first pixel */
@@ -7790,6 +7933,7 @@ static void GlowEngineTrail(void) {
   const float speed = __builtin_sqrtf(g_eng_vx * g_eng_vx + g_eng_vy * g_eng_vy);
   float len = speed * (float)SM_PSP_GE_GLOW_TRAIL_LEN;
   len = len > (float)SM_PSP_GE_GLOW_TRAIL_MAX ? (float)SM_PSP_GE_GLOW_TRAIL_MAX : len;
+  len *= (float)g_glow_att * (1.0f / 255.0f);  /* a small ship, a short trail */
   if (len < 1.0f)
     return;
   const float tx = -g_eng_vx / speed * len, ty = -g_eng_vy / speed * len;  /* the trail's end, from the engines, in picture pixels */
@@ -7826,6 +7970,7 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
   g_glow_wide = false;
   g_glow_extra = 0;
   g_glow_core = SM_PSP_GE_GLOW_CORE;
+  g_glow_att = g_glow_core_att = 255;
   g_glow_trail = 0;
   g_eng_sx = g_eng_sy = g_eng_n = 0;
   const bool ge_scene = s->psm == GU_PSM_5650 && s->w == kGameWidth;  /* the GE drew this frame's geometry (not the software image) */
@@ -7872,6 +8017,8 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
   GlowScissor(kLeft, kTop, kLeft + kGameWidth, kTop + kSrcRows);
   sceGuClearColor(0xff000000);
   sceGuClear(GU_COLOR_BUFFER_BIT);  /* colour only: the depth markers stay */
+  const int ey1 = kTop + g_glow_clip_y;  /* lava room: no emitter below the surface line (the lava's own glow band has its scissor below) */
+  GlowScissor(kLeft, kTop, kLeft + kGameWidth, ey1);
   sceGuEnable(GU_TEXTURE_2D);
   sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGBA);
   sceGuTexFilter(GU_NEAREST, GU_NEAREST);
@@ -7899,21 +8046,29 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
     }
     if (g_glow_obj) {  /* the whitelisted sprites, each through its rule's colours */
       GlowBuildRules(gmax);
-      GlowDrawSprites(g_objrec, g_nobjrec, g_objbase, 0);
+      GlowDrawSprites(g_objrec, g_nobjrec, g_objbase, 0, false);
+      if (g_glow_under) {  /* explosions and hit flashes below a lava surface: the part of the picture the clip left out */
+        GlowScissor(kLeft, kTop + g_glow_clip_y, kLeft + kGameWidth, kTop + kSrcRows);
+        GlowDrawSprites(g_objrec, g_nobjrec, g_objbase, 0, true);
+        GlowScissor(kLeft, kTop, kLeft + kGameWidth, ey1);
+      }
     }
     if (g_glow_bg3) {  /* rows 32.. only: the HUD is layer 3 too */
       g_clut_var = PSP_GLOW_LAVA + 1;
       GlowScissor(kLeft, kTop + 32, kLeft + kGameWidth, kTop + (g_glow_lava_y1 > 32 ? g_glow_lava_y1 : kSrcRows));
       DrawBgPass(2, 0);
       DrawBgPass(2, 1);
-      GlowScissor(kLeft, kTop, kLeft + kGameWidth, kTop + kSrcRows);
+      GlowScissor(kLeft, kTop, kLeft + kGameWidth, ey1);
       g_clut_var = 0;
     }
     if (g_glow_nlt) {  /* the lights: layers 1 and 2 and the sprites inside each box, through the box's class (coloured entries only) */
       for (int b = 0; b < g_glow_nlt; b++) {
         const GlowBox *bx = &g_glow_lt[b];
+        const int by1 = bx->y1 < g_glow_clip_y ? bx->y1 : g_glow_clip_y;  /* the part above a lava surface */
+        if (by1 <= bx->y0)
+          continue;
         g_clut_var = bx->cls + 1;
-        GlowScissor(kLeft + bx->x0, kTop + bx->y0, kLeft + bx->x1, kTop + bx->y1);
+        GlowScissor(kLeft + bx->x0, kTop + bx->y0, kLeft + bx->x1, kTop + by1);
         for (int pr = 0; pr < 2; pr++) {
           if (!g_img_on[0] && !g_mos[0].on)
             DrawBgPass(0, pr);
@@ -7930,7 +8085,7 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
           DrawObjSegs(g_objseg, g_nobjseg, g_objbase, kClutBright, false, 0);
       }
       g_clut_var = 0;
-      GlowScissor(kLeft, kTop, kLeft + kGameWidth, kTop + kSrcRows);
+      GlowScissor(kLeft, kTop, kLeft + kGameWidth, ey1);
     }
     sceGuDepthMask(GU_FALSE);
     sceGuDisable(GU_DEPTH_TEST);
@@ -7982,9 +8137,11 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
       (void)hits;
 #endif
       const int w = bx->x1 - bx->x0, h = bx->y1 - bx->y0;
-      sceKernelDcacheWritebackRange(tex, (unsigned)(h * kGlowMaskDim * (int)sizeof(uint16_t)));  /* the rows the GE reads */
+      const int mstep = GlowMaskStep(w, h), mth = (h + mstep - 1) / mstep;  /* texels per picture pixel: 1 or 1/2 */
+      sceKernelDcacheWritebackRange(tex, (unsigned)(mth * kGlowMaskDim * (int)sizeof(uint16_t)));  /* the rows the GE reads */
       TileVert *vm = vb + nv;
-      const int nvm = ComposeQuadStrips(vm, 0.5f, 0.5f, (float)w - 0.5f, (float)h - 0.5f, kLeft + bx->x0, kTop + bx->y0, w, h);
+      const float ms = 1.0f / (float)mstep;
+      const int nvm = ComposeQuadStrips(vm, 0.5f * ms, 0.5f * ms, ((float)w - 0.5f) * ms, ((float)h - 0.5f) * ms, kLeft + bx->x0, kTop + bx->y0, w, h);
       nv += nvm;
       sceGuTexMode(GU_PSM_5650, 0, 0, GU_FALSE);
       sceGuTexImage(0, kGlowMaskDim, kGlowMaskDim, kGlowMaskDim, tex);
@@ -8096,12 +8253,21 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
     sceGuPixelMask(0);
     sceGuDepthFunc(GU_EQUAL);
     sceGuDepthMask(GU_TRUE);  /* GU_TRUE masks depth writes */
-    if (g_glow_obj)
-      GlowDrawSprites(g_sobjrec, g_nsobjrec, g_sobjbase, 1);
+    if (g_glow_obj) {
+      GlowScissor(0, 0, kGameWidth, g_glow_clip_y);  /* lava room: the emitters above the surface line (the markers above were built whole) */
+      GlowDrawSprites(g_sobjrec, g_nsobjrec, g_sobjbase, 1, false);
+      if (g_glow_under) {
+        GlowScissor(0, g_glow_clip_y, kGameWidth, kSrcRows);
+        GlowDrawSprites(g_sobjrec, g_nsobjrec, g_sobjbase, 1, true);
+      }
+    }
     for (int b = 0; b < g_glow_nlt; b++) {  /* the lights: BG1, BG2 (tiles, not a layer image) and the sprites inside each box */
       const GlowBox *bx = &g_glow_lt[b];
+      const int by1 = bx->y1 < g_glow_clip_y ? bx->y1 : g_glow_clip_y;
+      if (by1 <= bx->y0)
+        continue;
       g_clut_var = bx->cls + 1;
-      GlowScissor(bx->x0, bx->y0, bx->x1, bx->y1);
+      GlowScissor(bx->x0, bx->y0, bx->x1, by1);
       DrawBlendBgs(false, g_simg_on[1] ? 1u : 3u);
       if (bx->cls != PSP_GLOW_RAIN && bx->cls != PSP_GLOW_DOOR_RED)
         DrawObjSegs(g_sobjseg, g_nsobjseg, g_sobjbase, kClutBright, false, 0);
@@ -8197,11 +8363,16 @@ static void GlowDarkLift(int n, const TileVert *v, uint32_t w) {
 /* The weight [w] (0..255) of a glow add, dimmed by the screen brightness while the room fades in (game state 7). The emitters are drawn at full
  * brightness (kClutBright), so without it a light would shine over a black screen. Other states: unchanged. */
 static inline uint32_t GlowFade(uint32_t w) {
+  w = GlowHoldW(w);  /* the glow returning after a Power Bomb / Crystal Flash (255 otherwise) */
   if (GameRam16(0x998) != 7u || !g_line_count)
     return w;
   const LineSnap *ls = &g_lines[g_line_count / 2];
   const uint32_t b = ls->forced ? 0u : (uint32_t)ls->brightness;
   return b >= 15u ? w : w * b / 15u;
+}
+/* GlowFade, then the scene's own weight (g_glow_att / g_glow_core_att: the gunship engines' follow the ship's size; 255 elsewhere) */
+static inline uint32_t GlowFadeAtt(uint32_t w, uint32_t att) {
+  return GlowFade(w) * att / 255u;
 }
 
 static void ComposeGlowAdd(const ComposeSrc *s, int srow0) {
@@ -8217,6 +8388,11 @@ static void ComposeGlowAdd(const ComposeSrc *s, int srow0) {
   sy0 = sy0 < kCompY ? kCompY : sy0;
   sx1 = sx1 > kCompX + kCompW ? kCompX + kCompW : sx1;
   sy1 = sy1 > kCompY + kCompH ? kCompY + kCompH : sy1;
+  if (g_glow_clip_add_y < kSrcRows) {  /* a lava room: nothing is added below the lava surface's glow band (the margin above would reach into the lava) */
+    const int cy1 = kCompY + ((g_glow_clip_add_y - srow0) * kCompH) / sh;
+    sy1 = sy1 > cy1 ? cy1 : sy1;
+    sy1 = sy1 <= sy0 ? sy0 + 1 : sy1;
+  }
   sceGuEnable(GU_TEXTURE_2D);
   sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
   sceGuTexFilter(GU_LINEAR, GU_LINEAR);
@@ -8228,35 +8404,39 @@ static void ComposeGlowAdd(const ComposeSrc *s, int srow0) {
 #if SM_PSP_GE_GLOW_DITHER
   GeDitherOn();  /* off by default: the dither shows as a box over the whole padded rectangle */
 #endif
+  if (g_glow_att) {  /* the wide glow: nothing of it once the engines' ship is small (g_glow_att 0) */
 #if SM_PSP_GE_GLOW_DARK > 0
-  GlowDarkLift(nbl, g_glow_vc, GlowFade((uint32_t)(SM_PSP_GE_GLOW_DARK * 255 / 100)));
+    GlowDarkLift(nbl, g_glow_vc, GlowFadeAtt((uint32_t)(SM_PSP_GE_GLOW_DARK * 255 / 100), g_glow_att));
 #endif
-  sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, GlowFade(255u) * 0x010101u, 0x00ffffffu);
-  GeDraw(kVtTile, nbl, g_glow_vc);
-  for (int e = g_glow_extra; e > 0; e -= 255) {  /* the title tube light near 1:1: the same blur again */
-    sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, GlowFade((uint32_t)(e > 255 ? 255 : e)) * 0x010101u, 0x00ffffffu);
+    sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, GlowFadeAtt(255u, g_glow_att) * 0x010101u, 0x00ffffffu);
     GeDraw(kVtTile, nbl, g_glow_vc);
-  }
+    for (int e = g_glow_extra; e > 0; e -= 255) {  /* the title tube light near 1:1: the same blur again */
+      sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, GlowFadeAtt((uint32_t)(e > 255 ? 255 : e), g_glow_att) * 0x010101u, 0x00ffffffu);
+      GeDraw(kVtTile, nbl, g_glow_vc);
+    }
 #if SM_PSP_GE_GLOW_WIDE > 0
-  if (g_glow_wide) {  /* texture clamp: the displaced quads reach past the blur's edge (it repeats the edge texel) */
-    sceGuTexWrap(GU_CLAMP, GU_CLAMP);
-    sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, GlowFade((uint32_t)(SM_PSP_GE_GLOW_WIDE * 255 / 100)) * 0x010101u, 0x00ffffffu);
-    for (int q = 0; q < 4; q++)
-      GeDraw(kVtTile, nbl, g_glow_vc + (2 + q) * nbl);
-  }
+    if (g_glow_wide) {  /* texture clamp: the displaced quads reach past the blur's edge (it repeats the edge texel) */
+      sceGuTexWrap(GU_CLAMP, GU_CLAMP);
+      sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, GlowFadeAtt((uint32_t)(SM_PSP_GE_GLOW_WIDE * 255 / 100), g_glow_att) * 0x010101u, 0x00ffffffu);
+      for (int q = 0; q < 4; q++)
+        GeDraw(kVtTile, nbl, g_glow_vc + (2 + q) * nbl);
+    }
 #endif
-  if (g_glow_trail) {  /* the engines' afterburner trail: the displaced blurs, still bound; texture clamp for the displaced edges */
-    sceGuTexWrap(GU_CLAMP, GU_CLAMP);
-    for (int q = 0; q < kTrailN; q++) {
-      sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, GlowFade(g_trail_w[q]) * 0x010101u, 0x00ffffffu);
-      GeDraw(kVtTile, nbl, g_glow_vc + (6 + q) * nbl);
+    if (g_glow_trail) {  /* the engines' afterburner trail: the displaced blurs, still bound; texture clamp for the displaced edges */
+      sceGuTexWrap(GU_CLAMP, GU_CLAMP);
+      for (int q = 0; q < kTrailN; q++) {
+        sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, GlowFadeAtt(g_trail_w[q], g_glow_att) * 0x010101u, 0x00ffffffu);
+        GeDraw(kVtTile, nbl, g_glow_vc + (6 + q) * nbl);
+      }
     }
   }
 #if SM_PSP_GE_GLOW_CORE > 0
-  sceGuTexImage(0, kGlowW1, kGlowW1, kGlowW1, g_vram_u + kVramGlow1);
-  sceGuTexFlush();
-  sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, GlowFade((uint32_t)g_glow_core * 255u / 100u) * 0x010101u, 0x00ffffffu);
-  GeDraw(kVtTile, nbl, g_glow_vc + nbl);
+  if (g_glow_core_att) {
+    sceGuTexImage(0, kGlowW1, kGlowW1, kGlowW1, g_vram_u + kVramGlow1);
+    sceGuTexFlush();
+    sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, GlowFadeAtt((uint32_t)g_glow_core * 255u / 100u, g_glow_core_att) * 0x010101u, 0x00ffffffu);
+    GeDraw(kVtTile, nbl, g_glow_vc + nbl);
+  }
 #endif
 #if SM_PSP_GE_GLOW_DITHER
   GeDitherOff();
@@ -8279,10 +8459,13 @@ static void DsBakeGlow(const ComposeSrc *s, int slot) {
   if (!g_glow_live)
     return;
   const int h = kSrcRows - kHudRowsMax;
+  const int hc = g_glow_clip_add_y - kHudRowsMax < h ? g_glow_clip_add_y - kHudRowsMax : h;  /* a lava room: the rows down to the lava glow band's end */
+  if (hc <= 0)
+    return;
   TileVert *v = sceGuGetMemory((int)(2 * 2 * COMPOSE_STRIPS(kGameWidth) * sizeof(TileVert)));
   const int n3 = ComposeQuadStrips(v, 0.5f / 8, 0.5f / 8, 255.5f / 8, ((float)h - 0.5f) / 8, 0, 0, kGameWidth, h);
   sceGuDrawBufferList(GU_PSM_5650, (void *)(uintptr_t)(kVramImg0 + slot * kImgBytes), kGameWidth);
-  GlowScissor(0, 0, kGameWidth, h);
+  GlowScissor(0, 0, kGameWidth, hc);
   sceGuEnable(GU_TEXTURE_2D);
   sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
   sceGuTexFilter(GU_LINEAR, GU_LINEAR);
@@ -8292,15 +8475,15 @@ static void DsBakeGlow(const ComposeSrc *s, int slot) {
   sceGuTexSync();
   sceGuEnable(GU_BLEND);
 #if SM_PSP_GE_GLOW_DARK > 0
-  GlowDarkLift(n3, v, (uint32_t)(SM_PSP_GE_GLOW_DARK * 255 / 100));
+  GlowDarkLift(n3, v, GlowHoldW((uint32_t)(SM_PSP_GE_GLOW_DARK * 255 / 100)));
 #endif
-  sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, 0x00ffffffu, 0x00ffffffu);
+  sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, GlowHoldW(255u) * 0x010101u, 0x00ffffffu);
   GeDraw(kVtTile, n3, v);
 #if SM_PSP_GE_GLOW_CORE > 0
   const int n1 = ComposeQuadStrips(v + n3, 0.5f / 2, 0.5f / 2, 255.5f / 2, ((float)h - 0.5f) / 2, 0, 0, kGameWidth, h);
   sceGuTexImage(0, kGlowW1, kGlowW1, kGlowW1, g_vram_u + kVramGlow1);
   sceGuTexFlush();
-  sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, (uint32_t)(SM_PSP_GE_GLOW_CORE * 255 / 100) * 0x010101u, 0x00ffffffu);
+  sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, GlowHoldW((uint32_t)(SM_PSP_GE_GLOW_CORE * 255 / 100)) * 0x010101u, 0x00ffffffu);
   GeDraw(kVtTile, n1, v + n3);
 #endif
   sceGuDisable(GU_BLEND);
