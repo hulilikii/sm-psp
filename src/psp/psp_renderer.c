@@ -6269,12 +6269,6 @@ static int g_glow_lava_y1;  /* the lava glow's emitter rows end here (source row
 #if SM_PSP_GE_GLOW_CORE < 0 || SM_PSP_GE_GLOW_CORE > 100
 #error "SM_PSP_GE_GLOW_CORE must be 0..100"
 #endif
-#ifndef SM_PSP_GE_GLOW_DARK
-#define SM_PSP_GE_GLOW_DARK 60 /* percent of the blur used as a floor under the glow add (GlowDarkLift): lifts the halo over dark pixels only */
-#endif
-#if SM_PSP_GE_GLOW_DARK < 0 || SM_PSP_GE_GLOW_DARK > 100
-#error "SM_PSP_GE_GLOW_DARK must be 0..100"
-#endif
 /* The glow classes (src/psp/psp_glow_classes.h): a thing's own threshold and gain. */
 enum { GLOW_K_ALL = 0, GLOW_K_LIGHTS = 1, GLOW_K_HOT = 2, GLOW_K_BOOST = 3, GLOW_K_TINT = 4, GLOW_K_FLAME = 5, GLOW_K_RED = 6 };
 typedef struct GlowCls { uint8_t lights; uint16_t thr, gain; } GlowCls;  /* lights: the kind (0 all, 1 lights, 2 hot lights: both coloured only; 3 boost, 4 tint, 5 flame: sprite classes only; 6 red: the red door caps) */
@@ -6438,7 +6432,7 @@ static bool g_eng_have;
 #if SM_PSP_LOG
 static unsigned g_glow_probe_room;
 #endif
-static TileVert *g_glow_vc;  /* the two additive quads of the last step, built in GlowPrep (list memory) */
+static TileVert *g_glow_vc;  /* the two quad sets of the last step, built in GlowPrep (list memory) */
 
 static void DrawBgPass(int l, int pr);
 static void DrawObjSegs(const ObjSeg *segs, int n, const BgVert *base, int bright, bool only_excluded, int mathmask);
@@ -8320,7 +8314,7 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
   sceGuDrawBufferList(GU_PSM_5650, (void *)(uintptr_t)g_draw_off, 512);
   sceGuTexSync();  /* the eighth-resolution target has been rendered by the GE */
 
-  /* the two additive quads of ComposeGlowAdd: the blur (8x), then the half-resolution image itself (3.75x, hugging the shape) */
+  /* the two quad sets of ComposeGlowAdd: the blur (8x), then the half-resolution image itself (3.75x, hugging the shape) */
   const int nbl = ComposeQuadStrips(vc, 0.5f / 8.0f, 0.5f / 8.0f, 255.5f / 8.0f, ((float)(kSrcRows - srow0) - 0.5f) / 8.0f, kCompX, kCompY,
                                     kCompW, kCompH);
   ComposeQuadStrips(vc + nbl, 0.5f / 2.0f, 0.5f / 2.0f, 255.5f / 2.0f, ((float)(kSrcRows - srow0) - 0.5f) / 2.0f, kCompX, kCompY, kCompW,
@@ -8344,22 +8338,22 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
   return true;
 }
 
-#if SM_PSP_GE_GLOW_DARK > 0
-/* A small addition over black is lost in RGB565 and on the LCD. Before the glow is added, raise the picture to at least the bound blur
- * (weight w, 0..255): max(picture, blur). After the add, black has about twice the blur, the extra shrinks as the picture gets lighter,
- * and pixels at least as light as the blur are the same as with the add alone (per channel). Must be drawn BEFORE the add. Leaves
- * GU_TFX_REPLACE and a white sceGuColor; the caller sets the next blend function (GU_MAX ignores the factors). */
-static void GlowDarkLift(int n, const TileVert *v, uint32_t w) {
-  sceGuColor(0xff000000u | w * 0x010101u);
+/* Glow as coloured light, per channel: out = L + B * (1 - L). L is the bound glow texture's RGB times the weight w (0..255). The
+ * weight has to be in the fragment colour (MODULATE), not a GU_FIX source factor: the destination factor reads the fragment colour.
+ * Begin (with GU_BLEND on), Weight before the draws it applies to, End (leaves GU_TFX_REPLACE and a white sceGuColor). */
+static void GlowLightBegin(void) {
   sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGB);
-  sceGuBlendFunc(GU_MAX, GU_FIX, GU_FIX, 0, 0);
-  GeDraw(kVtTile, n, v);
+  sceGuBlendFunc(GU_ADD, GU_FIX, GU_ONE_MINUS_OTHER_COLOR, 0x00ffffffu, 0);
+}
+static inline void GlowLightWeight(uint32_t w) {
+  sceGuColor(0xff000000u | w * 0x010101u);
+}
+static void GlowLightEnd(void) {
   sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
   sceGuColor(0xffffffffu);
 }
-#endif
 
-/* After the picture (and the haze light): add the glow inside the emitters' bounding box + margin. */
+/* After the picture (and the haze light): light it with the glow inside the emitters' bounding box + margin. */
 /* The weight [w] (0..255) of a glow add, dimmed by the screen brightness while the room fades in (game state 7). The emitters are drawn at full
  * brightness (kClutBright), so without it a light would shine over a black screen. Other states: unchanged. */
 static inline uint32_t GlowFade(uint32_t w) {
@@ -8394,30 +8388,27 @@ static void ComposeGlowAdd(const ComposeSrc *s, int srow0) {
     sy1 = sy1 <= sy0 ? sy0 + 1 : sy1;
   }
   sceGuEnable(GU_TEXTURE_2D);
-  sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
   sceGuTexFilter(GU_LINEAR, GU_LINEAR);
   sceGuTexMode(GU_PSM_8888, 0, 0, GU_FALSE);
   sceGuTexImage(0, kGlowW3, kGlowW3, kGlowS3, g_vram_u + kVramGlow3);
   sceGuTexFlush();
   sceGuEnable(GU_BLEND);
   GlowScissor(sx0, sy0, sx1, sy1);
+  GlowLightBegin();
 #if SM_PSP_GE_GLOW_DITHER
   GeDitherOn();  /* off by default: the dither shows as a box over the whole padded rectangle */
 #endif
   if (g_glow_att) {  /* the wide glow: nothing of it once the engines' ship is small (g_glow_att 0) */
-#if SM_PSP_GE_GLOW_DARK > 0
-    GlowDarkLift(nbl, g_glow_vc, GlowFadeAtt((uint32_t)(SM_PSP_GE_GLOW_DARK * 255 / 100), g_glow_att));
-#endif
-    sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, GlowFadeAtt(255u, g_glow_att) * 0x010101u, 0x00ffffffu);
+    GlowLightWeight(GlowFadeAtt(255u, g_glow_att));
     GeDraw(kVtTile, nbl, g_glow_vc);
     for (int e = g_glow_extra; e > 0; e -= 255) {  /* the title tube light near 1:1: the same blur again */
-      sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, GlowFadeAtt((uint32_t)(e > 255 ? 255 : e), g_glow_att) * 0x010101u, 0x00ffffffu);
+      GlowLightWeight(GlowFadeAtt((uint32_t)(e > 255 ? 255 : e), g_glow_att));
       GeDraw(kVtTile, nbl, g_glow_vc);
     }
 #if SM_PSP_GE_GLOW_WIDE > 0
     if (g_glow_wide) {  /* texture clamp: the displaced quads reach past the blur's edge (it repeats the edge texel) */
       sceGuTexWrap(GU_CLAMP, GU_CLAMP);
-      sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, GlowFadeAtt((uint32_t)(SM_PSP_GE_GLOW_WIDE * 255 / 100), g_glow_att) * 0x010101u, 0x00ffffffu);
+      GlowLightWeight(GlowFadeAtt((uint32_t)(SM_PSP_GE_GLOW_WIDE * 255 / 100), g_glow_att));
       for (int q = 0; q < 4; q++)
         GeDraw(kVtTile, nbl, g_glow_vc + (2 + q) * nbl);
     }
@@ -8425,7 +8416,7 @@ static void ComposeGlowAdd(const ComposeSrc *s, int srow0) {
     if (g_glow_trail) {  /* the engines' afterburner trail: the displaced blurs, still bound; texture clamp for the displaced edges */
       sceGuTexWrap(GU_CLAMP, GU_CLAMP);
       for (int q = 0; q < kTrailN; q++) {
-        sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, GlowFadeAtt(g_trail_w[q], g_glow_att) * 0x010101u, 0x00ffffffu);
+        GlowLightWeight(GlowFadeAtt(g_trail_w[q], g_glow_att));
         GeDraw(kVtTile, nbl, g_glow_vc + (6 + q) * nbl);
       }
     }
@@ -8434,7 +8425,7 @@ static void ComposeGlowAdd(const ComposeSrc *s, int srow0) {
   if (g_glow_core_att) {
     sceGuTexImage(0, kGlowW1, kGlowW1, kGlowW1, g_vram_u + kVramGlow1);
     sceGuTexFlush();
-    sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, GlowFadeAtt((uint32_t)g_glow_core * 255u / 100u, g_glow_core_att) * 0x010101u, 0x00ffffffu);
+    GlowLightWeight(GlowFadeAtt((uint32_t)g_glow_core * 255u / 100u, g_glow_core_att));
     GeDraw(kVtTile, nbl, g_glow_vc + nbl);
   }
 #endif
@@ -8442,13 +8433,13 @@ static void ComposeGlowAdd(const ComposeSrc *s, int srow0) {
   GeDitherOff();
 #endif
   sceGuScissor(0, 0, kPspWidth, kPspHeight);
+  GlowLightEnd();
 
   /* state for what follows (the HUD samples the source image again) */
   sceGuDisable(GU_BLEND);
   sceGuTexMode(s->psm, 0, 0, GU_FALSE);
   sceGuTexImage(0, s->w, s->h, s->stride, s->ptr);
   sceGuTexFlush();
-  sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
   sceGuTexFilter(GU_LINEAR, GU_LINEAR);
 }
 
@@ -8467,25 +8458,23 @@ static void DsBakeGlow(const ComposeSrc *s, int slot) {
   sceGuDrawBufferList(GU_PSM_5650, (void *)(uintptr_t)(kVramImg0 + slot * kImgBytes), kGameWidth);
   GlowScissor(0, 0, kGameWidth, hc);
   sceGuEnable(GU_TEXTURE_2D);
-  sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
   sceGuTexFilter(GU_LINEAR, GU_LINEAR);
   sceGuTexMode(GU_PSM_8888, 0, 0, GU_FALSE);
   sceGuTexImage(0, kGlowW3, kGlowW3, kGlowS3, g_vram_u + kVramGlow3);
   sceGuTexFlush();
   sceGuTexSync();
   sceGuEnable(GU_BLEND);
-#if SM_PSP_GE_GLOW_DARK > 0
-  GlowDarkLift(n3, v, GlowHoldW((uint32_t)(SM_PSP_GE_GLOW_DARK * 255 / 100)));
-#endif
-  sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, GlowHoldW(255u) * 0x010101u, 0x00ffffffu);
+  GlowLightBegin();
+  GlowLightWeight(GlowHoldW(255u));
   GeDraw(kVtTile, n3, v);
 #if SM_PSP_GE_GLOW_CORE > 0
   const int n1 = ComposeQuadStrips(v + n3, 0.5f / 2, 0.5f / 2, 255.5f / 2, ((float)h - 0.5f) / 2, 0, 0, kGameWidth, h);
   sceGuTexImage(0, kGlowW1, kGlowW1, kGlowW1, g_vram_u + kVramGlow1);
   sceGuTexFlush();
-  sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, GlowHoldW((uint32_t)(SM_PSP_GE_GLOW_CORE * 255 / 100)) * 0x010101u, 0x00ffffffu);
+  GlowLightWeight(GlowHoldW((uint32_t)(SM_PSP_GE_GLOW_CORE * 255 / 100)));
   GeDraw(kVtTile, n1, v + n3);
 #endif
+  GlowLightEnd();
   sceGuDisable(GU_BLEND);
   sceGuDrawBufferList(GU_PSM_5650, (void *)(uintptr_t)g_draw_off, 512);
   sceGuScissor(0, 0, kPspWidth, kPspHeight);
@@ -9325,7 +9314,7 @@ static uint32_t ComposeBytesBound(uint32_t *mem_out, uint32_t *calls_out) {
   const bool glow_built = g_glow_in_list;
   if (GlowStateOk() || GlowCineBoomOn() || GlowTitleOn()) {  /* ComposeGlowAdd and DsBakeGlow beyond the sum below */
     mem += GuMem(2 * COMPOSE_STRIPS(kGameWidth) * sizeof(TileVert)) + GuMem(2 * sizeof(ColorVert)) + GuMem(4 * COMPOSE_STRIPS(kGameWidth) * sizeof(TileVert));
-    calls += 84u;  /* incl. GlowDarkLift, twice */
+    calls += 84u;
   }
   if (!glow_built && (GlowStateOk() || GlowCineBoomOn() || GlowTitleOn())) {  /* worst case of GlowPrep + ComposeGlowAdd: the box list is only known inside ComposeDraw */
     mem += GuMem((uint32_t)(kGlowMaxBoxes * 2 * COMPOSE_STRIPS(kGameWidth) + 2 * COMPOSE_STRIPS(kGlowW1) + 4 * 2 * COMPOSE_STRIPS(kGlowW2) +
