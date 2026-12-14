@@ -63,13 +63,14 @@
 //   BLAST       the white / yellow circles of the power bomb (pre-explosion, explosion, afterglow) and the crystal flash (PSP_GE_GLOW_SRC bit 8): the
 //               pixels of the scene inside the HDMA window that carries the fixed colour, grown a few pixels past its edge (soft edge). Its own class, so
 //               the circles are tuned apart from the explosion sprites (SPR_BOOM). Appended after ELEVATOR_LAMPS: a box class, never drawn from a CLUT.
+//   BLAST_PRE   the dim pre-explosion flash of the power bomb and the Ceres explosion (BLAST from the explosion on)
 //   BLAST_MB    the same for Mother Brain's rainbow beam
 //   BLAST_CRYSTAL the crystal flash's inside (BLAST keeps its soft edge): Samus and her pink stay visible
 //   ENDING_BOOM the whole picture of the ending's Zebes destruction scenes ($8B:D6F2..DA1A): bright parts only
 //   TORIZO_FX   Bomb / Golden Torizo's eyes and belly (OBJ palette 1 colours 9..E while the fight's belly palette FX runs): the pulse is kept.
 GLOW_CLASS(SPRITES,    GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(LAVA,       GLOW_K_ALL,    80, 170)  // the lava's own hue: a gain that keeps orange orange (400 clipped every channel: yellow); only its top rows emit (kGlowLavaBand)
-GLOW_CLASS(RAIN,       GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
+GLOW_CLASS(RAIN,       GLOW_K_ALL,    160, 400)  // lightning: only its near-white pixels, at the most gain, so the flash blooms white
 GLOW_CLASS(DOOR_BLUE,  GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(DOOR_LIGHT, GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)  // green / yellow caps
 GLOW_CLASS(DOOR_RED,   GLOW_K_RED,    0, 150)  // red caps: gain sets how much red light they cast
@@ -119,3 +120,4 @@ GLOW_CLASS(ENDING_BOOM, GLOW_K_ALL, 96, 200)  // the ending's Zebes explosion sc
 GLOW_CLASS(GUNSHIP_ENGINE, GLOW_K_ALL, 0, 400)  // the white engine flicker in the Ceres and Zebes intro Mode 7 scenes
 GLOW_CLASS(GADORA_EYE, GLOW_K_ALL, 32, 150)  // Gadora's eye (the eye door's eye PLM): a very light glow, about a third of the doors' strength; only its brighter pixels
 GLOW_CLASS(BEETOM_EYE, GLOW_K_BOOST, 248, 250)  // Beetom's red eye: preserve the source palette's brightness pulse
+GLOW_CLASS(BLAST_PRE, GLOW_K_ALL, 32, 200)  // the pre-explosion flash: its fixed colour (about 16/31) is mostly below BLAST's threshold. A box class

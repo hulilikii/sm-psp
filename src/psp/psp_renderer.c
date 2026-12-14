@@ -6266,6 +6266,9 @@ static int g_glow_lava_y1;  /* the lava glow's emitter rows end here (source row
 #if SM_PSP_GE_GLOW_WIDE < 0 || SM_PSP_GE_GLOW_WIDE > 100
 #error "SM_PSP_GE_GLOW_WIDE must be 0..100"
 #endif
+#if SM_PSP_GE_GLOW_WIDE_REACH < 0 || SM_PSP_GE_GLOW_WIDE_REACH > 64
+#error "SM_PSP_GE_GLOW_WIDE_REACH must be 0..64 quarter texels"
+#endif
 #if SM_PSP_GE_GLOW_CORE < 0 || SM_PSP_GE_GLOW_CORE > 100
 #error "SM_PSP_GE_GLOW_CORE must be 0..100"
 #endif
@@ -6337,7 +6340,24 @@ static uint32_t g_clutrule[kGlowRuleMax][8][16] __attribute__((aligned(64)));
 static int g_glow_nbox, g_glow_ux0, g_glow_uy0, g_glow_ux1, g_glow_uy1;
 static bool g_glow_obj, g_glow_bg3, g_glow_live;
 static bool g_glow_in_list;  /* GlowPrep is already in the open list (FrameListStart clears it) */
-static bool g_glow_wide;  /* a lightning strike is lit this frame: ComposeGlowAdd adds the wider halo */
+static bool g_glow_wide;  /* a lightning strike or a blast is lit this frame: ComposeGlowAdd adds the wider halo */
+static bool g_glow_additive;  /* a flash (Power Bomb, Ceres explosion, lightning): the glow is added (B + L), so it stays on the bright picture it lights */
+#ifndef SM_PSP_GE_GLOW_LIGHTNING_EXTRA
+#define SM_PSP_GE_GLOW_LIGHTNING_EXTRA 255 /* extra weight of the blur while lightning strikes, 255 = once more */
+#endif
+#ifndef SM_PSP_GE_GLOW_LIGHTNING_WIDE
+#define SM_PSP_GE_GLOW_LIGHTNING_WIDE 60 /* the lightning's own SM_PSP_GE_GLOW_WIDE */
+#endif
+#ifndef SM_PSP_GE_GLOW_LIGHTNING_REACH
+#define SM_PSP_GE_GLOW_LIGHTNING_REACH 9 /* the lightning's own SM_PSP_GE_GLOW_WIDE_REACH: 9 = 18 picture pixels */
+#endif
+#if SM_PSP_GE_GLOW_LIGHTNING_EXTRA < 0 || SM_PSP_GE_GLOW_LIGHTNING_EXTRA > 510 || SM_PSP_GE_GLOW_LIGHTNING_WIDE < 0 || SM_PSP_GE_GLOW_LIGHTNING_WIDE > 100
+#error "SM_PSP_GE_GLOW_LIGHTNING_EXTRA must be 0..510, SM_PSP_GE_GLOW_LIGHTNING_WIDE 0..100"
+#endif
+#if SM_PSP_GE_GLOW_LIGHTNING_REACH < 0 || SM_PSP_GE_GLOW_LIGHTNING_REACH > 64
+#error "SM_PSP_GE_GLOW_LIGHTNING_REACH must be 0..64 quarter texels"
+#endif
+static uint8_t g_glow_wide_pct, g_glow_wide_reach;  /* this frame's halo weight (percent) and reach (quarter texels) */
 /* Title tube light: at 1:1 it covers a small fraction of its zoomed-in area, so its blur is too faint to see. Extra blur added at 1:1,
  * percent (0..200: at most two more draws, within the lightning halo's list budget, which the title never uses). */
 #ifndef SM_PSP_GE_GLOW_TITLE_REST
@@ -6374,10 +6394,10 @@ static uint8_t g_glow_att = 255, g_glow_core_att = 255;  /* this frame's weights
  * When it ends the glow of everything else comes back from nothing to full over SM_PSP_GE_GLOW_BLAST_RETURN frames (g_glow_hold, 0..255, the weight of
  * every glow add: GlowHoldW), while the blast's own light has faded out in the game's after-glow. */
 #ifndef SM_PSP_GE_GLOW_BLAST_RETURN
-#define SM_PSP_GE_GLOW_BLAST_RETURN 90
+#define SM_PSP_GE_GLOW_BLAST_RETURN 0 /* frames the other glow takes to fade back in after a Power Bomb / Crystal Flash; 0: at once */
 #endif
-#if SM_PSP_GE_GLOW_BLAST_RETURN < 1 || SM_PSP_GE_GLOW_BLAST_RETURN > 600
-#error "SM_PSP_GE_GLOW_BLAST_RETURN must be 1..600 frames"
+#if SM_PSP_GE_GLOW_BLAST_RETURN < 0 || SM_PSP_GE_GLOW_BLAST_RETURN > 600
+#error "SM_PSP_GE_GLOW_BLAST_RETURN must be 0..600 frames"
 #endif
 static uint8_t g_glow_hold = 255;                                   /* this frame's weight of the glow adds (255 unless the glow is returning) */
 static int g_glow_hold_t = SM_PSP_GE_GLOW_BLAST_RETURN;             /* frames since the routine ended; SM_PSP_GE_GLOW_BLAST_RETURN and above: idle */
@@ -6681,8 +6701,11 @@ enum { kGlowBlastBand = 10, kGlowBlastGrow = 8 };  /* rows per box: at most 23 o
 enum { kBlastNone, kBlastBomb, kBlastMotherBrain, kBlastCrystal, kBlastCeres };
 static int g_glow_blast_kind;  /* this frame's kind (kBlastNone: no blast), for the log */
 static int GlowBlastKind(void) {
-  if (GameRam16(0x592) & 0x8000u)  /* power_bomb_explosion_status: set from the spawn to the end of the afterglow (power bomb and crystal flash) */
+  if (GameRam16(0x592) & 0x8000u) {  /* power_bomb_explosion_status: set from the spawn to the end of the afterglow (power bomb and crystal flash) */
+    if (PspGlow_BlastLightDone())
+      return kBlastNone;  /* the after-glow has faded to black: the window is still up, but nothing of the blast is left to glow */
     return PspGlow_CrystalFlashOn() ? kBlastCrystal : kBlastBomb;
+  }
   /* fx_layer_blending_config_c: 24h Mother Brain's rainbow beam */
   return (GameRam16(0x1986) & 0xFFu) == 0x24 ? kBlastMotherBrain : kBlastNone;
 }
@@ -6716,8 +6739,8 @@ static void GlowBlastClasses(int kind, int *edge, int *core, int *grow) {
     *edge = PSP_GLOW_BLAST_CRYSTAL_EDGE;
     *core = PSP_GLOW_BLAST_CRYSTAL;
     break;
-  default:  /* the power bomb, the Ceres Station's last explosion */
-    *edge = *core = PSP_GLOW_BLAST;
+  default:  /* the power bomb, the Ceres Station's last explosion; its pre-explosion flash (radius $0CEA not set yet) is much dimmer: a lower threshold */
+    *edge = *core = GameRam16(0xCEA) == 0 ? PSP_GLOW_BLAST_PRE : PSP_GLOW_BLAST;
     break;
   }
 }
@@ -6764,6 +6787,8 @@ static void GlowAddBlast(int srow0, int kind) {
   }
   if (nb && kind != kBlastCrystal)
     g_glow_wide = true;
+  if (nb && (kind == kBlastBomb || kind == kBlastCeres))
+    g_glow_additive = true;
   (void)rows;
 #if SM_PSP_LOG
   static unsigned nlog[8];  /* a budget per kind */
@@ -7364,7 +7389,7 @@ static uint16_t GlowTitleExtra(void) {
  * (game state 1), Samus escaping (22h) and the time running out (25h); the cinematic functions are GlowCineBoomOn's. */
 static int GlowCineBlastKind(void) {
   const unsigned gs = GameRam16(0x998), cf = GameRam16(0x1F51);
-  if (!g_glow_ok || (gs != 1u && gs != 0x22u && gs != 0x25u) || !(GameRam16(0x592) & 0x8000u))
+  if (!g_glow_ok || (gs != 1u && gs != 0x22u && gs != 0x25u) || !(GameRam16(0x592) & 0x8000u) || PspGlow_BlastLightDone())
     return kBlastNone;
   return cf == 0xC345u || cf == 0xC5CAu || cf == 0xC610u ? kBlastCeres : kBlastNone;
 }
@@ -7491,7 +7516,7 @@ static bool GlowCollect(int srow0, bool ge_scene) {
       g_glow_hold_t = 0;
     else if (g_glow_hold_t < SM_PSP_GE_GLOW_BLAST_RETURN)
       g_glow_hold_t += (int)(df > 4u ? 4u : df);
-    g_glow_hold = (blast_hold || g_glow_hold_t >= SM_PSP_GE_GLOW_BLAST_RETURN) ? 255u : (uint8_t)(g_glow_hold_t * 255 / SM_PSP_GE_GLOW_BLAST_RETURN);
+    g_glow_hold = (blast_hold || g_glow_hold_t >= SM_PSP_GE_GLOW_BLAST_RETURN) ? 255u : (uint8_t)(g_glow_hold_t * 255 / (SM_PSP_GE_GLOW_BLAST_RETURN > 0 ? SM_PSP_GE_GLOW_BLAST_RETURN : 1));
   }
   bool lava_sub = false;  /* the whole picture is under the lava */
   {  /* lava (fx type 2, lava_acid_y_pos): no glow under the surface, except explosions and damage (g_glow_under) and the Power Bomb / Crystal Flash blast.
@@ -7592,7 +7617,10 @@ static bool GlowCollect(int srow0, bool ge_scene) {
     if (fx == 0x0A) {  /* rain: only the lightning's own pixels, only while it strikes (redrawn from the GE scene, like the lights) */
       if (ge_scene && GlowLightningOn()) {
         GlowAddLight(0, srow0, kGameWidth, kSrcRows, srow0, PSP_GLOW_RAIN);
-        g_glow_wide = true;
+        g_glow_wide = g_glow_additive = true;  /* a sudden flash: added, with a stronger and wider halo from the white of the bolt */
+        g_glow_extra = SM_PSP_GE_GLOW_LIGHTNING_EXTRA;
+        g_glow_wide_pct = SM_PSP_GE_GLOW_LIGHTNING_WIDE;
+        g_glow_wide_reach = SM_PSP_GE_GLOW_LIGHTNING_REACH;
       }
     } else if (ge_scene && fx == 0x02 && surf < 0x4000 && (int)surf - cy - 8 < kSrcRows && (int)surf - cy + kGlowLavaBand > 32 && !g_mos[2].on) {
       /* lava (not acid): the layer-3 pixels of its top edge only (the surface waves, then kGlowLavaBand rows), on whether or not Samus is in it. The
@@ -7961,7 +7989,9 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
   g_glow_probe_room = GameRam16(0x79B);
 #endif
   g_glow_live = false;
-  g_glow_wide = false;
+  g_glow_wide = g_glow_additive = false;
+  g_glow_wide_pct = SM_PSP_GE_GLOW_WIDE;
+  g_glow_wide_reach = SM_PSP_GE_GLOW_WIDE_REACH;
   g_glow_extra = 0;
   g_glow_core = SM_PSP_GE_GLOW_CORE;
   g_glow_att = g_glow_core_att = 255;
@@ -8319,9 +8349,9 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
                                     kCompW, kCompH);
   ComposeQuadStrips(vc + nbl, 0.5f / 2.0f, 0.5f / 2.0f, 255.5f / 2.0f, ((float)(kSrcRows - srow0) - 0.5f) / 2.0f, kCompX, kCompY, kCompW,
                     kCompH);
-#if SM_PSP_GE_GLOW_WIDE > 0
-  if (g_glow_wide) {  /* four more quads of the blur, each displaced by the reach up / down / left / right: the strike's halo reaches well past the shape */
-    const float rch = (float)SM_PSP_GE_GLOW_WIDE_REACH * 0.25f;
+#if SM_PSP_GE_GLOW_WIDE > 0 || SM_PSP_GE_GLOW_LIGHTNING_WIDE > 0
+  if (g_glow_wide && g_glow_wide_pct) {  /* four more quads of the blur, each displaced by the reach up / down / left / right: the strike's halo reaches well past the shape */
+    const float rch = (float)g_glow_wide_reach * 0.25f;
     const float du[4] = {-rch, rch, 0.0f, 0.0f}, dv[4] = {0.0f, 0.0f, -rch, rch};
     for (int q = 0; q < 4; q++)
       ComposeQuadStrips(vc + (2 + q) * nbl, 0.5f / 8.0f + du[q], 0.5f / 8.0f + dv[q], 255.5f / 8.0f + du[q],
@@ -8338,12 +8368,12 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
   return true;
 }
 
-/* Glow as coloured light, per channel: out = L + B * (1 - L). L is the bound glow texture's RGB times the weight w (0..255). The
+/* Glow as coloured light, per channel: out = L + B * (1 - L); for a flash (g_glow_additive) out = L + B. L is the bound glow texture's RGB times the weight w (0..255). The
  * weight has to be in the fragment colour (MODULATE), not a GU_FIX source factor: the destination factor reads the fragment colour.
  * Begin (with GU_BLEND on), Weight before the draws it applies to, End (leaves GU_TFX_REPLACE and a white sceGuColor). */
 static void GlowLightBegin(void) {
   sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGB);
-  sceGuBlendFunc(GU_ADD, GU_FIX, GU_ONE_MINUS_OTHER_COLOR, 0x00ffffffu, 0);
+  sceGuBlendFunc(GU_ADD, GU_FIX, g_glow_additive ? GU_FIX : GU_ONE_MINUS_OTHER_COLOR, 0x00ffffffu, 0x00ffffffu);
 }
 static inline void GlowLightWeight(uint32_t w) {
   sceGuColor(0xff000000u | w * 0x010101u);
@@ -8405,10 +8435,10 @@ static void ComposeGlowAdd(const ComposeSrc *s, int srow0) {
       GlowLightWeight(GlowFadeAtt((uint32_t)(e > 255 ? 255 : e), g_glow_att));
       GeDraw(kVtTile, nbl, g_glow_vc);
     }
-#if SM_PSP_GE_GLOW_WIDE > 0
-    if (g_glow_wide) {  /* texture clamp: the displaced quads reach past the blur's edge (it repeats the edge texel) */
+#if SM_PSP_GE_GLOW_WIDE > 0 || SM_PSP_GE_GLOW_LIGHTNING_WIDE > 0
+    if (g_glow_wide && g_glow_wide_pct) {  /* texture clamp: the displaced quads reach past the blur's edge (it repeats the edge texel) */
       sceGuTexWrap(GU_CLAMP, GU_CLAMP);
-      GlowLightWeight(GlowFadeAtt((uint32_t)(SM_PSP_GE_GLOW_WIDE * 255 / 100), g_glow_att));
+      GlowLightWeight(GlowFadeAtt((uint32_t)g_glow_wide_pct * 255u / 100u, g_glow_att));
       for (int q = 0; q < 4; q++)
         GeDraw(kVtTile, nbl, g_glow_vc + (2 + q) * nbl);
     }

@@ -810,18 +810,29 @@ bool PspGlow_CrystalFlashOn(void) {
   return active;
 }
 
+// The power bomb is in its after-glow ($88:8B98) and the fixed colour has faded to black. The after-glow steps once a frame (only the low byte of
+// its timer is reloaded, so it stays negative): from (18,13,13 of 31) it is black on frame 18, the clean-up ($88:8B4E) follows on frame 32.
+bool PspGlow_BlastLightDone(void) {
+  if (!(power_bomb_explosion_status & 0x8000) || ((reg_COLDATA[0] | reg_COLDATA[1] | reg_COLDATA[2]) & 0x1F))
+    return false;
+  for (int i = 0; i < 6; i++)
+    if (hdma_object_channels_bitmask[i] && (uint8)hdma_object_pre_instruction_bank[i] == 0x88 &&
+        hdma_object_pre_instructions[i] == FUNC16(HdmaobjPreInstr_PowerBombExplode_Stage5_Afterglow))
+      return true;
+  return false;
+}
+
 // The power bomb / crystal flash routine is running; the renderer holds all other glow back for its length (psp_renderer.c, GlowCollect).
 // Power bomb: its HDMA objects from the spawn ($88:8AA4: status $0592 bit 15, power bomb flag $0CEE set at placement $90:C036) through the explosion and
-// the after-glow ($88:8B98) to the clean-up ($88:8B4E), which clears the status. Crystal flash: if Samus is at the explosion, $90:D5A2 starts it in that
-// same call (Samus movement handler $90:D678, raise), then $90:D6CE (ammo) and $90:D75B (finish) until Samus stands. The crystal flash's HDMA after-glow
-// ($88:A35D) runs inside that window; its status bit is not used here: in rooms with a backdrop colour effect the after-glow object never wakes
-// ($88:A35D comment), so the bit can stay set long after the flash.
+// the after-glow ($88:8B98), until its light has faded out (PspGlow_BlastLightDone). Crystal flash: if Samus is at the explosion, $90:D5A2 starts it in that
+// same call (Samus movement handler $90:D678, raise), then $90:D6CE (ammo) until the ring around Samus goes ($90:D75B, finish). The crystal flash's HDMA flash and
+// after-glow ($88:A552, $88:A35D) are over long before the ammo is, so the handler, not the status bit, ends the hold. (The original's after-glow
+// never ends in backdrop colour rooms; here those colour writers skip a crystal flash, sm_88.c IsCrystalFlashActive.)
 bool PspGlow_BlastRoutineOn(void) {
   if ((power_bomb_explosion_status & 0x8000) && power_bomb_flag != 0)
-    return true;
+    return !PspGlow_BlastLightDone();
   const uint16 h = samus_movement_handler;
-  return h == FUNC16(SamusMoveHandler_CrystalFlashStart) || h == FUNC16(SamusMoveHandler_CrystalFlashMain) ||
-         h == FUNC16(kSamusMoveHandler_CrystalFlashFinish);
+  return h == FUNC16(SamusMoveHandler_CrystalFlashStart) || h == FUNC16(SamusMoveHandler_CrystalFlashMain);
 }
 
 // A "Samus loading" palette FX object ($8D:E1F4 / E1F8 / E1FC: power / varia / gravity suit) is alive: Samus is coming back from a save.
@@ -949,7 +960,7 @@ int PspGlow_SpriteRules(PspGlowSprRule *out, int max) {
 #define GLOW_M7_RECT_COLOURS(room, x0, y0, x1, y1, lo, hi, m)
 #define GLOW_M7_COLOURS(room, lo, hi, m)
 #define GLOW_SPRITE(pal, lo, hi, cols, cls) if (n < max) out[n++] = (PspGlowSprRule){(uint16_t)(lo), (uint16_t)(hi), (uint16_t)(cols), (uint8_t)(pal), (uint8_t)(PspGlow_CrystalFlashOn() && (pal) == 5 && (lo) == 0x026 && (hi) == 0x027 ? PSP_GLOW_SPR_CRYSTAL : (cls))};
-#define GLOW_SAMUS_SPECIAL(cols, cls) if (n < max && PspRenderer_SamusSpecialActive()) out[n++] = (PspGlowSprRule){0, 0x1FF, (uint16_t)(cols), 4, (uint8_t)(PspGlow_CrystalFlashOn() ? PSP_GLOW_SPR_CRYSTAL : (cls))};
+#define GLOW_SAMUS_SPECIAL(cols, cls) if (n < max && PspRenderer_SamusSpecialActive()) out[n++] = (PspGlowSprRule){0, 0x1FF, (uint16_t)(cols), 4, (uint8_t)(PspGlow_CrystalFlashOn() || samus_movement_handler == FUNC16(kSamusMoveHandler_CrystalFlashFinish) ? PSP_GLOW_SPR_CRYSTAL : (cls))};
 #define GLOW_SAMUS_LOADING(cols, cls) if (n < max && PspGlow_SamusLoading()) out[n++] = (PspGlowSprRule){0, 0x1FF, (uint16_t)(cols), 4, (uint8_t)(cls)};
 #define GLOW_ENEMY_SPRITE(fn, span, cols, cls)
 #define GLOW_SPRITE_IF(fn, pal, lo, hi, cols, cls) if (n < max && PspGlow_EnemyInRoom((uint32)(fn))) out[n++] = (PspGlowSprRule){(uint16_t)(lo), (uint16_t)(hi), (uint16_t)(cols), (uint8_t)(pal), (uint8_t)(cls)};
