@@ -27,7 +27,8 @@
 //   SPRITES     sprites of the whitelist's GLOW_SPRITE / GLOW_ENEMY_SPRITE entries that name it (none does by default)
 //   SPR_BEAM    Samus's beam shots and charge (GLOW_SPRITE on the beam palette)
 //   SPR_ABILITY Samus herself while a special palette is on: speed boosting, screw attack, the speed booster shine, shinesparking, crystal flash
-//   SPR_EYE     Ridley's eye
+//   SPR_EYE     the eyes and small lights of Ridley, the pirates, Fune, Powamp, Spore Spawn, Shaktool and Alcoon: a small indicator-LED glow, the colour of the light
+//               itself (not lifted toward white), with a short reach
 //   EPROJ_BEAM  the enemies' beams, by the enemy projectile that draws them (GLOW_EPROJ): pirate / Mother Brain lasers, Mother Brain's rings, hand
 //               beam and rainbow beam, the work robots' lasers, Golden Torizo's eye beam
 //   SPR_BOMB    Samus's bombs (the ball's yellow and purple only, not its white)
@@ -88,7 +89,7 @@ GLOW_CLASS(ELEVATOR_TUBES, GLOW_K_ALL, 72, 350)  // the arcs; 72 is above every 
 GLOW_CLASS(EPROJ_BEAM, GLOW_K_ALL,    0, 250)    // the enemies' beams: the same as Samus's beam shots (SPR_BEAM)
 GLOW_CLASS(SPR_BOOM,   GLOW_K_ALL,    0, 250)    // explosions and fireballs: the same as the beam shots (SPR_BEAM)
 GLOW_CLASS(SPR_BOMB,   GLOW_K_LIGHTS,    0, 400)
-GLOW_CLASS(SPR_EYE,    GLOW_K_HOT,    0, 300)    // Ridley's orange eye (psp_glow_list.h picks its colour)    // the bomb ball: its own colours only (psp_glow_list.h picks them)
+GLOW_CLASS(SPR_EYE,    GLOW_K_LIGHTS, 0, 150)    // eyes and small lights, like an indicator LED: the light's own hue at full strength (GLOW_K_HOT lifted it toward white), a low gain so it stays a gentle cast near the eye (psp_glow_list.h picks the colours)
 GLOW_CLASS(SAVE_FLASH, GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(SAMUS_LOADING, GLOW_K_ALL, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)  // like SPR_ABILITY: Samus herself, from the picture's sprite colours
 GLOW_CLASS(CERES_BEACON, GLOW_K_ALL, 64, 300)  // the yellow / orange pulse of the beacon: a low threshold, so the dim steps of the pulse still light
@@ -121,3 +122,5 @@ GLOW_CLASS(GUNSHIP_ENGINE, GLOW_K_ALL, 0, 400)  // the white engine flicker in t
 GLOW_CLASS(GADORA_EYE, GLOW_K_ALL, 32, 150)  // Gadora's eye (the eye door's eye PLM): a very light glow, about a third of the doors' strength; only its brighter pixels
 GLOW_CLASS(BEETOM_EYE, GLOW_K_BOOST, 248, 250)  // Beetom's red eye: preserve the source palette's brightness pulse
 GLOW_CLASS(BLAST_PRE, GLOW_K_ALL, 32, 200)  // the pre-explosion flash: its fixed colour (about 16/31) is mostly below BLAST's threshold. A box class
+GLOW_CLASS(STATUE_EYE, GLOW_K_ALL, 24, 180)  // the Tourian entrance statue's coloured eyes and the souls that leave it (sprites, OBJ palette 7: yellow, red, blue, green): the colour of each pixel, so the glow takes the boss's colour and follows the eye's fade
+GLOW_CLASS(DRAYGON_SPARK, GLOW_K_ALL, 120, 220)  // the electric charge of Draygon's damaged cannons (PLM frames $A02D.. / $A165..): only the bright pixels of its blocks. A box class: appended at the end

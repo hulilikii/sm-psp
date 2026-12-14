@@ -6346,10 +6346,25 @@ static bool g_glow_additive;  /* a flash (Power Bomb, Ceres explosion, lightning
 #define SM_PSP_GE_GLOW_LIGHTNING_EXTRA 255 /* extra weight of the blur while lightning strikes, 255 = once more */
 #endif
 #ifndef SM_PSP_GE_GLOW_LIGHTNING_WIDE
-#define SM_PSP_GE_GLOW_LIGHTNING_WIDE 60 /* the lightning's own SM_PSP_GE_GLOW_WIDE */
+#define SM_PSP_GE_GLOW_LIGHTNING_WIDE 34 /* the lightning's own SM_PSP_GE_GLOW_WIDE: the inner ring, four copies of the blur up / down / left / right */
 #endif
 #ifndef SM_PSP_GE_GLOW_LIGHTNING_REACH
-#define SM_PSP_GE_GLOW_LIGHTNING_REACH 9 /* the lightning's own SM_PSP_GE_GLOW_WIDE_REACH: 9 = 18 picture pixels */
+#define SM_PSP_GE_GLOW_LIGHTNING_REACH 5 /* the inner ring's offset, quarter texels: 5 = 10 picture pixels */
+#endif
+/* The lightning's outer ring: four more copies of the blur on the diagonals, each offset this far along both axes, weighing less than the inner ring.
+ * One ring at one distance ended the flash's reach in a hard step; two rings at two distances (and in eight directions) taper it. Together the
+ * rings weigh about what the single ring did (4 x 60 percent), so the lit area keeps its brightness and only its edge is softer. 0 = no outer ring. */
+#ifndef SM_PSP_GE_GLOW_LIGHTNING_OUTER
+#define SM_PSP_GE_GLOW_LIGHTNING_OUTER 26 /* its weight, percent of the blur */
+#endif
+#ifndef SM_PSP_GE_GLOW_LIGHTNING_OUTER_REACH
+#define SM_PSP_GE_GLOW_LIGHTNING_OUTER_REACH 8 /* its offset along each axis, quarter texels: 8 = 16 picture pixels (22 on the diagonal) */
+#endif
+#if SM_PSP_GE_GLOW_LIGHTNING_OUTER < 0 || SM_PSP_GE_GLOW_LIGHTNING_OUTER > 100
+#error "SM_PSP_GE_GLOW_LIGHTNING_OUTER must be 0..100"
+#endif
+#if SM_PSP_GE_GLOW_LIGHTNING_OUTER_REACH < 0 || SM_PSP_GE_GLOW_LIGHTNING_OUTER_REACH > 64
+#error "SM_PSP_GE_GLOW_LIGHTNING_OUTER_REACH must be 0..64 quarter texels"
 #endif
 #if SM_PSP_GE_GLOW_LIGHTNING_EXTRA < 0 || SM_PSP_GE_GLOW_LIGHTNING_EXTRA > 510 || SM_PSP_GE_GLOW_LIGHTNING_WIDE < 0 || SM_PSP_GE_GLOW_LIGHTNING_WIDE > 100
 #error "SM_PSP_GE_GLOW_LIGHTNING_EXTRA must be 0..510, SM_PSP_GE_GLOW_LIGHTNING_WIDE 0..100"
@@ -6358,6 +6373,7 @@ static bool g_glow_additive;  /* a flash (Power Bomb, Ceres explosion, lightning
 #error "SM_PSP_GE_GLOW_LIGHTNING_REACH must be 0..64 quarter texels"
 #endif
 static uint8_t g_glow_wide_pct, g_glow_wide_reach;  /* this frame's halo weight (percent) and reach (quarter texels) */
+static uint8_t g_glow_ring_pct, g_glow_ring_reach;  /* the lightning's outer ring this frame (0: none): weight (percent) and diagonal offset per axis (quarter texels) */
 /* Title tube light: at 1:1 it covers a small fraction of its zoomed-in area, so its blur is too faint to see. Extra blur added at 1:1,
  * percent (0..200: at most two more draws, within the lightning halo's list budget, which the title never uses). */
 #ifndef SM_PSP_GE_GLOW_TITLE_REST
@@ -7621,6 +7637,8 @@ static bool GlowCollect(int srow0, bool ge_scene) {
         g_glow_extra = SM_PSP_GE_GLOW_LIGHTNING_EXTRA;
         g_glow_wide_pct = SM_PSP_GE_GLOW_LIGHTNING_WIDE;
         g_glow_wide_reach = SM_PSP_GE_GLOW_LIGHTNING_REACH;
+        g_glow_ring_pct = SM_PSP_GE_GLOW_LIGHTNING_OUTER;
+        g_glow_ring_reach = SM_PSP_GE_GLOW_LIGHTNING_OUTER_REACH;
       }
     } else if (ge_scene && fx == 0x02 && surf < 0x4000 && (int)surf - cy - 8 < kSrcRows && (int)surf - cy + kGlowLavaBand > 32 && !g_mos[2].on) {
       /* lava (not acid): the layer-3 pixels of its top edge only (the surface waves, then kGlowLavaBand rows), on whether or not Samus is in it. The
@@ -7992,6 +8010,7 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
   g_glow_wide = g_glow_additive = false;
   g_glow_wide_pct = SM_PSP_GE_GLOW_WIDE;
   g_glow_wide_reach = SM_PSP_GE_GLOW_WIDE_REACH;
+  g_glow_ring_pct = g_glow_ring_reach = 0;
   g_glow_extra = 0;
   g_glow_core = SM_PSP_GE_GLOW_CORE;
   g_glow_att = g_glow_core_att = 255;
@@ -8364,6 +8383,15 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
       ComposeQuadStrips(vc + (6 + q) * nbl, 0.5f / 8.0f + g_trail_du[q], 0.5f / 8.0f + g_trail_dv[q], 255.5f / 8.0f + g_trail_du[q],
                         ((float)(kSrcRows - srow0) - 0.5f) / 8.0f + g_trail_dv[q], kCompX, kCompY, kCompW, kCompH);
   }
+#if SM_PSP_GE_GLOW_LIGHTNING_OUTER > 0
+  else if (g_glow_wide && g_glow_ring_pct) {  /* the lightning's outer ring, on the diagonals: in the trail's places (the engines' trail and a lightning strike never share a frame) */
+    const float rr = (float)g_glow_ring_reach * 0.25f;
+    const float du[4] = {-rr, rr, -rr, rr}, dv[4] = {-rr, -rr, rr, rr};
+    for (int q = 0; q < 4; q++)
+      ComposeQuadStrips(vc + (6 + q) * nbl, 0.5f / 8.0f + du[q], 0.5f / 8.0f + dv[q], 255.5f / 8.0f + du[q],
+                        ((float)(kSrcRows - srow0) - 0.5f) / 8.0f + dv[q], kCompX, kCompY, kCompW, kCompH);
+  }
+#endif
   g_glow_live = true;
   return true;
 }
@@ -8442,6 +8470,14 @@ static void ComposeGlowAdd(const ComposeSrc *s, int srow0) {
       for (int q = 0; q < 4; q++)
         GeDraw(kVtTile, nbl, g_glow_vc + (2 + q) * nbl);
     }
+#if SM_PSP_GE_GLOW_LIGHTNING_OUTER > 0
+    if (g_glow_wide && g_glow_ring_pct && !g_glow_trail) {  /* the lightning's outer ring (built in the trail's places): lighter, further out, on the diagonals */
+      sceGuTexWrap(GU_CLAMP, GU_CLAMP);
+      GlowLightWeight(GlowFadeAtt((uint32_t)g_glow_ring_pct * 255u / 100u, g_glow_att));
+      for (int q = 0; q < 4; q++)
+        GeDraw(kVtTile, nbl, g_glow_vc + (6 + q) * nbl);
+    }
+#endif
 #endif
     if (g_glow_trail) {  /* the engines' afterburner trail: the displaced blurs, still bound; texture clamp for the displaced edges */
       sceGuTexWrap(GU_CLAMP, GU_CLAMP);

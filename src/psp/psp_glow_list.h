@@ -159,6 +159,14 @@ GLOW_EPROJ(addr_stru_86DFCA,                          0xFFFEu, PSP_GLOW_ENEMY_FI
 GLOW_EPROJ(addr_kEproj_LavaThrownByLavaman,           0xFFFEu, PSP_GLOW_ENEMY_FIRE)  // lava thrown by magdollite ($E0E0)
 GLOW_EPROJ(addr_kEproj_NuclearWaffleBody,             0xFFFEu, PSP_GLOW_ENEMY_FIRE_SOFT)  // fire arc body ($BBC7)
 GLOW_EPROJ(addr_stru_868F8F,                          0xFFFEu, PSP_GLOW_ENEMY_FIRE)  // Crocomire's fireball ($8F8F, spritemaps $8D:802A..806C; its shot explosion too)
+// The Tourian entrance statue (bank $86 $B79F..BACB): the colour of the boss being released is written to OBJ palette 7 colours 9..Ch ($86:B88E,
+// $86:B91E: Phantoon yellow, Ridley red, Draygon blue, Kraid green) by the eye glow projectile. The eye glow (palette 7, every colour it uses), the soul that
+// leaves the statue ($BA94, the departing ghost) and the base decoration's lights (colours 9..Ch of palette 7, the ones that take the boss's colour) glow
+// in their own colour through PSP_GLOW_STATUE_EYE. Which pixels of the sprite sheet use colours 9..Ch is in the graphics, not the disassembly: if the
+// base decoration glows too much or too little, change the colour bits of its line.
+GLOW_EPROJ(addr_kEproj_TourianStatueEyeGlow,       0xFFFEu, PSP_GLOW_STATUE_EYE)  // eye glow ($BA6A)
+GLOW_EPROJ(addr_kEproj_TourianStatueSoul,          0xFFFEu, PSP_GLOW_STATUE_EYE)  // the departing ghost ($BA94)
+GLOW_EPROJ(addr_kEproj_TourianStatueBaseDecoration, 0x1E00u, PSP_GLOW_STATUE_EYE) // the base's coloured lights ($BABE): palette 7 colours 9..Ch
 // Ridley's afterburn: the flames that spread along the floor where his fireball ($9634 / $9642, glowing through GLOW_SPRITE_IF above) lands (Ceres, and Mother Brain's bombs). Spritemaps $8D:80E6..8102, OBJ palette 5 tiles 0x5F 0x76 0x78 0x98 0x9E: explosion glow, like the other explosions.
 GLOW_EPROJ(addr_stru_869650,                          0xFFFEu, PSP_GLOW_SPR_BOOM)  // horizontal afterburn, centre ($9650)
 GLOW_EPROJ(0x965E,                                    0xFFFEu, PSP_GLOW_SPR_BOOM)  // vertical afterburn, centre ($965E)
@@ -199,6 +207,20 @@ GLOW_GATES(PSP_GLOW_GATE)
 GLOW_PLM(fnPlmSetup_EyeDoorEye, PSP_GLOW_GADORA_EYE)
 GLOW_PLM(fnPlmSetup_C836_DownwardsGateShootblock, PSP_GLOW_GATE)
 GLOW_PLM(fnPlmSetup_C73A_UpwardsGateShootblock, PSP_GLOW_GATE)
+
+// Draygon's cannons (PLMs $DF65 right, $DF7D left, setup $84:DF4C; the shielded ones, $DF59 / $DF71, are a different setup): once the shield is shot off
+// ($84:DB8E marks the cannon damaged) it loops four frames of crackling electricity: draw instructions $A02D $A03D $A04D $A05D (facing right) and
+// $A165 $A179 $A18D $A1A1 (facing left), blocks $180..$183 and $1A0..$1A3. Only those frames glow; the cannon has stopped firing then.
+#define GLOW_DRAYGON_SPARK_(draw) GLOW_PLM_DRAW(fnPlmSetup_DraygonCannon, draw, PSP_GLOW_DRAYGON_SPARK)
+GLOW_DRAYGON_SPARK_(0xA02D)
+GLOW_DRAYGON_SPARK_(0xA03D)
+GLOW_DRAYGON_SPARK_(0xA04D)
+GLOW_DRAYGON_SPARK_(0xA05D)
+GLOW_DRAYGON_SPARK_(0xA165)
+GLOW_DRAYGON_SPARK_(0xA179)
+GLOW_DRAYGON_SPARK_(0xA18D)
+GLOW_DRAYGON_SPARK_(0xA1A1)
+#undef GLOW_DRAYGON_SPARK_
 
 // Gates ($84:BC13..BC88; PLMs $C826 / $C82A downwards, $C82E / $C832 upwards): the housing's block is $C0D6 at rest (light off) and $C0D7 while the gate
 // moves (light on, the orange oval): only the moving frames (draw instructions $A525 $A533 $A541 $A54F downwards, $A57D $A58F $A5A1 $A5B3 upwards) glow.
