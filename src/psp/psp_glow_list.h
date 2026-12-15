@@ -152,6 +152,7 @@ GLOW_EPROJ(addr_kEproj_WreckedShipRobotLaserUpRight,  0xFFFEu, PSP_GLOW_EPROJ_BE
 GLOW_EPROJ(addr_kEproj_WreckedShipRobotLaserDownRight, 0xFFFEu, PSP_GLOW_EPROJ_BEAM)
 GLOW_EPROJ(addr_kEproj_GoldenTorizoEyeBeam,           0xFFFEu, PSP_GLOW_EPROJ_BEAM)  // Golden Torizo's eye beam ($B428)
 GLOW_EPROJ(addr_kEproj_Sparks,                       0xFFFEu, PSP_GLOW_WRECKED_SPARK)  // falling Wrecked Ship sparks ($86:F498)
+GLOW_EPROJ(addr_kEproj_BotwoonsSpit,                  0x001Eu, PSP_GLOW_SPR_EYE)  // Botwoon's spit ($EC48): palette 1, colours 1..4, tiles $1A8..$1AC
 // Phantoon's blue phantom orbs: only the OAM written by these two projectile definitions glows. Colours 1..4 are the Phantoon sprite palette's coloured pixels; PSP_GLOW_SPR_EYE preserves their blue hue with a restrained glow.
 GLOW_EPROJ(addr_kEproj_DestroyableFireballs,          0x001Eu, PSP_GLOW_SPR_EYE)  // Phantoon destroyable flames ($9C29)
 GLOW_EPROJ(addr_kEproj_StartingFireballs,             0x001Eu, PSP_GLOW_SPR_EYE)  // Phantoon starting flames ($9C37)
@@ -298,7 +299,7 @@ GLOW_ENEMY_SPRITE(fnMochtroid_Init,                0, 0x1FFEu, PSP_GLOW_ENEMY_BO
 GLOW_ENEMY_SPRITE(fnMetroid_Init,                  0, 0xE3FEu, PSP_GLOW_ENEMY_BODY)  // Metroid ($DD7F): all but colours A..C
 GLOW_ENEMY_SPRITE(fnShitroid_Init,                 0, 0x01FEu, PSP_GLOW_ENEMY_BODY)  // Shitroid ($EEBF): colours 1..8
 GLOW_ENEMY_SPRITE(fnShitroidInCutscene_Init,       0, 0x01FEu, PSP_GLOW_ENEMY_BODY)  // Shitroid in the cutscene ($ECBF)
-GLOW_ENEMY_SPRITE(fnBotwoon_Init,                  0, 0x001Eu, PSP_GLOW_ENEMY_BODY)  // Botwoon ($F293): colours 1..4
+GLOW_ENEMY_SPRITE(fnBotwoon_Init,                 0, 0x001Eu, PSP_GLOW_SPR_EYE)  // Botwoon ($F293): palette 7 eye colours 1..4
 GLOW_ENEMY_SPRITE(fnBeetom_Init, 0, (1u << 9) | (1u << 13) | (1u << 15), PSP_GLOW_BEETOM_EYE)  // Beetom eye: red colours 9, D and F; drain-state gated in sm_84.c
 GLOW_ENEMY_SPRITE(fnFireZoomer_Init,               0, 0x01FEu, PSP_GLOW_ENEMY_FIRE)  // sova ($DCBF): colours 1..8, the orange flame body / head (tiles 0..7, 16..23); colours 9..C are its feet (yellow, white, brown) and D..F the eyes: no glow
 GLOW_ENEMY_SPRITE(fnFireflea_Init, 0, (1u << 1) | (1u << 2) | (1u << 5), PSP_GLOW_ENEMY_FIRE)  // Fireflea
