@@ -1969,16 +1969,17 @@ void WriteEnemyOams(void) {  // 0xA0944A
     DrawSpritemapWithBaseTile(E->bank, E->spritemap_pointer, x, y, r3, r0);
   }
 #if SM_PSP_GE_GLOW
-  // Geruta ($D2FF): parameter_1 bit 15 selects its separate flame helper.
-  // Its flame lists are $A2:C18F / $C1A3; the body uses $C0F1 and other lists.
-  // Tag only the OAM written by this helper, not the shared enemy tile allocation.
-  if (E->bank == 0xA2 && E->enemy_ptr == 0xD2FFu &&
-      (E->parameter_1 & 0x8000u) && !E->frozen_timer &&
-      !(E->flash_timer && (random_enemy_counter & 2u))) {
+  // Apply whitelist OAM rules to this enemy instance's output.
+  uint16_t glow_cols;
+  uint8_t glow_cls;
+  if (!E->frozen_timer &&
+      !(E->flash_timer && (random_enemy_counter & 2u)) &&
+      PspGlow_EnemyOamRule(E->enemy_ptr, E->parameter_1,
+                           &glow_cols, &glow_cls)) {
     const unsigned oam_count =
         (((uint16)(oam_next_ptr - oam_first) & 0x1FFu) >> 2);
     PspRenderer_GlowEnemyOam(oam_first >> 2, oam_count,
-                             0xE000u, PSP_GLOW_ENEMY_FLAME);
+                             glow_cols, glow_cls);
   }
 #endif
 }

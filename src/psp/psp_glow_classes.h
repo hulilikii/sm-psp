@@ -84,7 +84,7 @@ GLOW_CLASS(ITEM,       GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN
 GLOW_CLASS(SHIP_GREEN, GLOW_K_ALL,    100, 225)  // the cockpit glass: green
 GLOW_CLASS(SHIP_RED,   GLOW_K_BOOST,  112, 300)  // the bands: the flashing palette entry ($8D:CA4E, red up to about 115) scaled to full, so it dims in and out with the graphics; the most gain
 GLOW_CLASS(SPR_ENERGY, GLOW_K_TINT,   0, 200)    // the energy drops: purple (a quarter less than the beam shots' 300)
-GLOW_CLASS(ELEVATOR,   GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
+GLOW_CLASS(ELEVATOR,   GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, 250)
 GLOW_CLASS(ELEVATOR_TUBES, GLOW_K_ALL, 72, 300)  // the arcs; 72 is above every unlit colour of the six elevator tilesets
 GLOW_CLASS(EPROJ_BEAM, GLOW_K_ALL,    0, 200)    // the enemies' beams: the same as Samus's beam shots (SPR_BEAM)
 GLOW_CLASS(SPR_BOOM,   GLOW_K_ALL,    0, 250)    // explosions and fireballs: the same as the beam shots (SPR_BEAM)
@@ -93,13 +93,13 @@ GLOW_CLASS(SPR_EYE,    GLOW_K_LIGHTS, 0, 200)    // eyes and small lights, like 
 GLOW_CLASS(SAVE_FLASH, GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(SAMUS_LOADING, GLOW_K_ALL, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)  // like SPR_ABILITY: Samus herself, from the picture's sprite colours
 GLOW_CLASS(CERES_BEACON, GLOW_K_ALL, 64, 350)  // the yellow / orange pulse of the beacon: a low threshold, so the dim steps of the pulse still light
-GLOW_CLASS(CERES_PAD, GLOW_K_LIGHTS, 64, 250)  // a 28 x 8 pixel sprite: the ELEVATOR class (threshold 144) leaves almost nothing of its dark orange
-GLOW_CLASS(CERES_PAD_REST, GLOW_K_ALL, 64, 250)  // the platform at rest: the same strength as the pad sprite (CERES_PAD) on the way down
+GLOW_CLASS(CERES_PAD, GLOW_K_LIGHTS, 144, 250)  // a 28 x 8 pixel sprite: the ELEVATOR class (threshold 144) leaves almost nothing of its dark orange
+GLOW_CLASS(CERES_PAD_REST, GLOW_K_ALL, 144, 250)  // the platform at rest: the same strength as the pad sprite (CERES_PAD) on the way down
 
 GLOW_CLASS(WRECKED_SHIP_BG, GLOW_K_ALL, 0, 250)  // BG palette 4 colours C/D while the Wrecked Ship power FX is active
 GLOW_CLASS(WRECKED_SPARK,  GLOW_K_ALL, 0, 300)  // Wrecked Ship sparks, falling projectiles and their trail
 GLOW_CLASS(BRINSTAR_SPORES_BG, GLOW_K_ALL, 0, 250)  // BG palette 7 colours 1..3; follows the original palette pulse
-GLOW_CLASS(BEACON_BG, GLOW_K_ALL, 32, 350)  // the beacon lights: the Ceres beacon's strength (CERES_BEACON); its dim steps (red 80..128) still light, and fade with the pulse. Must stay below class 32 (a BG light class)
+GLOW_CLASS(BEACON_BG, GLOW_K_ALL, 64, 350)  // the beacon lights: the Ceres beacon's strength (CERES_BEACON); its dim steps (red 80..128) still light, and fade with the pulse. Must stay below class 32 (a BG light class)
 GLOW_CLASS(TOURIAN_BG, GLOW_K_ALL, 0, 250)  // Tourian red background lights: low gain, follows the original palette animation
 GLOW_CLASS(KRAID_EYE_BG, GLOW_K_ALL, 0, 300)  // Kraid's eye: BG palette 7 colours 1..3 while he is shot ($A7:B6D7 raises them to yellow, $A7:B73D lets them fall back); follows the palette. Must stay below class 32 (a BG light class), so it sits before KOMA
 //   GADORA_EYE  Gadora's eye (the eye door, PLM setup $84:DA8C): a faint, gentle glow of its brighter pixels. A box class: appended at the end.

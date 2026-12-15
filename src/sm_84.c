@@ -897,6 +897,50 @@ bool PspGlow_EprojRule(uint16_t id, uint16_t *cols, uint8_t *cls) {
   return false;
 }
 
+// The whitelist's enemy OAM sources: select an individual enemy instance
+// by enemy ID and parameter_1 before tagging the OAM it has just drawn.
+bool PspGlow_EnemyOamRule(uint16_t id, uint16_t parameter_1,
+                          uint16_t *cols, uint8_t *cls) {
+#define GLOW_PLM(fn, m)
+#define GLOW_PLM_LIST(il, m)
+#define GLOW_PLM_DRAW(fn, draw, m)
+#define GLOW_ENEMY(fn, m)
+#define GLOW_GATES(m)
+#define GLOW_M7_RECT(room, x0, y0, x1, y1, m)
+#define GLOW_M7_RECT_COLOURS(room, x0, y0, x1, y1, lo, hi, m)
+#define GLOW_M7_COLOURS(room, lo, hi, m)
+#define GLOW_SPRITE(p, lo, hi, cols, cls)
+#define GLOW_SAMUS_SPECIAL(cols, cls)
+#define GLOW_SAMUS_LOADING(cols, cls)
+#define GLOW_ENEMY_SPRITE(fn, span, cols, cls)
+#define GLOW_SPRITE_IF(fn, pal, lo, hi, cols, cls)
+#define GLOW_EPROJ(eid, c, k)
+#define GLOW_ENEMY_OAM(eid, pmask, pvalue, c, k) \
+  if (id == (uint16_t)(eid) && \
+      (parameter_1 & (uint16_t)(pmask)) == (uint16_t)(pvalue)) { \
+    *cols = (uint16_t)(c); \
+    *cls = (uint8_t)(k); \
+    return true; \
+  }
+#include "src/psp/psp_glow_list.h"
+#undef GLOW_ENEMY_OAM
+#undef GLOW_EPROJ
+#undef GLOW_SPRITE_IF
+#undef GLOW_PLM
+#undef GLOW_PLM_LIST
+#undef GLOW_PLM_DRAW
+#undef GLOW_ENEMY
+#undef GLOW_GATES
+#undef GLOW_M7_RECT
+#undef GLOW_M7_RECT_COLOURS
+#undef GLOW_M7_COLOURS
+#undef GLOW_SPRITE
+#undef GLOW_SAMUS_SPECIAL
+#undef GLOW_SAMUS_LOADING
+#undef GLOW_ENEMY_SPRITE
+  return false;
+}
+
 int PspGlow_SpriteRules(PspGlowSprRule *out, int max) {
   int n = 0;
   /* A frozen enemy is drawn with OBJ palette 6 ($A0 WriteEnemyOams: palette_index 3072), the beam's: a rule without colours for each, first

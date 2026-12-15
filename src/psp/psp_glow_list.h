@@ -7,6 +7,10 @@
 #define GLOW_ENEMY_SPRITE_TILES(fn, pmask, pvalue, lo, hi, cols, cls)
 #define GLOW_LIST_ENEMY_SPRITE_TILES_DEFAULTS_
 #endif
+#ifndef GLOW_ENEMY_OAM
+#define GLOW_ENEMY_OAM(id, pmask, pvalue, cols, cls)
+#define GLOW_LIST_ENEMY_OAM_DEFAULTS_
+#endif
 // Glow whitelist: what glows beyond the built-in sources (sprites, door caps, lava / acid, rain). Add a line, rebuild; nothing else.
 // It is read by PspGlow_ListBoxes (sm_84.c); an entry only matters while its thing is in the room and in view.
 //
@@ -308,6 +312,9 @@ GLOW_ENEMY_SPRITE(fnFastMovingSlowSinkingPlatform_Init, 0, 0x1E00u, PSP_GLOW_ENE
 // Its spritemaps use relative tiles $0D, $0E and $1C..$1E. Ordinary Squeept is excluded.
 GLOW_ENEMY_SPRITE_TILES(fnNorfairLavajumpingEnemy_Init, 0x8000u, 0x8000u, 0x0D, 0x0E, 0x1E00u, PSP_GLOW_SQUEEPT_FLAME)
 GLOW_ENEMY_SPRITE_TILES(fnNorfairLavajumpingEnemy_Init, 0x8000u, 0x8000u, 0x1C, 0x1E, 0x1E00u, PSP_GLOW_SQUEEPT_FLAME)
+// Geruta ($D2FF): parameter_1 bit 15 identifies the separate flame helper.
+// Match its OAM output, not the shared enemy graphics used by the body.
+GLOW_ENEMY_OAM(0xD2FF, 0x8000u, 0x8000u, 0xE000u, PSP_GLOW_ENEMY_FLAME)
 // The three rippers and the tripper share the jet flame of one tile sheet ($AE:C520, colours 9..C; only the palettes differ: gripper and tripper blue, ripper II and ripper yellow to red). A flame is tiny and already as bright as its own hue, so its glow is the class that lifts every colour of it
 // (PSP_GLOW_ENEMY_FLAME), the dim steps of the flame included. Each species has its own init routine, so each needs its own line.
 GLOW_ENEMY_SPRITE(fnGripper_Init,                  0, 0x1E00u, PSP_GLOW_ENEMY_FLAME)  // gripper ($D3FF)
@@ -334,4 +341,8 @@ GLOW_ENEMY_ID_PAL_FX_SPRITE(0xEF7F, 1, 0xF75Du, 0, 0x7E00u, PSP_GLOW_TORIZO_FX) 
 #ifdef GLOW_LIST_ENEMY_SPRITE_TILES_DEFAULTS_
 #undef GLOW_ENEMY_SPRITE_TILES
 #undef GLOW_LIST_ENEMY_SPRITE_TILES_DEFAULTS_
+#endif
+#ifdef GLOW_LIST_ENEMY_OAM_DEFAULTS_
+#undef GLOW_ENEMY_OAM
+#undef GLOW_LIST_ENEMY_OAM_DEFAULTS_
 #endif

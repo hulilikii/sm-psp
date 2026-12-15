@@ -81,6 +81,8 @@ bool PspRenderer_SamusSpecialActive(void);
 int PspGlow_SpriteRules(PspGlowSprRule *out, int max);
 // sm_84.c: the whitelist's entry (GLOW_EPROJ) for the enemy projectile with this id (its bank $86 definition, eproj_id): its colour mask and glow class.
 bool PspGlow_EprojRule(uint16_t id, uint16_t *cols, uint8_t *cls);
+// sm_a0.c: whitelist rule for an enemy instance whose OAM is being drawn.
+bool PspGlow_EnemyOamRule(uint16_t id, uint16_t parameter_1, uint16_t *cols, uint8_t *cls);
 // sm_86.c DrawEprojs: the projectile `id` has just written the n OAM entries from first (0..127, wrapping) of the shadow OAM. If the whitelist has it, they
 // are the sprites that glow for it (a note per entry: its index and words, for the frame that is drawn from this OAM).
 void PspRenderer_GlowEproj(unsigned id, unsigned first, unsigned n);
