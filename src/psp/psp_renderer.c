@@ -6335,6 +6335,7 @@ static int g_glow_nlt;
 enum { kGlowRuleMax = 49, kGlowTagRules = 9, kGlowRuleStatic = kGlowRuleMax - kGlowTagRules };
 static PspGlowSprRule g_glow_rule[kGlowRuleMax];
 static int g_glow_nrule, g_glow_nhit;
+static int g_glow_tag_first;  /* first dynamically allocated OAM-tag rule */
 static int8_t g_glow_sprr[128];  /* per sprite of g_spr: the rule it matches, -1 none */
 static uint32_t g_clutrule[kGlowRuleMax][8][16] __attribute__((aligned(64)));
 static int g_glow_nbox, g_glow_ux0, g_glow_uy0, g_glow_ux1, g_glow_uy1;
@@ -7047,7 +7048,7 @@ static int GlowTaggedOamRule(int k) {
       continue;
     if (!t->cols)  /* matched tag: explicitly suppress generic sprite rules */
       return -2;
-    for (int r = 0; r < g_glow_nrule; r++)
+    for (int r = g_glow_tag_first; r < g_glow_nrule; r++)
       if (g_glow_rule[r].tile_lo > 0x1FFu && g_glow_rule[r].mask == t->cols && g_glow_rule[r].cls == t->cls)
         return r;
     if (g_glow_nrule >= kGlowRuleMax)  /* fail closed: do not use a generic sprite rule */
@@ -7682,6 +7683,7 @@ static bool GlowCollect(int srow0, bool ge_scene) {
     for (int i = 0; i < nr; i++)
       if (rl[i].cls < PSP_GLOW_CLASS_COUNT && rl[i].pal <= 8)
         g_glow_rule[g_glow_nrule++] = rl[i];
+        g_glow_tag_first = g_glow_nrule;
 #if SM_PSP_LOG
     if (nr >= kGlowRuleStatic) {  /* the whitelist's rules fill their share: later ones (an enemy's own) may have been cut off */
       static unsigned nfull;
