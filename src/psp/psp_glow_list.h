@@ -97,7 +97,7 @@ GLOW_SPRITE(5, 0x041, 0x042, 0xFFFEu, PSP_GLOW_SPR_ENERGY)
 GLOW_SPRITE(5, 0x044, 0x046, 0xFFFEu, PSP_GLOW_SPR_ENERGY)
 // Ridley's fireball ($86:9642): tag only the OAM written by this projectile.
 // This is independent of its room palette and avoids glowing unrelated sprites that reuse its graphics.
-GLOW_EPROJ(0x9642, 0xFFFEu, PSP_GLOW_SPR_BOOM)
+GLOW_EPROJ(0x9642, 0xFFFEu, PSP_GLOW_ENEMY_FIRE)
 // The abilities: Samus's special palettes (bank $91 $D9B2..$DB93, tables in $9B) replace her suit palette: all her colours glow while one is on.
 GLOW_SAMUS_SPECIAL(0xFFFEu, PSP_GLOW_SPR_ABILITY)
 // A damaged enemy or boss is drawn with palette_index 0 on alternate frames while its flash timer runs ($A0 enemy drawing, flash_timer): OBJ
