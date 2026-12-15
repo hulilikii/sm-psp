@@ -301,8 +301,6 @@ GLOW_ENEMY_SPRITE(fnMochtroid_Init,                0, 0x1FFEu, PSP_GLOW_ENEMY_BO
 GLOW_ENEMY_SPRITE(fnMetroid_Init,                  0, 0xE3FEu, PSP_GLOW_ENEMY_BODY)  // Metroid ($DD7F): all but colours A..C
 GLOW_ENEMY_SPRITE(fnShitroid_Init,                 0, 0x01FEu, PSP_GLOW_ENEMY_BODY)  // Shitroid ($EEBF): colours 1..8
 GLOW_ENEMY_SPRITE(fnShitroidInCutscene_Init,       0, 0x01FEu, PSP_GLOW_ENEMY_BODY)  // Shitroid in the cutscene ($ECBF)
-GLOW_ENEMY_SPRITE(fnPhantoon_Init,                 0, 0x001Eu, PSP_GLOW_ENEMY_BODY)  // Phantoon body ($E4BF): colours 1..4
-GLOW_ENEMY_SPRITE(fnPhantoon2_Init,                0, 0x001Eu, PSP_GLOW_ENEMY_BODY)  // Phantoon eye / tentacles / mouth ($E4FF $E53F $E57F): colours 1..4
 GLOW_ENEMY_SPRITE(fnBotwoon_Init,                  0, 0x001Eu, PSP_GLOW_ENEMY_BODY)  // Botwoon ($F293): colours 1..4
 GLOW_ENEMY_SPRITE(fnBeetom_Init, 0, (1u << 9) | (1u << 13) | (1u << 15), PSP_GLOW_BEETOM_EYE)  // Beetom eye: red colours 9, D and F; drain-state gated in sm_84.c
 GLOW_ENEMY_SPRITE(fnFireZoomer_Init,               0, 0x01FEu, PSP_GLOW_ENEMY_FIRE)  // sova ($DCBF): colours 1..8, the orange flame body / head (tiles 0..7, 16..23); colours 9..C are its feet (yellow, white, brown) and D..F the eyes: no glow

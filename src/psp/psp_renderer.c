@@ -7045,13 +7045,13 @@ static int GlowTaggedOamRule(int k) {
     const GlowOamTag *t = &g_glow_oamtag[i][s];
     if (!t->on || (uint32_t)(g_frame - t->frame) > 2u || t->w0 != w0 || t->w1 != w1)
       continue;
-    if (!t->cols)  /* a note without colours: nothing of it glows */
-      return -1;
+    if (!t->cols)  /* matched tag: explicitly suppress generic sprite rules */
+      return -2;
     for (int r = 0; r < g_glow_nrule; r++)
       if (g_glow_rule[r].tile_lo > 0x1FFu && g_glow_rule[r].mask == t->cols && g_glow_rule[r].cls == t->cls)
         return r;
-    if (g_glow_nrule >= kGlowRuleMax)  /* more kinds of projectile glow at once than there are places: this one does not */
-      return -1;
+    if (g_glow_nrule >= kGlowRuleMax)  /* fail closed: do not use a generic sprite rule */
+      return -2
     g_glow_rule[g_glow_nrule] = (PspGlowSprRule){(uint16_t)(0x200 + g_glow_nrule), 0x1FF, t->cols, 8, t->cls};
     return g_glow_nrule++;
   }
@@ -7693,9 +7693,11 @@ static bool GlowCollect(int srow0, bool ge_scene) {
 #endif
     for (int i = 0; i < g_glow_obj_n && i < 128; i++) {
       const Sprite *sp = &g_spr[i];
-      int ru = GlowTaggedOamRule(i);  /* what an enemy projectile drew first: its OAM entries are known; the rest by palette and tiles, the first rule wins */
-      if (ru < 0)
+      int ru = GlowTaggedOamRule(i);
+      if (ru == -1)
         ru = GlowSprRule(sp);
+      else if (ru == -2)
+        ru = -1;
       g_glow_sprr[i] = (int8_t)ru;
       if (g_glow_sprr[i] < 0)
         continue;
