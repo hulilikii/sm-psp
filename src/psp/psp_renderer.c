@@ -6355,10 +6355,10 @@ static bool g_glow_additive;  /* a flash (Power Bomb, Ceres explosion, lightning
  * One ring at one distance ended the flash's reach in a hard step; two rings at two distances (and in eight directions) taper it. Together the
  * rings weigh about what the single ring did (4 x 60 percent), so the lit area keeps its brightness and only its edge is softer. 0 = no outer ring. */
 #ifndef SM_PSP_GE_GLOW_LIGHTNING_OUTER
-#define SM_PSP_GE_GLOW_LIGHTNING_OUTER 26 /* its weight, percent of the blur */
+#define SM_PSP_GE_GLOW_LIGHTNING_OUTER 32 /* its weight, percent of the blur */
 #endif
 #ifndef SM_PSP_GE_GLOW_LIGHTNING_OUTER_REACH
-#define SM_PSP_GE_GLOW_LIGHTNING_OUTER_REACH 8 /* its offset along each axis, quarter texels: 8 = 16 picture pixels (22 on the diagonal) */
+#define SM_PSP_GE_GLOW_LIGHTNING_OUTER_REACH 12 /* its offset along each axis, quarter texels: 8 = 16 picture pixels (22 on the diagonal) */
 #endif
 #if SM_PSP_GE_GLOW_LIGHTNING_OUTER < 0 || SM_PSP_GE_GLOW_LIGHTNING_OUTER > 100
 #error "SM_PSP_GE_GLOW_LIGHTNING_OUTER must be 0..100"
