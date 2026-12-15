@@ -95,12 +95,9 @@ GLOW_SPRITE(5, 0x0C2, 0x0C2, 0xFFFEu, PSP_GLOW_SPR_BOOM)
 GLOW_SPRITE(5, 0x03D, 0x03E, 0xFFFEu, PSP_GLOW_SPR_ENERGY)
 GLOW_SPRITE(5, 0x041, 0x042, 0xFFFEu, PSP_GLOW_SPR_ENERGY)
 GLOW_SPRITE(5, 0x044, 0x046, 0xFFFEu, PSP_GLOW_SPR_ENERGY)
-// Ridley's fireball (enemy projectile $9642 with room graphics, spritemaps $8D:80CA..80DF, OBJ palette 0, tiles 0x1C8 / 0x1CA): before the
-// white-flash rule, which would take it with the weaker class.
-GLOW_SPRITE(0, 0x1C8, 0x1CB, 0xFFFEu, PSP_GLOW_SPR_BOOM)
-// Ceres Ridley's fireballs (the same enemy projectile, $86:9642): drawn with whatever palette the room has put them in, so in any palette
-// while a Ridley is in the room (both Ridleys share the init routine $A6:A0F5).
-GLOW_SPRITE_IF(fnCeresRidley_Init, 8, 0x1C8, 0x1CB, 0xFFFEu, PSP_GLOW_SPR_BOOM)
+// Ridley's fireball ($86:9642): tag only the OAM written by this projectile.
+// This is independent of its room palette and avoids glowing unrelated sprites that reuse its graphics.
+GLOW_EPROJ(0x9642, 0xFFFEu, PSP_GLOW_SPR_BOOM)
 // The abilities: Samus's special palettes (bank $91 $D9B2..$DB93, tables in $9B) replace her suit palette: all her colours glow while one is on.
 GLOW_SAMUS_SPECIAL(0xFFFEu, PSP_GLOW_SPR_ABILITY)
 // A damaged enemy or boss is drawn with palette_index 0 on alternate frames while its flash timer runs ($A0 enemy drawing, flash_timer): OBJ

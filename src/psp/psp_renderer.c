@@ -7051,7 +7051,7 @@ static int GlowTaggedOamRule(int k) {
       if (g_glow_rule[r].tile_lo > 0x1FFu && g_glow_rule[r].mask == t->cols && g_glow_rule[r].cls == t->cls)
         return r;
     if (g_glow_nrule >= kGlowRuleMax)  /* fail closed: do not use a generic sprite rule */
-      return -2
+      return -2;
     g_glow_rule[g_glow_nrule] = (PspGlowSprRule){(uint16_t)(0x200 + g_glow_nrule), 0x1FF, t->cols, 8, t->cls};
     return g_glow_nrule++;
   }
