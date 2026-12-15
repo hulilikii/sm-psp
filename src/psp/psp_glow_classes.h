@@ -60,7 +60,7 @@
 //   ENEMY_BODY  enemy bodies and large coloured parts (psp_glow_list.h): every pixel of the listed colours glows, as for the beam shots.
 //   ENEMY_FIRE  fire of Norfair's enemies (their orange / red parts, trails, fireballs): glows like the lava (LAVA): hue kept, dark shades dropped.
 //   ENEMY_FIRE_SOFT  the same for a large fire-coloured body (Kago): a lower gain, so it does not outshine its surroundings.
-//   ENEMY_FLAME the jet flames of the rippers and the tripper, and the squeept's rocket (psp_glow_list.h): colours 9..12 of the sprite, GLOW_K_FLAME.
+//   ENEMY_FLAME Geruta's dedicated flame helper and the Ripper / Ripper II jet flames: selected sprite colours, GLOW_K_FLAME.
 //   BLAST       the white / yellow circles of the power bomb (pre-explosion, explosion, afterglow) and the crystal flash (PSP_GE_GLOW_SRC bit 8): the
 //               pixels of the scene inside the HDMA window that carries the fixed colour, grown a few pixels past its edge (soft edge). Its own class, so
 //               the circles are tuned apart from the explosion sprites (SPR_BOOM). Appended after ELEVATOR_LAMPS: a box class, never drawn from a CLUT.
@@ -109,7 +109,7 @@ GLOW_CLASS(ENEMY_BODY, GLOW_K_ALL, 0, 115)  // enemy bodies / large parts: the s
 GLOW_CLASS(ENEMY_FIRE, GLOW_K_ALL, 64, 300)  // fire of enemies: the hot colours at the most gain, the dark reds and browns below the threshold (the lava has its own, softer class)
 GLOW_CLASS(ENEMY_FIRE_SOFT, GLOW_K_ALL, 32, 200)  // Kago: hue kept (no lift toward white: not GLOW_K_HOT), well under the lava's gain
 GLOW_CLASS(TORIZO_FX, GLOW_K_ALL, 0, 250)  // no threshold: the belly's pulse (bright, dim, bright) shows as it is drawn
-GLOW_CLASS(ENEMY_FLAME, GLOW_K_FLAME, 0, 150)  // small flames: all of their colours at full strength and the most gain, so the dim steps of the flame glow too
+GLOW_CLASS(ENEMY_FLAME, GLOW_K_FLAME, 0, 150)  // Geruta jet and Ripper flames: all selected colours glow, including their dim animation steps
 GLOW_CLASS(SQUEEPT_FLAME, GLOW_K_FLAME, 0, 325)  // Squeept rocket flame: stronger halo without changing other small flames
 GLOW_CLASS(ELEVATOR_LAMPS, GLOW_K_ALL, 72, 250)  // 1 and 2 pixel lamps: the most gain. Kept last (classes drawn from a CLUT must be < 32)
 GLOW_CLASS(BLAST, GLOW_K_ALL, 80, 200)  // blast circles: the yellow (fixed colour 14,14,10 rising to 26,26,0) and white (26,26,26) stages are all above 80; the hue of each pixel is kept

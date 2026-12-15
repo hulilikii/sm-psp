@@ -165,6 +165,8 @@ GLOW_EPROJ(addr_stru_868F8F,                          0xFFFEu, PSP_GLOW_ENEMY_FI
 // in their own colour through PSP_GLOW_STATUE_EYE. Which pixels of the sprite sheet use colours 9..Ch is in the graphics, not the disassembly: if the
 // base decoration glows too much or too little, change the colour bits of its line.
 GLOW_EPROJ(addr_kEproj_TourianStatueEyeGlow,       0xFFFEu, PSP_GLOW_STATUE_EYE)  // eye glow ($BA6A)
+GLOW_EPROJ(addr_kEproj_TourianStatueUnlockingParticle, 0xFFFEu, PSP_GLOW_STATUE_EYE)
+GLOW_EPROJ(addr_kEproj_TourianStatueUnlockingParticleTail, 0xFFFEu, PSP_GLOW_STATUE_EYE)
 GLOW_EPROJ(addr_kEproj_TourianStatueSoul,          0xFFFEu, PSP_GLOW_STATUE_EYE)  // the departing ghost ($BA94)
 GLOW_EPROJ(addr_kEproj_TourianStatueBaseDecoration, 0x1E00u, PSP_GLOW_STATUE_EYE) // the base's coloured lights ($BABE): palette 7 colours 9..Ch
 // Ridley's afterburn: the flames that spread along the floor where his fireball ($9634 / $9642, glowing through GLOW_SPRITE_IF above) lands (Ceres, and Mother Brain's bombs). Spritemaps $8D:80E6..8102, OBJ palette 5 tiles 0x5F 0x76 0x78 0x98 0x9E: explosion glow, like the other explosions.
@@ -208,19 +210,28 @@ GLOW_PLM(fnPlmSetup_EyeDoorEye, PSP_GLOW_GADORA_EYE)
 GLOW_PLM(fnPlmSetup_C836_DownwardsGateShootblock, PSP_GLOW_GATE)
 GLOW_PLM(fnPlmSetup_C73A_UpwardsGateShootblock, PSP_GLOW_GATE)
 
-// Draygon's cannons (PLMs $DF65 right, $DF7D left, setup $84:DF4C; the shielded ones, $DF59 / $DF71, are a different setup): once the shield is shot off
-// ($84:DB8E marks the cannon damaged) it loops four frames of crackling electricity: draw instructions $A02D $A03D $A04D $A05D (facing right) and
-// $A165 $A179 $A18D $A1A1 (facing left), blocks $180..$183 and $1A0..$1A3. Only those frames glow; the cannon has stopped firing then.
-#define GLOW_DRAYGON_SPARK_(draw) GLOW_PLM_DRAW(fnPlmSetup_DraygonCannon, draw, PSP_GLOW_DRAYGON_SPARK)
-GLOW_DRAYGON_SPARK_(0xA02D)
-GLOW_DRAYGON_SPARK_(0xA03D)
-GLOW_DRAYGON_SPARK_(0xA04D)
-GLOW_DRAYGON_SPARK_(0xA05D)
-GLOW_DRAYGON_SPARK_(0xA165)
-GLOW_DRAYGON_SPARK_(0xA179)
-GLOW_DRAYGON_SPARK_(0xA18D)
-GLOW_DRAYGON_SPARK_(0xA1A1)
-#undef GLOW_DRAYGON_SPARK_
+// Draygon's cannons: once the shield is shot off
+
+#define GLOW_DRAYGON_SPARK_RIGHT_(setup) \
+  GLOW_PLM_DRAW(setup, 0xA02D, PSP_GLOW_DRAYGON_SPARK) \
+  GLOW_PLM_DRAW(setup, 0xA03D, PSP_GLOW_DRAYGON_SPARK) \
+  GLOW_PLM_DRAW(setup, 0xA04D, PSP_GLOW_DRAYGON_SPARK) \
+  GLOW_PLM_DRAW(setup, 0xA05D, PSP_GLOW_DRAYGON_SPARK)
+
+#define GLOW_DRAYGON_SPARK_LEFT_(setup) \
+  GLOW_PLM_DRAW(setup, 0xA165, PSP_GLOW_DRAYGON_SPARK) \
+  GLOW_PLM_DRAW(setup, 0xA179, PSP_GLOW_DRAYGON_SPARK) \
+  GLOW_PLM_DRAW(setup, 0xA18D, PSP_GLOW_DRAYGON_SPARK) \
+  GLOW_PLM_DRAW(setup, 0xA1A1, PSP_GLOW_DRAYGON_SPARK)
+
+GLOW_DRAYGON_SPARK_RIGHT_(fnPlmSetup_DraygonCannon)
+GLOW_DRAYGON_SPARK_RIGHT_(fnPlmSetup_DraygonCannonFacingRight)
+
+GLOW_DRAYGON_SPARK_LEFT_(fnPlmSetup_DraygonCannon)
+GLOW_DRAYGON_SPARK_LEFT_(fnPlmSetup_DraygonCannonFacingLeft)
+
+#undef GLOW_DRAYGON_SPARK_RIGHT_
+#undef GLOW_DRAYGON_SPARK_LEFT_
 
 // Gates ($84:BC13..BC88; PLMs $C826 / $C82A downwards, $C82E / $C832 upwards): the housing's block is $C0D6 at rest (light off) and $C0D7 while the gate
 // moves (light on, the orange oval): only the moving frames (draw instructions $A525 $A533 $A541 $A54F downwards, $A57D $A58F $A5A1 $A5B3 upwards) glow.
@@ -287,7 +298,7 @@ GLOW_ENEMY_SPRITE(fnPhantoon_Init,                 0, 0x001Eu, PSP_GLOW_ENEMY_BO
 GLOW_ENEMY_SPRITE(fnPhantoon2_Init,                0, 0x001Eu, PSP_GLOW_ENEMY_BODY)  // Phantoon eye / tentacles / mouth ($E4FF $E53F $E57F): colours 1..4
 GLOW_ENEMY_SPRITE(fnBotwoon_Init,                  0, 0x001Eu, PSP_GLOW_ENEMY_BODY)  // Botwoon ($F293): colours 1..4
 GLOW_ENEMY_SPRITE(fnBeetom_Init, 0, (1u << 9) | (1u << 13) | (1u << 15), PSP_GLOW_BEETOM_EYE)  // Beetom eye: red colours 9, D and F; drain-state gated in sm_84.c
-GLOW_ENEMY_SPRITE(fnFireZoomer_Init,               0, 0x01FEu, PSP_GLOW_ENEMY_FIRE_SOFT)  // sova ($DCBF): colours 1..8, the orange flame body / head (tiles 0..7, 16..23); colours 9..C are its feet (yellow, white, brown) and D..F the eyes: no glow
+GLOW_ENEMY_SPRITE(fnFireZoomer_Init,               0, 0x01FEu, PSP_GLOW_ENEMY_FIRE)  // sova ($DCBF): colours 1..8, the orange flame body / head (tiles 0..7, 16..23); colours 9..C are its feet (yellow, white, brown) and D..F the eyes: no glow
 GLOW_ENEMY_SPRITE(fnFireflea_Init, 0, (1u << 1) | (1u << 2) | (1u << 5), PSP_GLOW_ENEMY_FIRE)  // Fireflea
 GLOW_ENEMY_SPRITE(fnLavaquakeRocks_Init,           0, 0x3E00u, PSP_GLOW_ENEMY_FIRE)  // polyp ($D1FF): colours 9..D
 GLOW_ENEMY_SPRITE(fnRinka_Init,                    0, 0x3E00u, PSP_GLOW_EPROJ_BEAM)  // rinka ($D23F): colours 9..D
@@ -299,17 +310,15 @@ GLOW_ENEMY_SPRITE_TILES(fnNorfairLavajumpingEnemy_Init, 0x8000u, 0x8000u, 0x0D, 
 GLOW_ENEMY_SPRITE_TILES(fnNorfairLavajumpingEnemy_Init, 0x8000u, 0x8000u, 0x1C, 0x1E, 0x1E00u, PSP_GLOW_SQUEEPT_FLAME)
 // The three rippers and the tripper share the jet flame of one tile sheet ($AE:C520, colours 9..C; only the palettes differ: gripper and tripper blue, ripper II and ripper yellow to red). A flame is tiny and already as bright as its own hue, so its glow is the class that lifts every colour of it
 // (PSP_GLOW_ENEMY_FLAME), the dim steps of the flame included. Each species has its own init routine, so each needs its own line.
-GLOW_ENEMY_SPRITE(fnGripper_Init,                  0, 0x1E00u, PSP_GLOW_ENEMY_FIRE_SOFT)  // gripper ($D3FF)
+GLOW_ENEMY_SPRITE(fnGripper_Init,                  0, 0x1E00u, PSP_GLOW_ENEMY_FLAME)  // gripper ($D3FF)
 GLOW_ENEMY_SPRITE(fnJetPowerRipper_Init,           0, 0x1E00u, PSP_GLOW_ENEMY_FLAME)  // ripper II ($D43F)
 GLOW_ENEMY_SPRITE(fnRipper_Init,                   0, 0x1E00u, PSP_GLOW_ENEMY_FLAME)  // ripper ($D47F)
-GLOW_ENEMY_SPRITE(fnFune_Init,                     0, 0x1E00u, PSP_GLOW_SPR_EYE)  // fune / namihe ($E6FF $E73F): colours 9..C
 GLOW_ENEMY_SPRITE(fnKago_Init,                     0, 0x1E00u, PSP_GLOW_ENEMY_FIRE_SOFT)  // kago ($E7FF): colours 9..C, orange to red (01DF 001F 0018 000A), hue kept
 GLOW_ENEMY_SPRITE(fnMaridiaFloater_Init,           0, 0xFE00u, PSP_GLOW_SPR_EYE)  // powamp ($E8BF): colours 9..F
 GLOW_ENEMY_SPRITE(fnSporeSpawn_Init,               0, 0xE000u, PSP_GLOW_SPR_EYE)  // Spore Spawn ($DF3F $DF7F): colours D..F
 GLOW_ENEMY_SPRITE(fnLavaSeahorse_Init,             0, 0xE000u, PSP_GLOW_ENEMY_FIRE)  // dragon ($D4BF): colours D..F
-GLOW_ENEMY_SPRITE(fnNorfairRio_Init,               0, 0xE000u, PSP_GLOW_ENEMY_FLAME)  // geruta ($D2FF): colours D..F
 GLOW_ENEMY_SPRITE(fnShaktool_Init,                 0, 0xE000u, PSP_GLOW_SPR_EYE)  // Shaktool ($F07F): colours D..F
-GLOW_ENEMY_SPRITE(fnWalkingLavaSeahorse_Init,      0, 0xE000u, PSP_GLOW_SPR_EYE)  // alcoon ($E9BF, "falcoon"): colours D..F
+GLOW_ENEMY_SPRITE(fnWalkingLavaSeahorse_Init,      0, 0xE000u, PSP_GLOW_ENEMY_FIRE)  // alcoon ($E9BF, "falcoon"): colours D..F
 
 // Bomb Torizo ($EEFF) and Golden Torizo ($EF7F; both init $AA:C87F, so by ID): the eyes (OBJ palette 1 colours C..E: orange for Bomb Torizo, cyan to blue for
 // Golden) and the belly (colours 9..B, which the belly palette FX objects $8D:F759 / $F75D pulse, CGRAM $99..$9B). Only while that FX object is alive: it starts

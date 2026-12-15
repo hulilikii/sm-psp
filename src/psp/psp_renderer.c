@@ -6330,9 +6330,9 @@ CASSERT(PSP_GLOW_KRAID_EYE_BG < 32);
 static int g_glow_nlt;
 /* The sprite whitelist (psp_glow_list.h, GLOW_SPRITE / GLOW_ENEMY_SPRITE): a sprite (an OAM entry) glows when its palette and its first
  * tile match a rule, and then only the palette colours of the rule's mask. The first matching rule wins. */
-/* kGlowRuleMax rules in all. The last kGlowTagRules are kept for the enemy projectiles' (GlowEprojRule): the whitelist's own rules (PspGlow_SpriteRules)
+/* kGlowRuleMax rules in all. The last kGlowTagRules are kept for OAM-tagged sources (enemy projectiles and the Geruta flame): the whitelist's own rules (PspGlow_SpriteRules)
  * get the rest, so neither can use up the other's. Both are cut off silently at their limit (logged: GlowRulesFull). */
-enum { kGlowRuleMax = 48, kGlowTagRules = 8, kGlowRuleStatic = kGlowRuleMax - kGlowTagRules };
+enum { kGlowRuleMax = 49, kGlowTagRules = 9, kGlowRuleStatic = kGlowRuleMax - kGlowTagRules };
 static PspGlowSprRule g_glow_rule[kGlowRuleMax];
 static int g_glow_nrule, g_glow_nhit;
 static int8_t g_glow_sprr[128];  /* per sprite of g_spr: the rule it matches, -1 none */
@@ -7005,33 +7005,44 @@ static int GlowSprRule(const Sprite *sp) {
  * only what the projectile drew is taken, not what shares its palette and tiles. Two notes per entry (this game frame's and the one before): the OAM a
  * frame is drawn from can be a frame behind the game, and then the words of the earlier note are the ones that match. A note older than 2 frames is
  * dropped. The game and the renderer run in one thread. */
-typedef struct GlowEpTag { uint32_t frame; uint16_t w0, w1, cols; uint8_t cls, on; } GlowEpTag;
-static GlowEpTag g_glow_eptag[128][2];
+typedef struct GlowOamTag { uint32_t frame; uint16_t w0, w1, cols; uint8_t cls, on; } GlowOamTag;
+static GlowOamTag g_glow_oamtag[128][2];
 
-void PspRenderer_GlowEproj(unsigned id, unsigned first, unsigned n) {
-  uint16_t cols;
-  uint8_t cls;
-  if (n == 0 || !PspGlow_EprojRule((uint16_t)id, &cols, &cls) || cls >= PSP_GLOW_CLASS_COUNT)
+static void GlowTagOam(unsigned first, unsigned n, uint16_t cols, uint8_t cls) {
+  if (n == 0 || cls >= PSP_GLOW_CLASS_COUNT)
     return;
   for (unsigned k = 0; k < n && k < 128u; k++) {
     const unsigned i = (first + k) & 127u;
     const uint8_t *o = g_ram + 0x370 + i * 4u;  /* the shadow OAM entry: x, y, tile, attributes (the PPU's two words, little-endian) */
-    GlowEpTag *t = g_glow_eptag[i];
+    GlowOamTag *t = g_glow_oamtag[i];
     if (t[0].on && t[0].frame != g_frame)
       t[1] = t[0];
-    t[0] = (GlowEpTag){g_frame, (uint16_t)(o[0] | o[1] << 8), (uint16_t)(o[2] | o[3] << 8), cols, cls, 1};
+    t[0] = (GlowOamTag){g_frame, (uint16_t)(o[0] | o[1] << 8), (uint16_t)(o[2] | o[3] << 8), cols, cls, 1};
   }
 }
+
+void PspRenderer_GlowEproj(unsigned id, unsigned first, unsigned n) {
+  uint16_t cols;
+  uint8_t cls;
+  if (!PspGlow_EprojRule((uint16_t)id, &cols, &cls))
+    return;
+  GlowTagOam(first, n, cols, cls);
+}
+
+void PspRenderer_GlowEnemyOam(unsigned first, unsigned n, uint16_t cols, uint8_t cls) {
+  GlowTagOam(first, n, cols, cls);
+}
+
 
 /* The rule (index) the sprite g_spr[k] has through an enemy projectile's note, -1 none. The rules are made as they are needed, after the whitelist's
  * (at most kGlowRuleStatic of them, so kGlowTagRules places are free), one per colour mask and class (the projectiles of one class share it): a rule
  * that no sprite can match by palette and tiles (tile_lo above 0x1FF, and not the same as another's, which GlowBuildRules would take for one rule), so
  * only a note reaches it. */
-static int GlowEprojRule(int k) {
+static int GlowTaggedOamRule(int k) {
   const unsigned i = g_spr_oam[k] & 127u;
   const uint16_t w0 = g_oam[2 * i], w1 = g_oam[2 * i + 1];
   for (int s = 0; s < 2; s++) {
-    const GlowEpTag *t = &g_glow_eptag[i][s];
+    const GlowOamTag *t = &g_glow_oamtag[i][s];
     if (!t->on || (uint32_t)(g_frame - t->frame) > 2u || t->w0 != w0 || t->w1 != w1)
       continue;
     if (!t->cols)  /* a note without colours: nothing of it glows */
@@ -7682,7 +7693,7 @@ static bool GlowCollect(int srow0, bool ge_scene) {
 #endif
     for (int i = 0; i < g_glow_obj_n && i < 128; i++) {
       const Sprite *sp = &g_spr[i];
-      int ru = GlowEprojRule(i);  /* what an enemy projectile drew first: its OAM entries are known; the rest by palette and tiles, the first rule wins */
+      int ru = GlowTaggedOamRule(i);  /* what an enemy projectile drew first: its OAM entries are known; the rest by palette and tiles, the first rule wins */
       if (ru < 0)
         ru = GlowSprRule(sp);
       g_glow_sprr[i] = (int8_t)ru;

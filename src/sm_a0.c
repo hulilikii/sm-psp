@@ -4,6 +4,7 @@
 #include "variables.h"
 #include "funcs.h"
 #include "enemy_types.h"
+#include "src/psp/psp_renderer.h"
 
 #define kEnemyLayerToQueuePtr ((unaligned_uint16*)RomFixedPtr(0xa0b133))
 #define kStandardSpriteTiles ((unaligned_uint16*)RomFixedPtr(0x9ad200))
@@ -1919,6 +1920,9 @@ void WriteEnemyOams(void) {  // 0xA0944A
   
   EnemyData *E = gEnemyData(cur_enemy_index);
   EnemySpawnData *ES = gEnemySpawnData(cur_enemy_index);
+#if SM_PSP_GE_GLOW
+  const uint16 oam_first = oam_next_ptr;
+#endif
   uint16 x2 = ES->xpos2 + E->x_pos - layer1_x_pos;
   uint16 y2 = ES->ypos2 + E->y_pos - layer1_y_pos;
   if (E->shake_timer) {
@@ -1964,6 +1968,19 @@ void WriteEnemyOams(void) {  // 0xA0944A
     enemy_processing_stage = 1;
     DrawSpritemapWithBaseTile(E->bank, E->spritemap_pointer, x, y, r3, r0);
   }
+#if SM_PSP_GE_GLOW
+  // Geruta ($D2FF): parameter_1 bit 15 selects its separate flame helper.
+  // Its flame lists are $A2:C18F / $C1A3; the body uses $C0F1 and other lists.
+  // Tag only the OAM written by this helper, not the shared enemy tile allocation.
+  if (E->bank == 0xA2 && E->enemy_ptr == 0xD2FFu &&
+      (E->parameter_1 & 0x8000u) && !E->frozen_timer &&
+      !(E->flash_timer && (random_enemy_counter & 2u))) {
+    const unsigned oam_count =
+        (((uint16)(oam_next_ptr - oam_first) & 0x1FFu) >> 2);
+    PspRenderer_GlowEnemyOam(oam_first >> 2, oam_count,
+                             0xE000u, PSP_GLOW_ENEMY_FLAME);
+  }
+#endif
 }
 
 void NormalEnemyFrozenAI(void) {  // 0xA0957E

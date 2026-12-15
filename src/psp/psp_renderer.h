@@ -84,6 +84,10 @@ bool PspGlow_EprojRule(uint16_t id, uint16_t *cols, uint8_t *cls);
 // sm_86.c DrawEprojs: the projectile `id` has just written the n OAM entries from first (0..127, wrapping) of the shadow OAM. If the whitelist has it, they
 // are the sprites that glow for it (a note per entry: its index and words, for the frame that is drawn from this OAM).
 void PspRenderer_GlowEproj(unsigned id, unsigned first, unsigned n);
+// Tag the exact OAM entries written by a selected enemy instance.
+// The renderer matches their OAM words, allowing shared enemy graphics
+// to have instance-specific glow.
+void PspRenderer_GlowEnemyOam(unsigned first, unsigned n, uint16_t cols, uint8_t cls);
 // sm_88.c, every frame the Ceres haze object runs: fade level 0..16 and colour channel (0x80 blue, 0x20 red) of the haze.
 void PspRenderer_SetHazeLight(unsigned level, unsigned mask);
 // the blue light (mask 80h) with a red share (0..256) of its colour: Ceres Ridley's room, the blue light handing over to the red alarm light
