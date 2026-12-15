@@ -155,6 +155,9 @@ GLOW_EPROJ(addr_kEproj_WreckedShipRobotLaserUpRight,  0xFFFEu, PSP_GLOW_EPROJ_BE
 GLOW_EPROJ(addr_kEproj_WreckedShipRobotLaserDownRight, 0xFFFEu, PSP_GLOW_EPROJ_BEAM)
 GLOW_EPROJ(addr_kEproj_GoldenTorizoEyeBeam,           0xFFFEu, PSP_GLOW_EPROJ_BEAM)  // Golden Torizo's eye beam ($B428)
 GLOW_EPROJ(addr_kEproj_Sparks,                       0xFFFEu, PSP_GLOW_WRECKED_SPARK)  // falling Wrecked Ship sparks ($86:F498)
+// Phantoon's blue phantom orbs: only the OAM written by these two projectile definitions glows. Colours 1..4 are the Phantoon sprite palette's coloured pixels; PSP_GLOW_SPR_EYE preserves their blue hue with a restrained glow.
+GLOW_EPROJ(addr_kEproj_DestroyableFireballs,          0x001Eu, PSP_GLOW_SPR_EYE)  // Phantoon destroyable flames ($9C29)
+GLOW_EPROJ(addr_kEproj_StartingFireballs,             0x001Eu, PSP_GLOW_SPR_EYE)  // Phantoon starting flames ($9C37)
 // Norfair's fireballs (enemy projectiles, bank $86), glowing like the lava (all colours: the class's threshold drops the dark shades):
 GLOW_EPROJ(addr_kEproj_LavaSeahorseFireball,          0xFFFEu, PSP_GLOW_ENEMY_FIRE)  // dragon's fireball ($B5CB)
 GLOW_EPROJ(0x9E90,                                    0xFFFEu, PSP_GLOW_ENEMY_FIRE)  // alcoon's fireball ($9E90)
