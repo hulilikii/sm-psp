@@ -18,7 +18,7 @@
 //   GLOW_PLM_LIST(list, class) the same for a PLM named by its instruction list (the PLM entry's second word), for PLMs that share a setup.
 //   GLOW_SAMUS_SPECIAL(colours, class)
 //                            Samus's own sprites (OBJ palette 4), those colours, only while she wears a special palette (speed boosting,
-//                            screw attack, shine, shinespark, crystal flash).
+//                            screw attack, shine, shinespark, crystal flash, beam charge, pseudo screw attack, charged shot).
 //                            setup: its setup routine, fnPlmSetup_* from funcs.h (the 16-bit pointer at the start of the PLM's header).
 //   GLOW_ENEMY(init, class)   an enemy species: its hit box. init: its init routine, fn<Name>_Init from funcs.h (EnemyDef.ai_init).
 //   GLOW_SPRITE(pal, tile_lo, tile_hi, colours, class)

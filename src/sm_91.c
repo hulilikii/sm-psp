@@ -1578,27 +1578,35 @@ static Func_U8 *const off_91D72D[11] = {  // 0x91D6F7
   nullsub_164,
 };
 
+// Glow only (GLOW_SAMUS_SPECIAL): an effect's palette is on Samus this frame. Called by the effect handlers themselves, because their
+// carry does not say so: $91:D9B2 also returns it set on paths that write no palette.
+static void Samus_MarkEffectPalette(void) {
+#if SM_PSP_GE_GLOW
+  PspRenderer_SamusSpecialPalette();
+#endif
+}
+
+// Glow only: the last HandleBeamChargePalettes call left a palette on Samus that is not the suit's own colours. Set on every call.
+static bool s_beam_effect_palette;
+
 void Samus_HandlePalette(void) {
   if ((samus_special_super_palette_flags & 0x8000) == 0) {
     bool copy;
     if (HandleBeamChargePalettes() & 1) {
       copy = true;
     } else {
-      const uint16 type = timer_for_shine_timer;
-      const bool special = off_91D72D[type]() & 1;
-      copy = !special;
-#if SM_PSP_GE_GLOW
-      if (special && (type <= 1 || type == 6 || type == 7))  // screw attack / speed boosting, shine, shinesparking, crystal flash (not x-ray, not the visor)
-        PspRenderer_SamusSpecialPalette();
-#endif
+      copy = !(off_91D72D[timer_for_shine_timer]() & 1);
     }
     if (copy)
       CopyToSamusSuitPalette(off_91D727[samus_suit_palette_index >> 1]);
+    else if (s_beam_effect_palette)  // marked only here: the handler above can replace the beam palette with the suit's
+      Samus_MarkEffectPalette();
   }
   HandleMiscSamusPalette();
 }
 
 uint8 HandleBeamChargePalettes(void) {  // 0x91D743
+  s_beam_effect_palette = false;
   if (charged_shot_glow_timer) {
     if (hyper_beam_flag) {
       if ((charged_shot_glow_timer & 1) == 0) {
@@ -1609,11 +1617,13 @@ uint8 HandleBeamChargePalettes(void) {  // 0x91D743
         CopyToSamusSuitPalette(kSamusPalette_HyperBeam[(charged_shot_glow_timer & 0x1E) >> 1]);
       }
       --charged_shot_glow_timer;
+      s_beam_effect_palette = true;  // written on even counts, held on odd ones; the timer starts even (8014h)
       return 0;
     }
     if (--charged_shot_glow_timer) {
       for (int i = 28; i >= 0; i -= 2)
         palette_buffer[(i >> 1) + 193] = 1023;
+      s_beam_effect_palette = true;
       return 0;
     } else {
       return 1;
@@ -1626,6 +1636,8 @@ uint8 HandleBeamChargePalettes(void) {  // 0x91D743
       R36 = kSamusPalette_PseudoScrew[samus_suit_palette_index >> 1];
     else
       R36 = kSamusPalette_NonPseudoScrew[samus_suit_palette_index >> 1];
+    // Both tables also hold the suit's own colours: frame 0 of a charge, and the last three of a pseudo screw attack ($91:D805)
+    s_beam_effect_palette = samus_contact_damage_index == 4 ? samus_charge_palette_index < 6 : samus_charge_palette_index != 0;
     CopyToSamusSuitPalette(*(unaligned_uint16 *)RomPtr_91(R36 + samus_charge_palette_index));
     uint16 v1 = samus_charge_palette_index + 2;
     if (!sign16(samus_charge_palette_index - 10))
@@ -1751,6 +1763,7 @@ LABEL_18:;
       uint16 R36 = kSamusPal_ScrewAttack[samus_suit_palette_index >> 1];
       uint16 v1 = *(unaligned_uint16 *)RomPtr_91(R36 + special_samus_palette_frame);
       CopyToSamusSuitPalette(v1);
+      Samus_MarkEffectPalette();
       uint16 v2 = special_samus_palette_frame + 2;
       if (special_samus_palette_frame >= 10)
         v2 = 0;
@@ -1778,6 +1791,9 @@ LABEL_10:
       v5 = 6;
     special_samus_palette_frame = v5;
   }
+  // A palette is written every 4th call and stays on between writes. The frame is 0 until the first write of a boost ($90:979C).
+  if (special_samus_palette_frame)
+    Samus_MarkEffectPalette();
   return 1;
 }
 
@@ -1798,6 +1814,7 @@ uint8 Samus_SpeedBoosterShinePals(void) {  // 0x91DAC7
     uint16 R36 = kSamusPal_SpeedBoostShine[samus_suit_palette_index >> 1];
     uint16 v1 = *(unaligned_uint16 *)RomPtr_91(R36 + special_samus_palette_frame);
     CopyToSamusSuitPalette(v1);
+    Samus_MarkEffectPalette();
     uint16 v2 = special_samus_palette_frame + 2;
     if (!sign16(special_samus_palette_frame - 10))
       v2 = 0;
@@ -1816,6 +1833,7 @@ uint8 Samus_HandleShinesparkingPals(void) {  // 0x91DB3A
     uint16 R36 = kSamusPal_Shinespark[samus_suit_palette_index >> 1];
     uint16 v1 = *(unaligned_uint16 *)RomPtr_91(R36 + special_samus_palette_frame);
     CopyToSamusSuitPalette(v1);
+    Samus_MarkEffectPalette();
     uint16 v2 = special_samus_palette_frame + 2;
     if (!sign16(special_samus_palette_frame - 6))
       v2 = 0;
@@ -1850,6 +1868,7 @@ uint8 Samus_HandleCrystalFlashPals(void) {  // 0x91DB93
         v2 = 0;
       special_samus_palette_timer = v2;
     }
+    Samus_MarkEffectPalette();  // OBJ palette 6, rewritten every few calls and held between
     return 1;
   }
 }

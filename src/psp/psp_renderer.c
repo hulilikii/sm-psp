@@ -6570,7 +6570,7 @@ static inline bool GlowTitleOn(void) {
 }
 
 static uint32_t g_samus_special_frame;
-/* sm_91.c Samus_HandlePalette: Samus wears a special palette now (speed boosting, screw attack, the speed booster shine, shinesparking, crystal
+/* sm_91.c effect palette handlers: Samus wears a special palette now (speed boosting, screw attack, the speed booster shine, shinesparking, crystal
  * flash): the abilities' glow (psp_glow_list.h, GLOW_SAMUS_SPECIAL). */
 void PspRenderer_SamusSpecialPalette(void) { g_samus_special_frame = g_frame; }
 bool PspRenderer_SamusSpecialActive(void) { return (uint32_t)(g_frame - g_samus_special_frame) <= 1u; }
