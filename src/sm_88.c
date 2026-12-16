@@ -2384,6 +2384,23 @@ void sub_88DBCB(uint16 k) {  // 0x88DBCB
   *(unaligned_uint16 *)&hdma_window_1_left_pos[0].field_0 = layer1_y_pos + hdma_object_B[k >> 1];
 }
 
+#if SM_PSP_DOOR_SNAP
+// Door snapshot frame only (DoorSnap_Run). In the game each frame's HdmaObjectHandler runs before EprojRunAll, so the statue's scroll
+// object ($88:DCFA) has run its first instruction before EprojPreInstr_BA42 reads the window position. DoorSnap_Run runs its handlers
+// after EprojRunAll, and DoorTransition_HandleTransition has just cleared the position, so the statue projectile lands layer1_y + 240
+// too high. Set the position the object has after its first instruction (sub_88DBCB's value). The object is not advanced: no
+// instruction, timer or pre-instruction runs, and a slot that has already run is left alone.
+void PspDoorSnapPrimeStatueWindow(void) {
+  for (int i = 0; i < 6; i++) {
+    if (hdma_object_channels_bitmask[i] && (hdma_object_bank_slot[i] >> 8) == 0x88 && hdma_object_instruction_list_pointers[i] == 0xDCFA &&
+        hdma_object_instruction_timers[i] == 1 && hdma_object_pre_instructions[i] == FUNC16(nullsub_293)) {
+      const bool unlocked = (events_that_happened[0xA >> 3] & (1 << (0xA & 7))) != 0;  // event Ah, read without CheckEventHappened (it writes $05E7)
+      *(unaligned_uint16 *)&hdma_window_1_left_pos[0].field_0 = layer1_y_pos + (unlocked ? 0xFF10 : 0);  // $88:DCEB / $88:DCDA, then sub_88DBCB
+    }
+  }
+}
+#endif
+
 void HdmaobjPreInstr_CheckLotsOfEventsHappened(uint16 v0) {  // 0x88DBD7
   if (CheckEventHappened(6) & 1) {
     if (CheckEventHappened(7) & 1) {

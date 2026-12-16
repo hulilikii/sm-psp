@@ -3886,6 +3886,8 @@ static int DoorSnapAlign(uint16 pos) {  // sm_80.c DoorAlignDistance
   return (low & 0x80) ? 256 - low : -low;
 }
 
+void PspDoorSnapPrimeStatueWindow(void);  // sm_88.c
+
 static CoroutineRet DoorSnap_Run(void) {
   const uint16 old_x = layer1_x_pos, old_y = layer1_y_pos;
   // Samus has not moved since the hit frame and the door states below do not touch her speed yet: take her momentum now
@@ -3945,6 +3947,7 @@ static CoroutineRet DoorSnap_Run(void) {
   AnimtilesHandler();
   DetermineWhichEnemiesToProcess();
   EnemyMain();
+  PspDoorSnapPrimeStatueWindow();  // the statue projectile reads the window position the room's first HdmaObjectHandler would have set
   EprojRunAll();
   // The new room's snapshot is taken from this frame: the room as it is, without Samus (she walks in when the slide is over).
   g_door_snap_hide_samus = true;
