@@ -80,9 +80,11 @@ GLOW_SPRITE(5, 0x026, 0x027, 0xFFFEu, PSP_GLOW_SPR_BOOM)
 // Palette 5 ($9A:81A0): colour 2 = 033B yellow, colour 5 = 7C1D bright purple (1 = 7F5A is the white). Which of them the ball's centre uses per
 // frame is in the sprite graphics, not in the disassembly: if the glow is off, change the colour numbers here (bit n = colour n).
 GLOW_SPRITE(5, 0x04C, 0x04F, 0xFFFEu, PSP_GLOW_SPR_BOMB)
+// The dud-shot / tiny explosion's first two frames ($86:E17E, spritemaps $8D:B154..B161): single 8x8 sparks, tiles 0x53 and 0x51.
+GLOW_SPRITE(5, 0x051, 0x051, 0xFFFEu, PSP_GLOW_SPR_BOOM)
+GLOW_SPRITE(5, 0x053, 0x053, 0xFFFEu, PSP_GLOW_SPR_BOOM)
 GLOW_SPRITE(5, 0x05F, 0x05F, 0xFFFEu, PSP_GLOW_SPR_BOOM)
-// The small explosion's frames ($8D:8DA3..8DE5, tiles 0x60..0x63, OBJ palette 5 from the spritemap): what a Kago bug (enemy projectile $86:D02E, its shot
-// list $D064) and a Kraid rock burst into when shot, and the tiny explosion of a dud shot ($86:E17E). 0x5F, its first frame, was listed; these were not.
+// The later frames of the small explosion use tiles 0x60..0x63 (OBJ palette 5): Kago bugs and Kraid rocks when shot, and the dud-shot tiny explosion.
 GLOW_SPRITE(5, 0x060, 0x063, 0xFFFEu, PSP_GLOW_SPR_BOOM)
 GLOW_SPRITE(5, 0x070, 0x074, 0xFFFEu, PSP_GLOW_SPR_BOOM)
 GLOW_SPRITE(5, 0x07A, 0x07B, 0xFFFEu, PSP_GLOW_SPR_BOOM)
