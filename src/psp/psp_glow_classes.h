@@ -94,7 +94,7 @@ GLOW_CLASS(SAVE_FLASH, GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN
 GLOW_CLASS(SAMUS_LOADING, GLOW_K_ALL, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)  // like SPR_ABILITY: Samus herself, from the picture's sprite colours
 GLOW_CLASS(CERES_BEACON, GLOW_K_ALL, 64, 350)  // the yellow / orange pulse of the beacon: a low threshold, so the dim steps of the pulse still light
 GLOW_CLASS(CERES_PAD, GLOW_K_LIGHTS, 144, 300)  // a 28 x 8 pixel sprite: the ELEVATOR class (threshold 144) leaves almost nothing of its dark orange
-GLOW_CLASS(CERES_PAD_REST, GLOW_K_LIGHTS, 144, 300)  // the platform at rest: the same strength as the pad sprite (CERES_PAD) on the way down
+GLOW_CLASS(CERES_PAD_REST, GLOW_K_ALL, 144, 300)  // the platform at rest: the same strength as the pad sprite (CERES_PAD) on the way down
 
 GLOW_CLASS(WRECKED_SHIP_BG, GLOW_K_ALL, 0, 250)  // BG palette 4 colours C/D while the Wrecked Ship power FX is active
 GLOW_CLASS(WRECKED_SPARK,  GLOW_K_ALL, 0, 300)  // Wrecked Ship sparks, falling projectiles and their trail

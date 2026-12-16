@@ -4897,8 +4897,7 @@ void CeresDoor_Func_8(void) {  // 0xA6F8F1
   QueueMode7Transfers(0xA6, g_off_A6F900[(nmi_frame_counter_word & 2) >> 1]);
 }
 
-// CeresDoor_Func_7 writes the melted-door heat pulse to BG palette 5 colours 2..4.
-// Func_5 calls it directly; Func_7 is the continuing state after the door melts.
+// CeresDoor_Func_7 writes the melted-door heat pulse to BG palette 5 colours 2..4. Func_5 calls it directly, Func_6 is the visible melting countdown, and Func_7 is the continuing state after the door melts.
 bool PspGlow_CeresDoorHotOn(void) {
   if (area_index != 6)
     return false;
@@ -4906,8 +4905,10 @@ bool PspGlow_CeresDoorHotOn(void) {
   for (int i = 0; i < n; i++) {
     const Enemy_CeresDoor *E = Get_CeresDoor((uint16)(i * 0x40));
     if (E->base.enemy_ptr == 0xE23F && E->cdr_parameter_1 == 3 &&
-        !(E->base.properties & kEnemyProps_Deleted) &&
-        (E->cdr_var_A == FUNC16(CeresDoor_Func_5) || E->cdr_var_A == FUNC16(CeresDoor_Func_7)))
+        !(E->base.properties & (kEnemyProps_Deleted | kEnemyProps_Invisible)) &&
+        (E->cdr_var_A == FUNC16(CeresDoor_Func_5) ||
+         E->cdr_var_A == FUNC16(CeresDoor_Func_6) ||
+         E->cdr_var_A == FUNC16(CeresDoor_Func_7)))
       return true;
   }
   return false;

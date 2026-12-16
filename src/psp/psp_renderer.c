@@ -179,10 +179,12 @@ enum {
  * sceGeEdramGetSize). */
 enum {
   kGlowW1 = 128, kGlowW2 = 64, kGlowW3 = 32, kGlowS3 = 64,  /* kGlowS3: stride of the 32 px target (draw buffer widths are multiples of 64) */
+  kGlowW4 = 16, kGlowS4 = 64,                               /* the far skirt (GlowPrep 3b): 16 x 16, 16 picture pixels a texel */
   kVramGlow1 = kVramTintEnd, kVramGlow2 = kVramGlow1 + kGlowW1 * kGlowW1 * 4, kVramGlow3 = kVramGlow2 + kGlowW2 * kGlowW2 * 4,
-  kVramGlowEnd = kVramGlow3 + kGlowS3 * kGlowW3 * 4,
+  kVramGlow4 = kVramGlow3 + kGlowS3 * kGlowW3 * 4,
+  kVramGlowEnd = kVramGlow4 + kGlowS4 * kGlowW4 * 4,
 };
-_Static_assert(kVramGlow1 % 2048 == 0 && kVramGlow2 % 2048 == 0 && kVramGlow3 % 2048 == 0 && kVramGlowEnd <= 2 * 1024 * 1024,
+_Static_assert(kVramGlow1 % 2048 == 0 && kVramGlow2 % 2048 == 0 && kVramGlow3 % 2048 == 0 && kVramGlow4 % 2048 == 0 && kVramGlowEnd <= 2 * 1024 * 1024,
                "glow buffers do not fit the eDRAM");
 
 // Reasons a frame is handed back to the software renderer. 
@@ -6252,7 +6254,24 @@ static void ComposeFog(const ComposeSrc *s, int srow0) {
  *  - the haze light (PSP_GE_HAZE_LIGHT): SM_PSP_GE_HAZE_GLOW percent of it.
  * Only in main gameplay (state 8), and in the Ceres explosion (its explosion sprites only, GlowCineBoomOn): not in the pause
  * screens, the rest of the intro, menus or door scrolls. */
-enum { kGlowMaxBoxes = 32, kGlowDoorMax = 8, kGlowMargin = 24, kGlowCalls = 320, kGlowLavaBand = 24 };
+enum { kGlowMaxBoxes = 32, kGlowDoorMax = 8, kGlowMargin = 24, kGlowCalls = 344, kGlowLavaBand = 24 };
+#ifndef SM_PSP_GE_GLOW_MAXPASS
+#define SM_PSP_GE_GLOW_MAXPASS 1 /* 1: the half-resolution pass keeps the brightest of each 2x2 emitter pixels, not their average (a 1-2 px beam kept 25-50% of its level) */
+#endif
+#ifndef SM_PSP_GE_GLOW_FAR
+#define SM_PSP_GE_GLOW_FAR 100 /* percent weight of the normalized far-skirt average; 0: off */
+#endif
+#ifndef SM_PSP_GE_GLOW_FAR_TAP
+#define SM_PSP_GE_GLOW_FAR_TAP 0x40 /* each of four taps; 0x40 makes their additive sum a normalized average */
+#endif
+#if SM_PSP_GE_GLOW_FAR < 0 || SM_PSP_GE_GLOW_FAR > 100 || SM_PSP_GE_GLOW_FAR_TAP < 1 || SM_PSP_GE_GLOW_FAR_TAP > 255
+#error "SM_PSP_GE_GLOW_FAR must be 0..100, SM_PSP_GE_GLOW_FAR_TAP 1..255"
+#endif
+#if SM_PSP_GE_GLOW_FAR > 0
+enum { kGlowAddMargin = 56 };  /* the add's reach past the emitters' box (source pixels): the skirt reaches further than kGlowMargin */
+#else
+enum { kGlowAddMargin = kGlowMargin };
+#endif
 static int g_glow_lava_y1;  /* the lava glow's emitter rows end here (source row): its top edge only, so the lava below keeps its own colours and bubbles */
 #ifndef SM_PSP_GE_GLOW_CORE
 #define SM_PSP_GE_GLOW_CORE 35 /* percent of the half-resolution emitter image added back at screen resolution, hugging the shape */
@@ -6494,6 +6513,10 @@ static inline bool GlowStateOk(void) {
     return true;
 #endif
   return false;
+}
+static inline bool GlowCeresElevatorOn(void) {
+  return g_glow_ok && GameRam16(0x998) == 1u &&
+         GameRam16(0x79B) == 0xDF45u;
 }
 /* The gunship's landing on Zebes ($7E:D914 = 0x22, from the Ceres escape until the entrance closes; $A2:A80C descends it in states 7 and 8): its red bands
  * are the palette FX $8D:CA4E, which starts at black and takes about 35 frames to reach full red. The glow of the bands is held at the FX's middle
@@ -7530,6 +7553,49 @@ static bool GlowCollect(int srow0, bool ge_scene) {
 #endif
       return g_glow_ux1 > g_glow_ux0 && g_glow_uy1 > g_glow_uy0;
     }
+    if (GlowCeresElevatorOn()) {
+      /* The descending pad is an OBJ sprite. Do not enable the general
+       * cinematic sprite whitelist: only the Ceres pad's tiles and palette. */
+#if SM_PSP_GE_GLOW_SRC & 1
+      if (ge_scene && g_nobjseg > 0 && g_nobjrec > 0) {
+        g_glow_nrule = 1;
+        g_glow_nhit = 0;
+        g_glow_rule[0] = (PspGlowSprRule){0x06C, 0x06E, 0xFFFEu, 5, PSP_GLOW_CERES_PAD};
+        for (int i = 0; i < g_glow_obj_n && i < 128; i++) {
+          const Sprite *sp = &g_spr[i];
+          g_glow_sprr[i] = (int8_t)GlowSprRule(sp);
+          if (g_glow_sprr[i] < 0)
+            continue;
+          g_glow_nhit++;
+          GlowBBox(sp->x, sp->y, sp->x + sp->size, sp->y + sp->size, srow0);
+          if (sp->y + sp->size > 256)
+            GlowBBox(sp->x, sp->y - 256, sp->x + sp->size, sp->y - 256 + sp->size, srow0);
+        }
+        g_glow_obj = g_glow_nhit > 0;
+      }
+#endif
+      /* The platform at rest is a picture-space Mode 7 rectangle. */
+      {
+        PspGlowBox lb[kGlowListMax];
+        uint8_t lm[kGlowListMax];
+        const int n = PspGlow_ListBoxes(lb, lm, kGlowListMax);
+        for (int i = 0; i < n; i++)
+          if (lm[i] == PSP_GLOW_CERES_PAD_REST)
+            GlowAddBox(lb[i].x0, lb[i].y0, lb[i].x1, lb[i].y1, srow0, lm[i]);
+      }
+#if SM_PSP_GE_GLOW_SRC & 4
+      /* The melted door's palette pulse is a scene light, not a picture-space box. */
+      if (ge_scene && PspGlow_CeresDoorHotOn())
+        GlowAddLight(0, srow0, kGameWidth, kSrcRows, srow0, PSP_GLOW_CERES_DOOR_HOT);
+#endif
+      GlowClipUnion();
+      if (g_glow_ux1 > g_glow_ux0 && g_glow_uy1 > g_glow_uy0) {
+#if SM_PSP_LOG
+        GlowLog(2, srow0);
+#endif
+        return true;
+      }
+    }
     {  /* the title screen: the tube light's Mode 7 pixels (no sprites, lights or boxes of the scene copy) */
       PspGlowM7Mask tk[kGlowMaskMax];
       GlowAddM7Masks(tk, g_glow_ok ? PspGlow_ListTitleM7Masks(tk, kGlowMaskMax) : 0, srow0, kGlowMaskDim);
@@ -8062,14 +8128,20 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
   const int nr = (kSrcRows - srow0) / 2;  /* half-resolution rows covering the source rows the picture shows */
   const int nr2 = (nr + 1) / 2;           /* quarter-resolution rows */
   const int nr3 = (nr2 + 1) / 2;          /* eighth-resolution rows */
+  const int nr4 = (nr3 + 1) / 2;           /* sixteenth-resolution rows (the far skirt) */
   int nvb = 0;
   for (int b = 0; b < g_glow_nbox; b++)
     nvb += 2 * COMPOSE_STRIPS(g_glow_box[b].x1 - g_glow_box[b].x0);
   const int nvq = 2 * COMPOSE_STRIPS(kGlowW1);
-  TileVert *tv = sceGuGetMemory((int)((nvb + nvq + 4 * 2 * COMPOSE_STRIPS(kGlowW2) + 4 * 2 * COMPOSE_STRIPS(kGlowW3) + 4 * kStrips + 4 + 8 * kStrips + 2 * kTrailN * kStrips) *
+  const int nvq4 = SM_PSP_GE_GLOW_MAXPASS ? 4 * nvq : nvq;  /* the bright pass: one quad per pixel of the 2x2 maximum */
+  const int nv4 = SM_PSP_GE_GLOW_FAR > 0 ? 4 * 2 * COMPOSE_STRIPS(kGlowW4) : 0;
+  const int nvf = SM_PSP_GE_GLOW_FAR > 0 ? 2 * kStrips : 0;  /* the far skirt's composition quad set */
+  TileVert *tv = sceGuGetMemory((int)((nvb + nvq4 + 4 * 2 * COMPOSE_STRIPS(kGlowW2) + 4 * 2 * COMPOSE_STRIPS(kGlowW3) + nv4 + 4 * kStrips + 4 + 8 * kStrips + 2 * kTrailN * kStrips + nvf) *
                                       sizeof(TileVert)));
-  ColorVert *cv = sceGuGetMemory((int)((8 + 4 * kGlowMaxBoxes) * sizeof(ColorVert)));  /* + the boxes' threshold / gain quads, and their inside's attenuation quads */
-  TileVert *vb = tv, *vq = vb + nvb, *v2 = vq + nvq, *v3 = v2 + 4 * 2 * COMPOSE_STRIPS(kGlowW2), *vc = v3 + 4 * 2 * COMPOSE_STRIPS(kGlowW3);
+  enum { kCvFar = 8 + 4 * kGlowMaxBoxes };
+  ColorVert *cv = sceGuGetMemory((int)((kCvFar + 2) * sizeof(ColorVert)));  /* + the boxes' threshold / gain quads, and their inside's attenuation quads; + the far target's clear */
+  TileVert *vb = tv, *vq = vb + nvb, *v2 = vq + nvq4, *v3 = v2 + 4 * 2 * COMPOSE_STRIPS(kGlowW2), *v4 = v3 + 4 * 2 * COMPOSE_STRIPS(kGlowW3),
+           *vc = v4 + nv4;
   g_glow_vc = vc;
   const uint32_t thr = 0xff000000u | (uint32_t)kThr * 0x010101u;
   cv[0] = (ColorVert){0xff000000u, 0, 0, 0};
@@ -8080,6 +8152,8 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
   cv[5] = (ColorVert){0xff000000u, kGlowW2, kGlowW2, 0};
   cv[6] = (ColorVert){0xff000000u, 0, 0, 0};
   cv[7] = (ColorVert){0xff000000u, kGlowW3, kGlowW3, 0};
+  cv[kCvFar] = (ColorVert){0xff000000u, 0, 0, 0};
+  cv[kCvFar + 1] = (ColorVert){0xff000000u, kGlowW4, kGlowW4, 0};
 
   /* 0. emitter image */
   sceGuDrawBufferList(GU_PSM_5650, (void *)(uintptr_t)g_draw_off, 512);
@@ -8258,11 +8332,27 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
   sceGuTexImage(0, 512, 512, 512, g_vram_u + g_draw_off);  /* the emitter image: the draw buffer, which is not drawn to now */
   sceGuTexFlush();
   sceGuTexSync();  /* the emitter image has been rendered by the GE */
+#if SM_PSP_GE_GLOW_MAXPASS
+  /* the 2x2 maximum: four nearest-sampled quads, each the pixel (x, y) of every 2x2 block, merged with MAX into the black target */
+  sceGuTexFilter(GU_NEAREST, GU_NEAREST);
+  sceGuEnable(GU_BLEND);
+  sceGuBlendFunc(GU_MAX, GU_FIX, GU_FIX, 0, 0);
+  for (int q = 0; q < 4; q++) {
+    const float fx = 0.5f + (float)(q & 1), fy = 0.5f + (float)(q >> 1);
+    GeDraw(kVtTile,
+           ComposeQuadStrips(vq + q * nvq, (float)kLeft + fx, (float)(kTop + srow0) + fy, (float)kLeft + 254.0f + fx,
+                             (float)(kTop + srow0 + 2 * (nr - 1)) + fy, 0, 0, kGlowW1, nr),
+           vq + q * nvq);
+  }
+  sceGuDisable(GU_BLEND);
+  sceGuTexFilter(GU_LINEAR, GU_LINEAR);  /* the blur taps below sample bilinear, on texel corners */
+#else
   sceGuTexFilter(GU_LINEAR, GU_LINEAR);
   GeDraw(kVtTile,
          ComposeQuadStrips(vq, (float)(kLeft + 1), (float)(kTop + srow0 + 1), (float)(kLeft + 255), (float)(kTop + srow0 + 2 * nr - 1), 0, 0,
                            kGlowW1, nr),
          vq);
+#endif
   sceGuDisable(GU_TEXTURE_2D);
   sceGuEnable(GU_BLEND);
   sceGuBlendFunc(GU_REVERSE_SUBTRACT, GU_FIX, GU_FIX, 0x00ffffffu, 0x00ffffffu);  /* dst - kThr (0: the thresholds are the classes') */
@@ -8385,11 +8475,26 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
   sceGuEnable(GU_BLEND);
   ComposeGlowTaps(v3, kGlowW3, nr3, kGlowW2, kGain);
 
+#if SM_PSP_GE_GLOW_FAR > 0
+  /* 3b. sixteenth-resolution far skirt: the same four taps over the eighth-resolution result (its gain included). Its own target, so the
+   * long tail is added at the composition without a second gain; the tail is what keeps the light from ending at the 8 px blur's edge. */
+  sceGuDisable(GU_BLEND);
+  sceGuDisable(GU_TEXTURE_2D);
+  sceGuDrawBufferList(GU_PSM_8888, (void *)(uintptr_t)kVramGlow4, kGlowS4);
+  GeDraw(kVtColor, 2, &cv[kCvFar]);
+  sceGuEnable(GU_TEXTURE_2D);
+  sceGuTexImage(0, kGlowW3, kGlowW3, kGlowS3, g_vram_u + kVramGlow3);
+  sceGuTexFlush();
+  sceGuTexSync();  /* the eighth-resolution target has been rendered by the GE */
+  sceGuEnable(GU_BLEND);
+  ComposeGlowTaps(v4, kGlowW4, nr4, kGlowW3, SM_PSP_GE_GLOW_FAR_TAP);
+#endif
+
   /* back to the frame buffer for the composition, which sets everything else itself */
   sceGuDisable(GU_BLEND);
   sceGuDisable(GU_TEXTURE_2D);
   sceGuDrawBufferList(GU_PSM_5650, (void *)(uintptr_t)g_draw_off, 512);
-  sceGuTexSync();  /* the eighth-resolution target has been rendered by the GE */
+  sceGuTexSync();  /* the eighth- (and sixteenth-) resolution target has been rendered by the GE */
 
   /* the two quad sets of ComposeGlowAdd: the blur (8x), then the half-resolution image itself (3.75x, hugging the shape) */
   const int nbl = ComposeQuadStrips(vc, 0.5f / 8.0f, 0.5f / 8.0f, 255.5f / 8.0f, ((float)(kSrcRows - srow0) - 0.5f) / 8.0f, kCompX, kCompY,
@@ -8404,6 +8509,10 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
       ComposeQuadStrips(vc + (2 + q) * nbl, 0.5f / 8.0f + du[q], 0.5f / 8.0f + dv[q], 255.5f / 8.0f + du[q],
                         ((float)(kSrcRows - srow0) - 0.5f) / 8.0f + dv[q], kCompX, kCompY, kCompW, kCompH);
   }
+#endif
+#if SM_PSP_GE_GLOW_FAR > 0
+  ComposeQuadStrips(vc + (6 + kTrailN) * nbl, 0.5f / 16.0f, 0.5f / 16.0f, 255.5f / 16.0f, ((float)(kSrcRows - srow0) - 0.5f) / 16.0f, kCompX, kCompY,
+                    kCompW, kCompH);  /* the far skirt: after the trail's slots */
 #endif
   GlowEngineTrail();
   if (g_glow_trail) {  /* the engines' trail: the blur again at kTrailN displacements along it */
@@ -8460,10 +8569,10 @@ static void ComposeGlowAdd(const ComposeSrc *s, int srow0) {
     return;
   const int nbl = 2 * COMPOSE_STRIPS(kCompW);
   const int sh = kSrcRows - srow0;
-  int sx0 = kCompX + ((g_glow_ux0 - kGlowMargin) * kCompW) / kGameWidth;
-  int sx1 = kCompX + ((g_glow_ux1 + kGlowMargin) * kCompW + kGameWidth - 1) / kGameWidth;
-  int sy0 = kCompY + ((g_glow_uy0 - kGlowMargin - srow0) * kCompH) / sh;
-  int sy1 = kCompY + (((g_glow_uy1 + kGlowMargin - srow0) * kCompH + sh - 1) / sh);
+  int sx0 = kCompX + ((g_glow_ux0 - kGlowAddMargin) * kCompW) / kGameWidth;
+  int sx1 = kCompX + ((g_glow_ux1 + kGlowAddMargin) * kCompW + kGameWidth - 1) / kGameWidth;
+  int sy0 = kCompY + ((g_glow_uy0 - kGlowAddMargin - srow0) * kCompH) / sh;
+  int sy1 = kCompY + (((g_glow_uy1 + kGlowAddMargin - srow0) * kCompH + sh - 1) / sh);
   sx0 = sx0 < kCompX ? kCompX : sx0;
   sy0 = sy0 < kCompY ? kCompY : sy0;
   sx1 = sx1 > kCompX + kCompW ? kCompX + kCompW : sx1;
@@ -8483,6 +8592,17 @@ static void ComposeGlowAdd(const ComposeSrc *s, int srow0) {
   GlowLightBegin();
 #if SM_PSP_GE_GLOW_DITHER
   GeDitherOn();  /* off by default: the dither shows as a box over the whole padded rectangle */
+#endif
+#if SM_PSP_GE_GLOW_FAR > 0
+  if (g_glow_att) {  /* the far skirt first (any order: the adds are screen blends); texture clamp, its last texel row / column is the edge */
+    sceGuTexWrap(GU_CLAMP, GU_CLAMP);
+    sceGuTexImage(0, kGlowW4, kGlowW4, kGlowS4, g_vram_u + kVramGlow4);
+    sceGuTexFlush();
+    GlowLightWeight(GlowFadeAtt((uint32_t)SM_PSP_GE_GLOW_FAR * 255u / 100u, g_glow_att));
+    GeDraw(kVtTile, nbl, g_glow_vc + (6 + kTrailN) * nbl);
+    sceGuTexImage(0, kGlowW3, kGlowW3, kGlowS3, g_vram_u + kVramGlow3);
+    sceGuTexFlush();
+  }
 #endif
   if (g_glow_att) {  /* the wide glow: nothing of it once the engines' ship is small (g_glow_att 0) */
     GlowLightWeight(GlowFadeAtt(255u, g_glow_att));
@@ -8547,7 +8667,7 @@ static void DsBakeGlow(const ComposeSrc *s, int slot) {
   const int hc = g_glow_clip_add_y - kHudRowsMax < h ? g_glow_clip_add_y - kHudRowsMax : h;  /* a lava room: the rows down to the lava glow band's end */
   if (hc <= 0)
     return;
-  TileVert *v = sceGuGetMemory((int)(2 * 2 * COMPOSE_STRIPS(kGameWidth) * sizeof(TileVert)));
+  TileVert *v = sceGuGetMemory((int)(3 * 2 * COMPOSE_STRIPS(kGameWidth) * sizeof(TileVert)));
   const int n3 = ComposeQuadStrips(v, 0.5f / 8, 0.5f / 8, 255.5f / 8, ((float)h - 0.5f) / 8, 0, 0, kGameWidth, h);
   sceGuDrawBufferList(GU_PSM_5650, (void *)(uintptr_t)(kVramImg0 + slot * kImgBytes), kGameWidth);
   GlowScissor(0, 0, kGameWidth, hc);
@@ -8567,6 +8687,17 @@ static void DsBakeGlow(const ComposeSrc *s, int slot) {
   sceGuTexFlush();
   GlowLightWeight(GlowHoldW((uint32_t)(SM_PSP_GE_GLOW_CORE * 255 / 100)));
   GeDraw(kVtTile, n1, v + n3);
+#endif
+#if SM_PSP_GE_GLOW_FAR > 0
+  {  /* the far skirt, as ComposeGlowAdd adds it */
+    TileVert *vf = v + 2 * (2 * COMPOSE_STRIPS(kGameWidth));
+    const int nf = ComposeQuadStrips(vf, 0.5f / 16, 0.5f / 16, 255.5f / 16, ((float)h - 0.5f) / 16, 0, 0, kGameWidth, h);
+    sceGuTexWrap(GU_CLAMP, GU_CLAMP);
+    sceGuTexImage(0, kGlowW4, kGlowW4, kGlowS4, g_vram_u + kVramGlow4);
+    sceGuTexFlush();
+    GlowLightWeight(GlowHoldW((uint32_t)SM_PSP_GE_GLOW_FAR * 255u / 100u));
+    GeDraw(kVtTile, nf, vf);
+  }
 #endif
   GlowLightEnd();
   sceGuDisable(GU_BLEND);
@@ -9407,19 +9538,20 @@ static uint32_t ComposeBytesBound(uint32_t *mem_out, uint32_t *calls_out) {
 #if SM_PSP_GE_GLOW
   /* GlowPrep already in this list (DsListFits, which runs inside ComposeDraw): it is counted in CurListUsed; only what follows is left */
   const bool glow_built = g_glow_in_list;
-  if (GlowStateOk() || GlowCineBoomOn() || GlowTitleOn()) {  /* ComposeGlowAdd and DsBakeGlow beyond the sum below */
-    mem += GuMem(2 * COMPOSE_STRIPS(kGameWidth) * sizeof(TileVert)) + GuMem(2 * sizeof(ColorVert)) + GuMem(4 * COMPOSE_STRIPS(kGameWidth) * sizeof(TileVert));
-    calls += 84u;
+  if (GlowStateOk() || GlowCineBoomOn() || GlowTitleOn() || GlowCeresElevatorOn()) {
+    mem += GuMem(2 * COMPOSE_STRIPS(kGameWidth) * sizeof(TileVert)) + GuMem(2 * sizeof(ColorVert)) + GuMem(6 * COMPOSE_STRIPS(kGameWidth) * sizeof(TileVert));
+    calls += 100u;  /* 84 + the far skirt's draws in ComposeGlowAdd and DsBakeGlow */
   }
-  if (!glow_built && (GlowStateOk() || GlowCineBoomOn() || GlowTitleOn())) {  /* worst case of GlowPrep + ComposeGlowAdd: the box list is only known inside ComposeDraw */
-    mem += GuMem((uint32_t)(kGlowMaxBoxes * 2 * COMPOSE_STRIPS(kGameWidth) + 2 * COMPOSE_STRIPS(kGlowW1) + 4 * 2 * COMPOSE_STRIPS(kGlowW2) +
-                            4 * 2 * COMPOSE_STRIPS(kGlowW3) + 4 * kComposeStrips + 4 + 8 * kComposeStrips + 2 * kTrailN * kComposeStrips) * sizeof(TileVert)) + GuMem((8 + 4 * kGlowMaxBoxes) * sizeof(ColorVert));
+  if (!glow_built && (GlowStateOk() || GlowCineBoomOn() || GlowTitleOn() || GlowCeresElevatorOn())) { 
+    mem += GuMem((uint32_t)(kGlowMaxBoxes * 2 * COMPOSE_STRIPS(kGameWidth) + 4 * 2 * COMPOSE_STRIPS(kGlowW1) + 4 * 2 * COMPOSE_STRIPS(kGlowW2) +
+                            4 * 2 * COMPOSE_STRIPS(kGlowW3) + 4 * 2 * COMPOSE_STRIPS(kGlowW4) + 4 * kComposeStrips + 4 + 8 * kComposeStrips + 2 * kTrailN * kComposeStrips +
+                            2 * kComposeStrips) * sizeof(TileVert)) + GuMem((10 + 4 * kGlowMaxBoxes) * sizeof(ColorVert));
     calls += kGlowCalls + 6u * kGlowMaxBoxes + 8u + 2u * kTrailN + 5u;
 /* + a blend function and a draw per box's class quad; + the lightning's four halo draws, a wrap, a blend function; + the engines' trail: a blend function and a draw per quad, a wrap, and two more blur draws */
 #if SM_PSP_GE_GLOW_SRC & 1
     calls += 6u * (uint32_t)(g_nobjrec + g_nsobjrec) + 2u;  /* GlowDrawSprites: per sprite clut mode, clut load, texture mode, texture image, draw; + the subscreen's depth function twice */
 #endif
-    const uint32_t nlt = GlowStateOk() ? GlowLightsBound() : 0u;
+    const uint32_t nlt = (GlowStateOk() || GlowCeresElevatorOn()) ? GlowLightsBound() : 0u;
     {  /* the lights: layers 1 and 2 and the sprites in each box */
       const uint32_t per = 2u + 6u * (uint32_t)g_nobjseg + 6u * (GlowBgDraws(0) + GlowBgDraws(1));  /* 2: the box's scissor */
       calls += nlt * per;
