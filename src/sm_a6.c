@@ -5,6 +5,7 @@
 #include "funcs.h"
 #include "enemy_types.h"
 #include "src/psp/psp_renderer.h"
+#include "psp/psp_log.h"
 
 #define g_byte_A6E269 ((uint8*)RomFixedPtr(0xa6e269))
 #define g_word_A6E2AA ((unaligned_uint16*)RomFixedPtr(0xa6e2aa))
@@ -4913,6 +4914,19 @@ bool PspGlow_CeresDoorHotOn(void) {
   }
   return false;
 }
+
+#if SM_PSP_LOG
+void PspGlow_CeresDoorLog(void) {
+  const int n = num_enemies_in_room < 32 ? num_enemies_in_room : 32;
+  for (int i = 0; i < n; i++) {
+    const Enemy_CeresDoor *E = Get_CeresDoor((uint16)(i * 0x40));
+    if (E->base.enemy_ptr != 0xE23F)
+      continue;
+    PspLog("glow: ceres door %d par=%u fn=%04x props=%04x x=%d y=%d", i, (unsigned)E->cdr_parameter_1, (unsigned)E->cdr_var_A, (unsigned)E->base.properties,
+           (int)E->base.x_pos, (int)E->base.y_pos);
+  }
+}
+#endif
 
 void Zebetites_Init(void) {  // 0xA6FB72
   Enemy_Zebetites *E = Get_Zebetites(cur_enemy_index);

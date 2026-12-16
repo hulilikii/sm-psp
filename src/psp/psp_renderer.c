@@ -7146,6 +7146,27 @@ static void GlowDrawSprites(const ObjRec *recs, int nrec, const BgVert *base, in
 }
 
 #if SM_PSP_LOG
+/* Ceres elevator shaft probe (room $DF45, every 16th frame, 96 lines): what the glow sees of the pad, the platform and the door. */
+static void GlowCeresProbe(bool ge_scene, bool any) {
+  static unsigned nlog;
+  if (GameRam16(0x79B) != 0xDF45u || nlog >= 96u || (g_frame & 15u) != 0u)
+    return;
+  nlog++;
+  int pad = 0;
+  for (int i = 0; i < g_glow_obj_n && i < 128; i++) {
+    const unsigned t = g_spr[i].attr & 0x1ffu, p = (g_spr[i].attr >> 9) & 7u;
+    pad += p == 5u && t >= 0x06Cu && t <= 0x06Eu;
+  }
+  PspLog("glow: ceres gs=%02x cf=%04x ge=%d ok=%d elev=%d any=%d sy=%04x cs=%04x pad=%d/%d boxes=%d lts=%d rules=%d hit=%d seg=%d/%d f=%u",
+         GameRam16(0x998), GameRam16(0x1F51), (int)ge_scene, (int)GlowStateOk(), (int)GlowCeresElevatorOn(), (int)any, GameRam16(0xAFA), GameRam16(0x93F), pad,
+         g_glow_obj_n, g_glow_nbox, g_glow_nlt, g_glow_nrule, g_glow_nhit, g_nobjseg, g_nobjrec, (unsigned)g_frame);
+  PspLog("glow: ceres obj5[1..4]=%04x %04x %04x %04x bg[29..2E]=%04x %04x %04x %04x %04x %04x bg[52..54]=%04x %04x %04x",
+         GameRam16(0xC000 + 2 * 209), GameRam16(0xC000 + 2 * 210), GameRam16(0xC000 + 2 * 211), GameRam16(0xC000 + 2 * 212),
+         GameRam16(0xC000 + 2 * 0x29), GameRam16(0xC000 + 2 * 0x2A), GameRam16(0xC000 + 2 * 0x2B), GameRam16(0xC000 + 2 * 0x2C),
+         GameRam16(0xC000 + 2 * 0x2D), GameRam16(0xC000 + 2 * 0x2E), GameRam16(0xC000 + 2 * 0x52), GameRam16(0xC000 + 2 * 0x53), GameRam16(0xC000 + 2 * 0x54));
+  PspGlow_CeresDoorLog();
+}
+
 /* Why a frame has (or has no) glow, once per change of room / emitter set (first 64 lines): lets a room that should glow and does not
  * (Maridia) be told apart: state or start-up (why = 0), no emitter found (1), or emitters present (2). */
 static void GlowLog(int why, int srow0) {
@@ -8123,7 +8144,11 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
     }
   }
 #endif
-  if (!GlowCollect(srow0, ge_scene && !g_glow_geom_lost))
+  const bool glow_any = GlowCollect(srow0, ge_scene && !g_glow_geom_lost);
+#if SM_PSP_LOG
+  GlowCeresProbe(ge_scene, glow_any);
+#endif
+  if (!glow_any)
     return false;
   const int nr = (kSrcRows - srow0) / 2;  /* half-resolution rows covering the source rows the picture shows */
   const int nr2 = (nr + 1) / 2;           /* quarter-resolution rows */
