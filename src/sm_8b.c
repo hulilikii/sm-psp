@@ -32,6 +32,34 @@ static void TitleMosaicInTick(void) {
 // PSP: the intro plays on a fresh boot only. Every other way to the title screen skips it and mosaics in like the menus.
 static bool g_psp_title_skip_intro, g_psp_title_fade;
 
+// PSP: holding Circle for five seconds skips the new-game intro when starting in an empty slot and another valid save exists.
+static uint16 g_psp_intro_skip_hold_frames;
+
+static bool PspIntroSkipHoldComplete(void) {
+  uint16 slot_bit;
+
+  if (game_state != kGameState_30_IntroCinematic ||
+      loading_game_state != kLoadingGameState_0_Intro ||
+      selected_save_slot >= 3 ||
+      (joypad1_lastkeys & kButton_A) == 0) {
+    g_psp_intro_skip_hold_frames = 0;
+    return false;
+  }
+
+  slot_bit = (uint16)(1u << selected_save_slot);
+  // Do not skip from an occupied slot, and require another valid slot.
+  if ((nonempty_save_slots & slot_bit) != 0 ||
+      (nonempty_save_slots & (uint16)~slot_bit) == 0) {
+    g_psp_intro_skip_hold_frames = 0;
+    return false;
+  }
+
+  if (g_psp_intro_skip_hold_frames < 300)
+    ++g_psp_intro_skip_hold_frames;
+
+  return g_psp_intro_skip_hold_frames >= 300;
+}
+
 void PspTitleSkipIntro(void) {
   g_psp_title_skip_intro = true;  // taken by the next CinematicFunctionOpening
 }
@@ -93,6 +121,7 @@ void CinematicFunction_F0B8(uint16 j);
 void CinematicFunction_Intro_Func189b(uint16 k);
 void CinematicFunction_Intro_Func210_EndingSamusFall(uint16 k);
 void CinematicFunction_Intro_Func216(void);
+void CinematicFunction_Intro_Func73(void);
 
 void SetupPpuForTitleSequence(void) {  // 0x8B8000
   WriteReg(INIDISP, 0x80);
@@ -2124,6 +2153,19 @@ uint16 CinematicSetPal4(uint16 k, uint16 j) {  // 0x8BA2A6
 }
 
 CoroutineRet GameState_37_CeresGoesBoomWithSamus_(void) {  // 0x8BA35B
+  if (PspIntroSkipHoldComplete()) {
+    g_psp_intro_skip_hold_frames = 0;
+
+    // Match the normal intro cleanup before creating the Ceres save.
+    RevertButtonConfig();
+    samus_max_missiles = 0;
+    samus_missiles = 0;
+
+    // Reuse the original Ceres handoff and save-slot handling.
+    CinematicFunction_Intro_Func73();
+    return kCoroutineNone;
+  }
+
   CallCinematicFunction(cinematic_function | 0x8B0000);
   if ((cinematic_var11 & 0x8000) == 0)
     ++cinematic_var11;
