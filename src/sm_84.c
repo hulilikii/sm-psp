@@ -442,7 +442,8 @@ int PspGlow_ListM7Masks(PspGlowM7Mask *out, int max) {
 #define GLOW_ENEMY_SPRITE(fn, span, cols, cls)
 #define GLOW_SPRITE_IF(fn, pal, lo, hi, cols, cls)
 #define GLOW_M7_RECT_COLOURS(room, rx0, ry0, rx1, ry1, clo, chi, m) \
-  if (n < max && irq_enable_mode7 && room_ptr == (room) && PspGlow_M7Screen(&out[n].box, (rx0), (ry0), (rx1), (ry1))) { \
+  if (n < max && irq_enable_mode7 && room_ptr == (room) && ((m) != PSP_GLOW_CERES_DOOR_MELT || PspGlow_CeresDoorMeltOn()) && \
+      PspGlow_M7Screen(&out[n].box, (rx0), (ry0), (rx1), (ry1))) { \
     out[n].px0 = (int16_t)(rx0); \
     out[n].py0 = (int16_t)(ry0); \
     out[n].px1 = (int16_t)(rx1); \

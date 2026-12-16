@@ -6398,7 +6398,7 @@ static uint8_t g_glow_ring_pct, g_glow_ring_reach;  /* the lightning's outer rin
 /* Title tube light: at 1:1 it covers a small fraction of its zoomed-in area, so its blur is too faint to see. Extra blur added at 1:1,
  * percent (0..200: at most two more draws, within the lightning halo's list budget, which the title never uses). */
 #ifndef SM_PSP_GE_GLOW_TITLE_REST
-#define SM_PSP_GE_GLOW_TITLE_REST 150
+#define SM_PSP_GE_GLOW_TITLE_REST 75
 #endif
 #if SM_PSP_GE_GLOW_TITLE_REST < 0 || SM_PSP_GE_GLOW_TITLE_REST > 200
 #error "SM_PSP_GE_GLOW_TITLE_REST must be 0..200"

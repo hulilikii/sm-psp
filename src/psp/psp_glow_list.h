@@ -284,6 +284,11 @@ GLOW_M7_RECT(0xDF45, 112, 96, 144, 104, PSP_GLOW_CERES_PAD_REST)
 // Only the beacon's own pixels: the plane rectangle (112,120)-(144,128), 4 x 1 tiles below the platform, and the colours $29..$2E in it. The
 // rectangle is the beacon's place in the plane, not measured here: the renderer logs the pixels it finds ("glow: m7 mask ... hits=").
 GLOW_M7_RECT_COLOURS(0xDF45, 112, 120, 144, 128, 0x29, 0x2E, PSP_GLOW_CERES_BEACON)
+// The melted door of the escape (the door enemy at room (232, 631)): once CeresDoor_Func_6's explosions end it is Func_7, whose beacon animation ($A6:F850,
+// BG palette 2 colours 9..Eh = CGRAM $29..$2E, the live log shows these entries pulsing and BG palette 5 colours 2..4 constant) is the pulse of the hot spot.
+// Only while the door is in Func_7 (PspGlow_CeresDoorMeltOn, sm_84.c). The plane rectangle is the door's place, assuming plane pixels = room pixels as for the
+// platform (the platform's rectangle above matches the room's); the renderer logs the pixels it finds ("glow: m7 mask ... hits="). Kept under 64 pixels a side.
+GLOW_M7_RECT_COLOURS(0xDF45, 216, 612, 248, 652, 0x29, 0x2E, PSP_GLOW_CERES_DOOR_MELT)
 
 // Enemy species that glow (formerly psp_glow_enemies.h). Same syntax as the GLOW_ENEMY_SPRITE entries above.
 // span 0 = all of the enemy's own tiles. cols: bit n = OBJ palette colour n (0xFFFE = the whole sprite). Parts that are lights (eyes, small hot
