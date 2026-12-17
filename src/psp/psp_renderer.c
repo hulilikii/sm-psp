@@ -3560,7 +3560,7 @@ static void ObjLimitRows(int r0, int r1, const uint8_t *cs, const uint16_t *ct) 
  * nothing (TmrFinish): unless the whole timer can be drawn separately with the same result, it stays in the scene as before. Its tiles
  * are listed instead (g_tmr_q); ComposeDraw draws them once, over the slide and its effects, at their own screen position. */
 #if SM_PSP_DOOR_SNAP
-enum { kTmrMaxQuads = 32, kTmrCalls = 24 };  /* DrawTimerOverlay makes 22 libgu calls */
+enum { kTmrMaxQuads = 32, kTmrCalls = 26, kTmrClutBytes = 16 * 4 + 12 };  /* DrawTimerOverlay makes 24 libgu calls; 12: CLUT alignment */
 typedef struct TmrOam { uint16_t w0, w1; uint8_t on; } TmrOam;
 typedef struct TmrQuad { int16_t x, y; uint16_t pt; uint8_t flip; } TmrQuad;  /* x, y: scene pixels of the 8x8 tile; flip: 1 horizontal, 2 vertical */
 static TmrOam g_tmr_oam[128];
@@ -9082,11 +9082,12 @@ static void DsEffects(const ComposeSrc *s, int srow0) {
 #if SM_PSP_DOOR_SNAP
 /* The escape timer over the slide (see TmrFinish): its tiles, held out of the scene on this frame, drawn once at their own screen place.
  * Each 8x8 tile is a quad of the composition's scale (the position rounding of the button overlays) sampled with the same bilinear
- * filter as the picture, from the tile's own texels only (centres 0.5..7.5: no neighbouring atlas tile is ever read). The atlas CLUT has
- * colour 0 = (0, 0, 0, alpha 0) and opaque colours with alpha 255, so the filtered texel is already premultiplied: the blend
+ * filter as the picture, from the tile's own texels only (centres 0.5..7.5: no neighbouring atlas tile is ever read). The shared OBJ CLUT
+ * keeps CGRAM's RGB in colour 0 (alpha 0 only), so this draw loads a private copy with colour 0 = (0, 0, 0, alpha 0). With opaque colours
+ * at alpha 255 the filtered texel is then premultiplied: the blend
  * dst = src + dst * (1 - src alpha) gives a correct coverage at the edges (a close match of the picture's own scaling, not bit-identical).
  * Brightness is the scene's own (the same on every covered row, checked by TmrFinish), applied as a colour modulation. Clipped to the gameplay rectangle by the
- * scissor. One CLUT load, one texture bind and one draw: kTmrCalls and GuMem(nq * 2 TileVert) in ComposeBytesBound. One call per
+ * scissor. One CLUT load, one texture bind and one draw: kTmrCalls, GuMem(nq * 2 TileVert) and GuMem(kTmrClutBytes) in ComposeBytesBound. One call per
  * composition (g_tmr_nq is reset by every scene build and by software frames, never by this). All state it touches is restored for what follows (the composition source is bound again). */
 static inline int TmrFloorDiv(int a, int b) {
   return a >= 0 ? a / b : -((-a + b - 1) / b);
@@ -9118,6 +9119,11 @@ static void DrawTimerOverlay(const ComposeSrc *s, int srow0) {
   }
   if (nv == 0)
     return;
+  /* in the display list: lives as long as the GE may read it, and is mapped uncached (no writeback). CLUT loads need 16 bytes. */
+  uint32_t *clut = (uint32_t *)(((uintptr_t)sceGuGetMemory(kTmrClutBytes) + 15u) & ~(uintptr_t)15u);
+  clut[0] = 0;
+  for (int i = 1; i < 16; i++)
+    clut[i] = g_clutobj[kClutBright][g_tmr_pal][i];
   sceGuEnable(GU_SCISSOR_TEST);
   sceGuEnable(GU_TEXTURE_2D);
   sceGuDisable(GU_ALPHA_TEST);
@@ -9131,7 +9137,7 @@ static void DrawTimerOverlay(const ComposeSrc *s, int srow0) {
   sceGuColor(0xff000000u | (uint32_t)(br * 17) * 0x010101u);
   sceGuTexFilter(GU_LINEAR, GU_LINEAR);
   sceGuClutMode(GU_PSM_8888, 0, 0x0f, 0);
-  sceGuClutLoad(2, g_clutobj[kClutBright][g_tmr_pal]);
+  sceGuClutLoad(2, clut);
   sceGuTexMode(GU_PSM_T4, 0, 0, SWZ_FLAG(SM_PSP_SWZ_BG));
   sceGuTexImage(0, 256, 512, 256, g_atlas4);
   sceGuTexFlush();
@@ -9819,7 +9825,7 @@ static uint32_t ComposeBytesBound(uint32_t *mem_out, uint32_t *calls_out) {
   mem += kDsMaxMem;
   calls += kDsMaxCalls;
   if (g_tmr_nq > 0) {  /* DrawTimerOverlay */
-    mem += GuMem((uint32_t)g_tmr_nq * 2u * sizeof(TileVert));
+    mem += GuMem((uint32_t)g_tmr_nq * 2u * sizeof(TileVert)) + GuMem(kTmrClutBytes);
     calls += kTmrCalls;
   }
 #endif
