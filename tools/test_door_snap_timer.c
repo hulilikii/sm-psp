@@ -9,6 +9,7 @@ typedef struct Sprite { int16_t x; uint8_t y, size; uint16_t attr; } Sprite;
 typedef struct LineSnap { uint8_t forced, brightness, mathmask, objon, subobj, owm; } LineSnap;
 enum { kDsIdle, kDsArmed, kDsHaveA, kDsWaitB, kDsPlay };
 static int g_ds_state = kDsArmed;
+static uint8_t g_ds_frames;
 static Sprite g_spr[128];
 static LineSnap g_lines[256];
 static uint8_t g_ram[0x20000];
@@ -78,6 +79,32 @@ int main(void) {
   Setup(17); g_tmr_hold = false; TmrFinish(0, 224, cs, ct); None("no slide");
   Setup(0); TmrFinish(0, 224, cs, ct); None("no timer");
   CHECK(g_logs == 7);  /* each reason is logged once */
+
+  /* held frames: HELD_FRAME's ClearUnusedOam hides the whole OAM, so the tiles come from the last frame with the game's own OAM */
+  g_ds_state = kDsArmed; g_ds_frames = 0;
+  Setup(17); TmrBeginFrame(); CHECK(g_tmr_fresh && g_tmr_hold);
+  TmrFinish(0, 224, cs, ct); CHECK(g_tmr_nq == 17 && g_tmr_keep && g_tmr_cn == 17);
+  g_ds_state = kDsWaitB; g_ds_frames = 0;  /* the frame that loaded the new room: fresh again */
+  Setup(17); TmrBeginFrame(); CHECK(g_tmr_fresh && !g_tmr_keep);
+  TmrFinish(0, 224, cs, ct); CHECK(g_tmr_keep && g_tmr_cn == 17);
+  g_ds_state = kDsPlay; g_ds_frames = 0;  /* a held frame: no timer in the OAM */
+  Setup(0); TmrBeginFrame(); CHECK(!g_tmr_fresh && g_tmr_hold && g_tmr_nq == 0);
+  TmrFinish(0, 224, cs, ct); TmrHeldRestore();
+  CHECK(g_tmr_nq == 17 && g_tmr_pal == 5 && g_tmr_bright == 15 && g_tmr_q[0].x == 8 && g_tmr_q[1].y == 56);
+  Setup(0); TmrBeginFrame(); g_empty_pt = 0x2F3; TmrHeldRestore(); CHECK(g_tmr_nq == 16); g_empty_pt = -1;  /* a tile that is empty now is not drawn */
+  g_ds_state = kDsWaitB; g_ds_frames = 3;  /* a retry frame of the wait is held too */
+  Setup(0); TmrBeginFrame(); CHECK(!g_tmr_fresh); TmrHeldRestore(); CHECK(g_tmr_nq == 17);
+  /* a slide without a timer keeps nothing of an earlier one */
+  g_ds_state = kDsArmed; g_ds_frames = 0;
+  Setup(0); TmrBeginFrame(); TmrFinish(0, 224, cs, ct); CHECK(!g_tmr_keep);
+  g_ds_state = kDsPlay;
+  Setup(0); TmrBeginFrame(); TmrHeldRestore(); CHECK(g_tmr_nq == 0);
+  /* the same when the fresh frame could not separate it (guard fails): the timer stays in the scene, so held frames draw nothing */
+  g_ds_state = kDsArmed;
+  Setup(17); g_lines[50].owm = 1; TmrBeginFrame(); TmrFinish(0, 224, cs, ct); CHECK(!g_tmr_keep && g_tmr_nq == 0);
+  g_ds_state = kDsPlay; Setup(0); TmrBeginFrame(); TmrHeldRestore(); CHECK(g_tmr_nq == 0);
+  g_ds_state = kDsIdle; Setup(17); TmrBeginFrame(); CHECK(!g_tmr_hold);
+  g_ds_state = kDsHaveA; Setup(17); TmrBeginFrame(); CHECK(!g_tmr_hold);
 
   /* the notes: index and words, ended by the next OAM rebuild */
   memset(g_ram, 0, sizeof(g_ram));

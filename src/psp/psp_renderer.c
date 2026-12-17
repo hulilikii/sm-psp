@@ -3551,8 +3551,9 @@ static void ObjLimitRows(int r0, int r1, const uint8_t *cs, const uint16_t *ct) 
 /* ---- Escape timer above the door slide (SM_PSP_DOOR_SNAP) ----------------------------------------------------------------
  * The timer is OAM sprites (sm_80.c DrawTimer), so the scene, and with it both snapshots, would carry it and slide it with the room.
  * DrawTimer reports the OAM entries it has just written (PspRenderer_DoorSnapTimerOam). A note lives from there to the next rebuild of
- * the OAM (ClearOamExt -> PspRenderer_DoorSnapOamRebuilt): the held frames of a slide keep the OAM, so they keep the notes; a frame
- * that rebuilds the OAM without drawing the timer ends them. PrepareObj also compares the index and both OAM words with the note.
+ * the OAM (ClearOamExt -> PspRenderer_DoorSnapOamRebuilt): a frame that rebuilds the OAM without drawing the timer ends them. PrepareObj
+ * also compares the index and both OAM words with the note. The OAM of the slide's held frames is cleared by the game's frame epilogue,
+ * so those frames reuse the tiles of the last frame with a valid OAM (TmrBeginFrame).
  * On a frame that builds for a door slide (Armed: the old room's snapshot frame, WaitB / Play: the new room's and the held frames) the
  * timer sprites stay in g_spr, so the SNES limits (32 sprites, 34 slivers a row), the precedence and the glow indices are exactly what
  * they were; they are only flagged (g_spr_tmr) and BuildObjGeom / ObjCountQuads emit no geometry for them. The flagging is all or
@@ -3571,6 +3572,11 @@ static int g_tmr_nq;      /* tiles held out of this frame's scene (0 unless the 
 static uint8_t g_tmr_pal;  /* their OBJ palette: one for all */
 static uint8_t g_tmr_bright;  /* the brightness (1..15) of every row they cover */
 static bool g_tmr_hold;    /* this frame's scene is built without the timer, if it can be */
+static bool g_tmr_fresh;   /* this frame's OAM is the game's own (see TmrBeginFrame) */
+static bool g_tmr_keep;    /* g_tmr_c* hold the tiles of this slide's last fresh frame */
+static TmrQuad g_tmr_cq[kTmrMaxQuads];
+static int g_tmr_cn;
+static uint8_t g_tmr_cpal, g_tmr_cbright;
 
 static inline bool TmrSplitOn(void) {
   return g_ds_state == kDsArmed || g_ds_state == kDsWaitB || g_ds_state == kDsPlay;
@@ -3579,6 +3585,30 @@ static inline bool TmrSplitOn(void) {
 static inline bool TmrTagged(int i, uint16_t w0, uint16_t w1) {
   const TmrOam *t = &g_tmr_oam[i & 127];
   return t->on && t->w0 == w0 && t->w1 == w1;
+}
+
+/* The slide's held frames (the ones after the frame that loaded the new room) do not run the game's logic, but they do run its frame
+ * epilogue: ClearUnusedOam hides every OAM entry (y = 0xF0, oam_next_ptr is 0 there), so the OAM of a held frame has no timer in it and the
+ * notes cannot match. The tiles are therefore taken on the last frame whose OAM is the game's own, the Armed frame and the first WaitB
+ * frame (g_ds_frames == 0: DoorSnapBegin has just run), and the held frames draw that list: the room, the palette and the registers do not
+ * change while the game is held, so the atlas tiles (re-checked below) and the CLUT are the same. */
+static void TmrBeginFrame(void) {
+  g_tmr_nq = 0;
+  g_tmr_hold = TmrSplitOn();
+  g_tmr_fresh = g_ds_state == kDsArmed || (g_ds_state == kDsWaitB && g_ds_frames == 0);
+  if (g_tmr_fresh)
+    g_tmr_keep = false;  /* a new slide's first frames: nothing of the previous one is kept (TmrFinish keeps this one's) */
+}
+
+/* After the sprite pass (and its decoding), before the list opens: a held frame draws the kept tiles. */
+static void TmrHeldRestore(void) {
+  if (!g_tmr_hold || g_tmr_fresh || !g_tmr_keep || g_tmr_nq > 0)
+    return;
+  for (int i = 0; i < g_tmr_cn; i++)
+    if (!EnsureTile(true, g_tmr_cq[i].pt))  /* still decoded in the atlas; a tile that is empty now is not drawn */
+      g_tmr_q[g_tmr_nq++] = g_tmr_cq[i];
+  g_tmr_pal = g_tmr_cpal;
+  g_tmr_bright = g_tmr_cbright;
 }
 
 static void TmrFallback(int why) {
@@ -3648,6 +3678,13 @@ static void TmrFinish(int o0, int o1, const uint8_t *cs, const uint16_t *ct) {
   }
   g_tmr_pal = (uint8_t)pal;
   g_tmr_bright = (uint8_t)bright;
+  if (g_tmr_fresh) {  /* the held frames of this slide draw these */
+    memcpy(g_tmr_cq, g_tmr_q, (size_t)g_tmr_nq * sizeof(g_tmr_q[0]));
+    g_tmr_cn = g_tmr_nq;
+    g_tmr_cpal = g_tmr_pal;
+    g_tmr_cbright = g_tmr_bright;
+    g_tmr_keep = true;
+  }
 }
 
 /* GeVerify: the scene lacks the timer on purpose while the software image has it. */
@@ -6412,10 +6449,10 @@ enum { kGlowMaxBoxes = 32, kGlowDoorMax = 8, kGlowMargin = 24, kGlowCalls = 344,
 #define SM_PSP_GE_GLOW_MAXPASS 1 /* 1: the half-resolution pass keeps the brightest of each 2x2 emitter pixels, not their average (a 1-2 px beam kept 25-50% of its level) */
 #endif
 #ifndef SM_PSP_GE_GLOW_FAR
-#define SM_PSP_GE_GLOW_FAR 100 /* percent weight of the normalized far-skirt average; 0: off */
+#define SM_PSP_GE_GLOW_FAR 50 /* percent weight of the normalized far-skirt average; 0: off */
 #endif
 #ifndef SM_PSP_GE_GLOW_FAR_TAP
-#define SM_PSP_GE_GLOW_FAR_TAP 0x40 /* each of four taps; 0x40 makes their additive sum a normalized average */
+#define SM_PSP_GE_GLOW_FAR_TAP 0x80 /* each of four taps; 0x40 makes their additive sum a normalized average */
 #endif
 #if SM_PSP_GE_GLOW_FAR < 0 || SM_PSP_GE_GLOW_FAR > 100 || SM_PSP_GE_GLOW_FAR_TAP < 1 || SM_PSP_GE_GLOW_FAR_TAP > 255
 #error "SM_PSP_GE_GLOW_FAR must be 0..100, SM_PSP_GE_GLOW_FAR_TAP 1..255"
@@ -6523,16 +6560,16 @@ static bool g_glow_additive;  /* a flash (Power Bomb, Ceres explosion, lightning
 #define SM_PSP_GE_GLOW_LIGHTNING_WIDE 34 /* the lightning's own SM_PSP_GE_GLOW_WIDE: the inner ring, four copies of the blur up / down / left / right */
 #endif
 #ifndef SM_PSP_GE_GLOW_LIGHTNING_REACH
-#define SM_PSP_GE_GLOW_LIGHTNING_REACH 5 /* the inner ring's offset, quarter texels: 5 = 10 picture pixels */
+#define SM_PSP_GE_GLOW_LIGHTNING_REACH 8 /* the inner ring's offset, quarter texels: 5 = 10 picture pixels */
 #endif
 /* The lightning's outer ring: four more copies of the blur on the diagonals, each offset this far along both axes, weighing less than the inner ring.
  * One ring at one distance ended the flash's reach in a hard step; two rings at two distances (and in eight directions) taper it. Together the
  * rings weigh about what the single ring did (4 x 60 percent), so the lit area keeps its brightness and only its edge is softer. 0 = no outer ring. */
 #ifndef SM_PSP_GE_GLOW_LIGHTNING_OUTER
-#define SM_PSP_GE_GLOW_LIGHTNING_OUTER 32 /* its weight, percent of the blur */
+#define SM_PSP_GE_GLOW_LIGHTNING_OUTER 100 /* its weight, percent of the blur */
 #endif
 #ifndef SM_PSP_GE_GLOW_LIGHTNING_OUTER_REACH
-#define SM_PSP_GE_GLOW_LIGHTNING_OUTER_REACH 8 /* its offset along each axis, quarter texels: 8 = 16 picture pixels (22 on the diagonal) */
+#define SM_PSP_GE_GLOW_LIGHTNING_OUTER_REACH 16 /* its offset along each axis, quarter texels: 8 = 16 picture pixels (22 on the diagonal) */
 #endif
 #if SM_PSP_GE_GLOW_LIGHTNING_OUTER < 0 || SM_PSP_GE_GLOW_LIGHTNING_OUTER > 100
 #error "SM_PSP_GE_GLOW_LIGHTNING_OUTER must be 0..100"
@@ -6551,7 +6588,7 @@ static uint8_t g_glow_ring_pct, g_glow_ring_reach;  /* the lightning's outer rin
 /* Title tube light: at 1:1 it covers a small fraction of its zoomed-in area, so its blur is too faint to see. Extra blur added at 1:1,
  * percent (0..200: at most two more draws, within the lightning halo's list budget, which the title never uses). */
 #ifndef SM_PSP_GE_GLOW_TITLE_REST
-#define SM_PSP_GE_GLOW_TITLE_REST 50
+#define SM_PSP_GE_GLOW_TITLE_REST 0
 #endif
 #if SM_PSP_GE_GLOW_TITLE_REST < 0 || SM_PSP_GE_GLOW_TITLE_REST > 200
 #error "SM_PSP_GE_GLOW_TITLE_REST must be 0..200"
@@ -10528,8 +10565,7 @@ static __attribute__((noinline)) bool DrawGeBody(void) {
   g_ovf_rows = 0;
   g_glow_obj_n = 0;
 #if SM_PSP_DOOR_SNAP
-  g_tmr_nq = 0;
-  g_tmr_hold = TmrSplitOn();  /* the door slide's snapshot frames and held frames: the escape timer is not part of the scene */
+  TmrBeginFrame();  /* the door slide's snapshot frames and held frames: the escape timer is not part of the scene */
 #endif
   g_verify_now = false;
   g_bright_rows = 0;
@@ -11054,11 +11090,12 @@ static __attribute__((noinline)) bool DrawGeBody(void) {
       BuildClutObj(obj_bright);
     if (sobj)
       BuildClutObj(15);
-#if SM_PSP_DOOR_SNAP
-    if (g_tmr_nq > 0)
-      BuildClutObj(kClutBright);  /* the timer overlay's CLUT (flushed below with the others) */
-#endif
   }
+#if SM_PSP_DOOR_SNAP
+  TmrHeldRestore();
+  if (g_tmr_nq > 0)
+    BuildClutObj(kClutBright);  /* the timer overlay's CLUT (flushed below with the others) */
+#endif
   {  /* gates 5d/5f: the list must hold every command (and, without the pool, every vertex) of this frame; the pool every big vertex buffer */
     uint32_t vtx = 0;
     uint32_t need = ListBytesNeeded(total, obj_quads, obj_np, blend, tint, sobj, &vtx);

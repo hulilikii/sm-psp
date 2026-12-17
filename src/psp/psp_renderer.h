@@ -147,7 +147,7 @@ bool PspRenderer_DoorSnapHold(void);                                 // once per
 // sm_80.c DrawTimer: it has just written the n OAM entries from first (0..127) of the shadow OAM (the escape timer). While a door slide runs, the
 // renderer keeps exactly these sprites out of the snapshots and draws them above the slide, fixed on the screen. Presentation only.
 void PspRenderer_DoorSnapTimerOam(unsigned first, unsigned n);
-// sm_80.c ClearOamExt: the game starts rebuilding the OAM, so the notes above end here (the held frames of a slide do not rebuild it, they keep them).
+// sm_80.c ClearOamExt: the game starts rebuilding the OAM, so the notes above end here.
 void PspRenderer_DoorSnapOamRebuilt(void);
 
 enum PspButtonIcon {
