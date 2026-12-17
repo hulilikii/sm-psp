@@ -3548,6 +3548,141 @@ static void ObjLimitRows(int r0, int r1, const uint8_t *cs, const uint16_t *ct) 
   }
 }
 
+/* ---- Escape timer above the door slide (SM_PSP_DOOR_SNAP) ----------------------------------------------------------------
+ * The timer is OAM sprites (sm_80.c DrawTimer), so the scene, and with it both snapshots, would carry it and slide it with the room.
+ * DrawTimer reports the OAM entries it has just written (PspRenderer_DoorSnapTimerOam). A note lives from there to the next rebuild of
+ * the OAM (ClearOamExt -> PspRenderer_DoorSnapOamRebuilt): the held frames of a slide keep the OAM, so they keep the notes; a frame
+ * that rebuilds the OAM without drawing the timer ends them. PrepareObj also compares the index and both OAM words with the note.
+ * On a frame that builds for a door slide (Armed: the old room's snapshot frame, WaitB / Play: the new room's and the held frames) the
+ * timer sprites stay in g_spr, so the SNES limits (32 sprites, 34 slivers a row), the precedence and the glow indices are exactly what
+ * they were; they are only flagged (g_spr_tmr) and BuildObjGeom / ObjCountQuads emit no geometry for them. The flagging is all or
+ * nothing (TmrFinish): unless the whole timer can be drawn separately with the same result, it stays in the scene as before. Its tiles
+ * are listed instead (g_tmr_q); ComposeDraw draws them once, over the slide and its effects, at their own screen position. */
+#if SM_PSP_DOOR_SNAP
+enum { kTmrMaxQuads = 32, kTmrCalls = 24 };  /* DrawTimerOverlay makes 22 libgu calls */
+typedef struct TmrOam { uint16_t w0, w1; uint8_t on; } TmrOam;
+typedef struct TmrQuad { int16_t x, y; uint16_t pt; uint8_t flip; } TmrQuad;  /* x, y: scene pixels of the 8x8 tile; flip: 1 horizontal, 2 vertical */
+static TmrOam g_tmr_oam[128];
+static uint8_t g_spr_tmr[128];  /* g_spr[k] is a timer sprite drawn by the overlay */
+static uint8_t g_tmr_cand[128];  /* g_spr indices of the timer sprites found this frame */
+static int g_tmr_ncand;
+static TmrQuad g_tmr_q[kTmrMaxQuads];
+static int g_tmr_nq;      /* tiles held out of this frame's scene (0 unless the frame was built for a door slide and the timer was separated) */
+static uint8_t g_tmr_pal;  /* their OBJ palette: one for all */
+static uint8_t g_tmr_bright;  /* the brightness (1..15) of every row they cover */
+static bool g_tmr_hold;    /* this frame's scene is built without the timer, if it can be */
+
+static inline bool TmrSplitOn(void) {
+  return g_ds_state == kDsArmed || g_ds_state == kDsWaitB || g_ds_state == kDsPlay;
+}
+
+static inline bool TmrTagged(int i, uint16_t w0, uint16_t w1) {
+  const TmrOam *t = &g_tmr_oam[i & 127];
+  return t->on && t->w0 == w0 && t->w1 == w1;
+}
+
+static void TmrFallback(int why) {
+  static const char *const kWhy[] = {"rows outside the drawn range", "sprite wraps at the bottom", "two OBJ palettes", "too many tiles",
+                                      "OBJ not plain on a row (forced blank, off, window, colour math, subscreen)", "brightness varies",
+                                      "sprite limit reached on a row"};
+  static unsigned seen;
+  if (!(seen & (1u << why))) {
+    seen |= 1u << why;
+    PspLog("door snap: escape timer stays in the scene (%s)", kWhy[why]);
+  }
+}
+
+/* Called at the end of PrepareObj's sprite pass. All or nothing: either every timer sprite found is flagged and its tiles listed, or none is
+ * and the frame is exactly the one without this feature. The checks are made from the captured per-line state: on every row a timer sprite
+ * covers, OBJ is drawn on the main screen, not in forced blank, not clipped by the OBJ window, not in colour math and not on the subscreen,
+ * the row's brightness is one value and the row is inside the 32 / 34 limits, so that the overlay (one brightness, no clipping, no math)
+ * draws what the scene would have drawn. Tiles are decoded into the atlas here: the list is not open yet. */
+static void TmrFinish(int o0, int o1, const uint8_t *cs, const uint16_t *ct) {
+  g_tmr_nq = 0;
+  if (!g_tmr_hold || g_tmr_ncand == 0)
+    return;
+  int nq = 0, pal = -1, bright = -1;
+  for (int c = 0; c < g_tmr_ncand; c++) {
+    const Sprite *sp = &g_spr[g_tmr_cand[c]];
+    const int n = sp->size >> 3, p = (sp->attr >> 9) & 7;
+    if (sp->y + sp->size > 256)
+      { TmrFallback(1); return; }
+    if (pal >= 0 && p != pal)
+      { TmrFallback(2); return; }
+    pal = p;
+    nq += n * n;
+    if (nq > kTmrMaxQuads)
+      { TmrFallback(3); return; }
+    for (int r = sp->y; r < sp->y + sp->size; r++) {
+      if (r < o0 || r >= o1)
+        { TmrFallback(0); return; }
+      const LineSnap *ls = &g_lines[r];
+      if (ls->forced || !ls->objon || ls->owm || (ls->mathmask & 0x10) || ls->subobj)
+        { TmrFallback(4); return; }
+      if (bright >= 0 && ls->brightness != bright)
+        { TmrFallback(5); return; }
+      bright = ls->brightness;
+      if (cs[r] > 32 || ct[r] > 34)
+        { TmrFallback(6); return; }
+    }
+  }
+  if (bright <= 0)
+    return;  /* black: nothing to draw, and the scene (which has it) is black as well; leave the frame as it was */
+  for (int c = 0; c < g_tmr_ncand; c++) {
+    const int k = g_tmr_cand[c];
+    const Sprite *sp = &g_spr[k];
+    const int n = sp->size >> 3;
+    const bool hf = (sp->attr & 0x4000) != 0, vf = (sp->attr & 0x8000) != 0;
+    const int adr = (sp->attr & 0x100) ? g_obj_adr2 : g_obj_adr1;
+    for (int tr = 0; tr < n; tr++) {
+      for (int tc = 0; tc < n; tc++) {
+        const int sr = vf ? n - 1 - tr : tr, sc = hf ? n - 1 - tc : tc;  /* the tile choice of WalkSprite */
+        const int used = ((((sp->attr & 0xff) >> 4) + sr) << 4) | (((sp->attr & 0xf) + sc) & 0xf);
+        const int pt = ((adr + used * 16) & 0x7fff) >> 4;
+        if (EnsureTile(true, pt))  /* empty tile */
+          continue;
+        g_tmr_q[g_tmr_nq++] = (TmrQuad){(int16_t)(sp->x + tc * 8), (int16_t)(sp->y + tr * 8), (uint16_t)pt, (uint8_t)((hf ? 1 : 0) | (vf ? 2 : 0))};
+      }
+    }
+    g_spr_tmr[k] = 1;
+  }
+  g_tmr_pal = (uint8_t)pal;
+  g_tmr_bright = (uint8_t)bright;
+}
+
+/* GeVerify: the scene lacks the timer on purpose while the software image has it. */
+static bool TmrMasked(int x, int y) {
+  for (int i = 0; i < g_tmr_nq; i++)
+    if (x >= g_tmr_q[i].x && x < g_tmr_q[i].x + 8 && y >= g_tmr_q[i].y && y < g_tmr_q[i].y + 8)
+      return true;
+  return false;
+}
+#endif
+
+#if SM_PSP_DOOR_SNAP
+#define TMR_HELD(k) (g_spr_tmr[k] != 0)
+#else
+#define TMR_HELD(k) 0
+#endif
+
+void PspRenderer_DoorSnapTimerOam(unsigned first, unsigned n) {
+#if SM_PSP_DOOR_SNAP
+  for (unsigned k = 0; k < n && k < 128u; k++) {
+    const unsigned i = (first + k) & 127u;
+    const uint8_t *o = g_ram + 0x370 + i * 4u;  /* the shadow OAM entry: x, y, tile, attributes (the PPU's two words, little-endian) */
+    g_tmr_oam[i] = (TmrOam){(uint16_t)(o[0] | o[1] << 8), (uint16_t)(o[2] | o[3] << 8), 1};
+  }
+#else
+  (void)first, (void)n;
+#endif
+}
+
+void PspRenderer_DoorSnapOamRebuilt(void) {
+#if SM_PSP_DOOR_SNAP
+  memset(g_tmr_oam, 0, sizeof(g_tmr_oam));
+#endif
+}
+
 /* Builds the sprite list in precedence order and checks the hardware limits.
  * Returns false (reason counted) if the frame must fall back. */
 static bool PrepareObj(int o0, int o1) {
@@ -3557,6 +3692,10 @@ static bool PrepareObj(int o0, int o1) {
   memset(ct, 0, sizeof(ct));
   g_spr_quads = 0;
   g_nspr = 0;
+#if SM_PSP_DOOR_SNAP
+  memset(g_spr_tmr, 0, sizeof(g_spr_tmr));
+  g_tmr_ncand = 0;
+#endif
   for (int k = 0; k < 128; k++) {
     int i = (g_obj_start + k) & 127;
     uint16_t w0 = g_oam[2 * i], w1 = g_oam[2 * i + 1];
@@ -3583,6 +3722,10 @@ static bool PrepareObj(int o0, int o1) {
     }
     if (!any_row)
       continue;
+#if SM_PSP_DOOR_SNAP
+    if (g_tmr_hold && TmrTagged(i, w0, w1))
+      g_tmr_cand[g_tmr_ncand++] = (uint8_t)g_nspr;  /* an escape timer sprite: it stays in g_spr, TmrFinish decides below */
+#endif
 #if SM_PSP_GE_GLOW
     g_spr_oam[g_nspr] = (uint8_t)i;
 #endif
@@ -3590,6 +3733,9 @@ static bool PrepareObj(int o0, int o1) {
     int q = (size >> 3) * (size >> 3) * ((y + size > 256) ? 2 : 1);
     g_spr_quads += q;
   }
+#if SM_PSP_DOOR_SNAP
+  TmrFinish(o0, o1, cs, ct);
+#endif
   int nover = 0;
   for (int r = o0; r < o1; r++)
     if (cs[r] > 32 || ct[r] > 34)
@@ -3625,7 +3771,8 @@ static int ObjCountQuads(const ObjBand *bands, int nb) {
     int ns = WinSpans(bands[b].wm, bands[b].wl, bands[b].wr, wa, we);
     for (int s = 0; s < ns; s++)
       for (int k = g_nspr - 1; k >= 0; k--)
-        WalkSprite(&g_spr[k], bands[b].r0, bands[b].r1, &w, 0, 0, 0, wa[s], we[s]);
+        if (!TMR_HELD(k))
+          WalkSprite(&g_spr[k], bands[b].r0, bands[b].r1, &w, 0, 0, 0, wa[s], we[s]);
   }
   g_obj_dry = false;
   return g_obj_dry_n;
@@ -3665,6 +3812,8 @@ static int BuildObjGeom(const ObjBand *bands, int nb, int ox, int oy, ObjSeg *se
     for (int s = 0; s < ns[b]; s++) {
       for (int k = g_nspr - 1; k >= 0; k--) {
         const Sprite *sp = &g_spr[k];
+        if (TMR_HELD(k))
+          continue;  /* the escape timer of a door slide: drawn by DrawTimerOverlay */
         int pal = (sp->attr >> 9) & 7, prio = (sp->attr >> 12) & 3;
         BgVert *start = w;
         WalkSprite(sp, bands[b].r0, bands[b].r1, &w, (prio * 4 + 2) * kZLevel + 127 - k, ox, oy, sa[b][s],
@@ -4595,6 +4744,10 @@ static void GeVerify(void) {
   for (int y = 0; y < g_line_count; y++) {
     const int tr = 1, tg = 2;
     for (int x = 0; x < kGameWidth; x++) {
+#if SM_PSP_DOOR_SNAP
+      if (g_tmr_nq > 0 && TmrMasked(x, y))
+        continue;  /* the timer is not in this scene on purpose (DrawTimerOverlay draws it over the slide); everything else is compared */
+#endif
       uint16_t sw = Rgb565(g_framebuffer + (y * kGameWidth + x) * 4), g = ge[(kTop + y) * 512 + kLeft + x];
       if (sw == g) {
         exact++;
@@ -6379,7 +6532,7 @@ static bool g_glow_additive;  /* a flash (Power Bomb, Ceres explosion, lightning
 #define SM_PSP_GE_GLOW_LIGHTNING_OUTER 32 /* its weight, percent of the blur */
 #endif
 #ifndef SM_PSP_GE_GLOW_LIGHTNING_OUTER_REACH
-#define SM_PSP_GE_GLOW_LIGHTNING_OUTER_REACH 12 /* its offset along each axis, quarter texels: 8 = 16 picture pixels (22 on the diagonal) */
+#define SM_PSP_GE_GLOW_LIGHTNING_OUTER_REACH 8 /* its offset along each axis, quarter texels: 8 = 16 picture pixels (22 on the diagonal) */
 #endif
 #if SM_PSP_GE_GLOW_LIGHTNING_OUTER < 0 || SM_PSP_GE_GLOW_LIGHTNING_OUTER > 100
 #error "SM_PSP_GE_GLOW_LIGHTNING_OUTER must be 0..100"
@@ -6398,7 +6551,7 @@ static uint8_t g_glow_ring_pct, g_glow_ring_reach;  /* the lightning's outer rin
 /* Title tube light: at 1:1 it covers a small fraction of its zoomed-in area, so its blur is too faint to see. Extra blur added at 1:1,
  * percent (0..200: at most two more draws, within the lightning halo's list budget, which the title never uses). */
 #ifndef SM_PSP_GE_GLOW_TITLE_REST
-#define SM_PSP_GE_GLOW_TITLE_REST 75
+#define SM_PSP_GE_GLOW_TITLE_REST 50
 #endif
 #if SM_PSP_GE_GLOW_TITLE_REST < 0 || SM_PSP_GE_GLOW_TITLE_REST > 200
 #error "SM_PSP_GE_GLOW_TITLE_REST must be 0..200"
@@ -8889,6 +9042,74 @@ static void DsEffects(const ComposeSrc *s, int srow0) {
 
 #endif
 
+#if SM_PSP_DOOR_SNAP
+/* The escape timer over the slide (see TmrFinish): its tiles, held out of the scene on this frame, drawn once at their own screen place.
+ * Each 8x8 tile is a quad of the composition's scale (the position rounding of the button overlays) sampled with the same bilinear
+ * filter as the picture, from the tile's own texels only (centres 0.5..7.5: no neighbouring atlas tile is ever read). The atlas CLUT has
+ * colour 0 = (0, 0, 0, alpha 0) and opaque colours with alpha 255, so the filtered texel is already premultiplied: the blend
+ * dst = src + dst * (1 - src alpha) gives a correct coverage at the edges (a close match of the picture's own scaling, not bit-identical).
+ * Brightness is the scene's own (the same on every covered row, checked by TmrFinish), applied as a colour modulation. Clipped to the gameplay rectangle by the
+ * scissor. One CLUT load, one texture bind and one draw: kTmrCalls and GuMem(nq * 2 TileVert) in ComposeBytesBound. One call per
+ * composition (g_tmr_nq is reset by every scene build and by software frames, never by this). All state it touches is restored for what follows (the composition source is bound again). */
+static inline int TmrFloorDiv(int a, int b) {
+  return a >= 0 ? a / b : -((-a + b - 1) / b);
+}
+
+static void DrawTimerOverlay(const ComposeSrc *s, int srow0) {
+  const int nq = g_tmr_nq;
+  if (nq <= 0)
+    return;
+  const int br = g_tmr_bright;  /* one value on every row the tiles cover (TmrFinish) */
+  const int rows = kSrcRows - srow0;
+  TileVert *v = sceGuGetMemory(nq * 2 * (int)sizeof(TileVert));
+  int nv = 0;
+  for (int i = 0; i < nq; i++) {
+    const TmrQuad *q = &g_tmr_q[i];
+    if (q->x <= -8 || q->x >= kGameWidth || q->y + 8 <= srow0 || q->y >= kSrcRows)
+      continue;
+    const int dx0 = kCompX + TmrFloorDiv(q->x * kCompW + kGameWidth / 2, kGameWidth);
+    const int dx1 = kCompX + TmrFloorDiv((q->x + 8) * kCompW + kGameWidth / 2, kGameWidth);
+    const int dy0 = kCompY + TmrFloorDiv((q->y - srow0) * kCompH + rows / 2, rows);
+    const int dy1 = kCompY + TmrFloorDiv((q->y + 8 - srow0) * kCompH + rows / 2, rows);
+    if (dx1 <= dx0 || dy1 <= dy0)
+      continue;
+    const float u = (float)((q->pt & 31) * 8), t = (float)((q->pt >> 5) * 8);
+    const float su0 = u + ((q->flip & 1) ? 7.5f : 0.5f), su1 = u + ((q->flip & 1) ? 0.5f : 7.5f);
+    const float sv0 = t + ((q->flip & 2) ? 7.5f : 0.5f), sv1 = t + ((q->flip & 2) ? 0.5f : 7.5f);
+    ComposeQuad(&v[nv], su0, sv0, su1, sv1, dx0, dy0, dx1 - dx0, dy1 - dy0);
+    nv += 2;
+  }
+  if (nv == 0)
+    return;
+  sceGuEnable(GU_SCISSOR_TEST);
+  sceGuEnable(GU_TEXTURE_2D);
+  sceGuDisable(GU_ALPHA_TEST);
+  if (g_scissor_mode == 2)
+    sceGuScissor(kCompX, kCompY, kCompW, kCompH);
+  else
+    sceGuScissor(kCompX, kCompY, kCompX + kCompW, kCompY + kCompH);
+  sceGuEnable(GU_BLEND);
+  sceGuBlendFunc(GU_ADD, GU_FIX, GU_ONE_MINUS_SRC_ALPHA, 0x00ffffffu, 0);
+  sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA);
+  sceGuColor(0xff000000u | (uint32_t)(br * 17) * 0x010101u);
+  sceGuTexFilter(GU_LINEAR, GU_LINEAR);
+  sceGuClutMode(GU_PSM_8888, 0, 0x0f, 0);
+  sceGuClutLoad(2, g_clutobj[kClutBright][g_tmr_pal]);
+  sceGuTexMode(GU_PSM_T4, 0, 0, SWZ_FLAG(SM_PSP_SWZ_BG));
+  sceGuTexImage(0, 256, 512, 256, g_atlas4);
+  sceGuTexFlush();
+  GeDraw(kVtTile, nv, v);
+  /* back to what the composition expects: the source image, replace, no blend */
+  sceGuDisable(GU_BLEND);
+  sceGuColor(0xffffffffu);
+  sceGuScissor(0, 0, kPspWidth, kPspHeight);
+  sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
+  sceGuTexMode(s->psm, 0, 0, GU_FALSE);
+  sceGuTexImage(0, s->w, s->h, s->stride, s->ptr);
+  sceGuTexFlush();
+}
+#endif
+
 static void ComposeDraw(const ComposeSrc *s) {
   static bool icons_flushed;
   if (!icons_flushed) {  /* the icon textures are read by the GE from RAM: write the CPU's copy back once (never written again) */
@@ -9035,6 +9256,7 @@ static void ComposeDraw(const ComposeSrc *s) {
     DrawDoorSnap(s);
     DsEffects(s, srow0);
   }
+  DrawTimerOverlay(s, srow0);  /* above the slide and its effects, under the HUD pass (which does not overlap the gameplay rectangle) */
 #endif
   if (hud) {
     TileVert *w = base + nbase;
@@ -9559,6 +9781,10 @@ static uint32_t ComposeBytesBound(uint32_t *mem_out, uint32_t *calls_out) {
 #if SM_PSP_DOOR_SNAP
   mem += kDsMaxMem;
   calls += kDsMaxCalls;
+  if (g_tmr_nq > 0) {  /* DrawTimerOverlay */
+    mem += GuMem((uint32_t)g_tmr_nq * 2u * sizeof(TileVert));
+    calls += kTmrCalls;
+  }
 #endif
 #if SM_PSP_GE_GLOW
   /* GlowPrep already in this list (DsListFits, which runs inside ComposeDraw): it is counted in CurListUsed; only what follows is left */
@@ -10301,6 +10527,10 @@ static __attribute__((noinline)) bool DrawGeBody(void) {
   g_m7_nrng = 0;
   g_ovf_rows = 0;
   g_glow_obj_n = 0;
+#if SM_PSP_DOOR_SNAP
+  g_tmr_nq = 0;
+  g_tmr_hold = TmrSplitOn();  /* the door slide's snapshot frames and held frames: the escape timer is not part of the scene */
+#endif
   g_verify_now = false;
   g_bright_rows = 0;
   g_win_rows = 0;
@@ -10824,6 +11054,10 @@ static __attribute__((noinline)) bool DrawGeBody(void) {
       BuildClutObj(obj_bright);
     if (sobj)
       BuildClutObj(15);
+#if SM_PSP_DOOR_SNAP
+    if (g_tmr_nq > 0)
+      BuildClutObj(kClutBright);  /* the timer overlay's CLUT (flushed below with the others) */
+#endif
   }
   {  /* gates 5d/5f: the list must hold every command (and, without the pool, every vertex) of this frame; the pool every big vertex buffer */
     uint32_t vtx = 0;
@@ -12992,6 +13226,7 @@ static void PspRenderer_EndDraw(void) {
     g_t_draw_start = Now();
     int swpath = g_swpath >= 0 ? g_swpath : (int)((g_cal_frames / kSwCalFrames) % kSwPaths);
 #if SM_PSP_DOOR_SNAP
+    g_tmr_nq = 0;  /* a software frame carries the timer itself */
     if (g_ds_state != kDsIdle) {  /* the snapshots come from GE frames only: the live (destination) frame shows */
       PspLog("door snap: software frame, transition dropped");
       DoorSnapRelease();

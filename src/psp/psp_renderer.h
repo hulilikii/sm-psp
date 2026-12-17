@@ -144,6 +144,11 @@ void PspRenderer_DoorSnapAbort(void);                                // no snaps
 bool PspRenderer_DoorSnapCanArm(void);                               // DoorSnapArm would take the snapshot this frame (the game then keeps Samus out of it)
 void PspRenderer_DoorSnapBegin(unsigned direction, int align_px, int steps);  // room loaded: direction = door_direction & 3, align_px = old camera's distance to a 256 boundary across the door, steps = slide length (DsStepsForSpeed)
 bool PspRenderer_DoorSnapHold(void);                                 // once per game frame: true = hold the game logic (the slide is running)
+// sm_80.c DrawTimer: it has just written the n OAM entries from first (0..127) of the shadow OAM (the escape timer). While a door slide runs, the
+// renderer keeps exactly these sprites out of the snapshots and draws them above the slide, fixed on the screen. Presentation only.
+void PspRenderer_DoorSnapTimerOam(unsigned first, unsigned n);
+// sm_80.c ClearOamExt: the game starts rebuilding the OAM, so the notes above end here (the held frames of a slide do not rebuild it, they keep them).
+void PspRenderer_DoorSnapOamRebuilt(void);
 
 enum PspButtonIcon {
   PSP_BUTTON_ICON_CIRCLE,

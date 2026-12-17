@@ -419,6 +419,7 @@ void ClearUnusedOam(void) {
 
 void ClearOamExt(void) {  // 0x808B1A
   memset(oam_ext, 0, sizeof(oam_ext[0]) * 16);
+  PspRenderer_DoorSnapOamRebuilt();  // presentation only: the OAM is rebuilt from here
 }
 
 void QueueMode7Transfers(uint8 db, uint16 k) {  // 0x808B4F
@@ -1696,10 +1697,12 @@ uint8 ProcessTimer_Decrement(void) {  // 0x809EA9
 }
 
 void DrawTimer(void) {  // 0x809F6C
+  const uint16 oam_first = oam_next_ptr;
   DrawTimerSpritemap(0, addr_word_80A060);
   DrawTwoTimerDigits(*(unaligned_uint16 *)&timer_minutes, 0xFFE4);
   DrawTwoTimerDigits(*(unaligned_uint16 *)&timer_seconds, 0xFFFC);
   DrawTwoTimerDigits(*(unaligned_uint16 *)&timer_centiseconds, 0x14);
+  PspRenderer_DoorSnapTimerOam(oam_first >> 2, ((uint16)(oam_next_ptr - oam_first) & 0x1FF) >> 2);  // which OAM entries the timer just wrote (presentation only)
 }
 
 
