@@ -99,7 +99,7 @@ GLOW_SPRITE(5, 0x041, 0x042, 0xFFFEu, PSP_GLOW_SPR_ENERGY)
 GLOW_SPRITE(5, 0x044, 0x046, 0xFFFEu, PSP_GLOW_SPR_ENERGY)
 // Ridley's fireball ($86:9642): tag only the OAM written by this projectile.
 // This is independent of its room palette and avoids glowing unrelated sprites that reuse its graphics.
-GLOW_EPROJ(0x9642, 0xFFFEu, PSP_GLOW_ENEMY_FIRE)
+GLOW_EPROJ(0x9642, 0xFFFEu, PSP_GLOW_ENEMY_FIRE_SOFT)
 // The abilities: Samus's special palettes (bank $91 $D9B2..$DB93, tables in $9B) replace her suit palette: all her colours glow while one is on.
 GLOW_SAMUS_SPECIAL(0xFFFEu, PSP_GLOW_SPR_ABILITY)
 // A damaged enemy or boss is drawn with palette_index 0 on alternate frames while its flash timer runs ($A0 enemy drawing, flash_timer): OBJ
@@ -156,16 +156,16 @@ GLOW_EPROJ(addr_kEproj_GoldenTorizoEyeBeam,           0xFFFEu, PSP_GLOW_EPROJ_BE
 GLOW_EPROJ(addr_kEproj_Sparks,                       0xFFFEu, PSP_GLOW_WRECKED_SPARK)  // falling Wrecked Ship sparks ($86:F498)
 GLOW_EPROJ(addr_kEproj_BotwoonsSpit,                  0x001Eu, PSP_GLOW_SPR_EYE)  // Botwoon's spit ($EC48): palette 1, colours 1..4, tiles $1A8..$1AC
 // Phantoon's blue phantom orbs: only the OAM written by these two projectile definitions glows. Colours 1..4 are the Phantoon sprite palette's coloured pixels; PSP_GLOW_SPR_EYE preserves their blue hue with a restrained glow.
-GLOW_EPROJ(addr_kEproj_DestroyableFireballs,          0x001Eu, PSP_GLOW_SPR_EYE)  // Phantoon destroyable flames ($9C29)
-GLOW_EPROJ(addr_kEproj_StartingFireballs,             0x001Eu, PSP_GLOW_SPR_EYE)  // Phantoon starting flames ($9C37)
+GLOW_EPROJ(addr_kEproj_DestroyableFireballs,          0x001Eu, PSP_GLOW_ENEMY_FIRE_SOFT)  // Phantoon destroyable flames ($9C29)
+GLOW_EPROJ(addr_kEproj_StartingFireballs,             0x001Eu, PSP_GLOW_ENEMY_FIRE_SOFT)  // Phantoon starting flames ($9C37)
 // Norfair's fireballs (enemy projectiles, bank $86), glowing like the lava (all colours: the class's threshold drops the dark shades):
 GLOW_EPROJ(addr_kEproj_LavaSeahorseFireball,          0xFFFEu, PSP_GLOW_ENEMY_FIRE)  // dragon's fireball ($B5CB)
 GLOW_EPROJ(0x9E90,                                    0xFFFEu, PSP_GLOW_ENEMY_FIRE)  // alcoon's fireball ($9E90)
 GLOW_EPROJ(addr_stru_86DFBC,                          0xFFFEu, PSP_GLOW_ENEMY_FIRE)  // namihe's fireball ($DFBC)
-GLOW_EPROJ(addr_stru_86DFCA,                          0xFFFEu, PSP_GLOW_ENEMY_FIRE)  // fune's fireball ($DFCA)
+GLOW_EPROJ(addr_stru_86DFCA,                          0xFFFEu, PSP_GLOW_ENEMY_FIRE_SOFT)  // fune's fireball ($DFCA)
 GLOW_EPROJ(addr_kEproj_LavaThrownByLavaman,           0xFFFEu, PSP_GLOW_ENEMY_FIRE)  // lava thrown by magdollite ($E0E0)
 GLOW_EPROJ(addr_kEproj_NuclearWaffleBody,             0xFFFEu, PSP_GLOW_ENEMY_FIRE_SOFT)  // fire arc body ($BBC7)
-GLOW_EPROJ(addr_stru_868F8F,                          0xFFFEu, PSP_GLOW_ENEMY_FIRE)  // Crocomire's fireball ($8F8F, spritemaps $8D:802A..806C; its shot explosion too)
+GLOW_EPROJ(addr_stru_868F8F,                          0xFFFEu, PSP_GLOW_ENEMY_FIRE_SOFT)  // Crocomire's fireball ($8F8F, spritemaps $8D:802A..806C; its shot explosion too)
 // The Tourian entrance statue (bank $86 $B79F..BACB): the colour of the boss being released is written to OBJ palette 7 colours 9..Ch ($86:B88E,
 // $86:B91E: Phantoon yellow, Ridley red, Draygon blue, Kraid green) by the eye glow projectile. The eye glow (palette 7, every colour it uses), the soul that
 // leaves the statue ($BA94, the departing ghost) and the base decoration's lights (colours 9..Ch of palette 7, the ones that take the boss's colour) glow
@@ -309,11 +309,11 @@ GLOW_ENEMY_SPRITE(fnShitroidInCutscene_Init,       0, 0x01FEu, PSP_GLOW_ENEMY_BO
 GLOW_ENEMY_SPRITE(fnBotwoon_Init,                 0, 0x001Eu, PSP_GLOW_SPR_EYE)  // Botwoon ($F293): palette 7 eye colours 1..4
 GLOW_ENEMY_SPRITE(fnBeetom_Init, 0, (1u << 9) | (1u << 13) | (1u << 15), PSP_GLOW_BEETOM_EYE)  // Beetom eye: red colours 9, D and F; drain-state gated in sm_84.c
 GLOW_ENEMY_SPRITE(fnFireZoomer_Init,               0, 0x01FEu, PSP_GLOW_ENEMY_FIRE)  // sova ($DCBF): colours 1..8, the orange flame body / head (tiles 0..7, 16..23); colours 9..C are its feet (yellow, white, brown) and D..F the eyes: no glow
-GLOW_ENEMY_SPRITE(fnFireflea_Init, 0, (1u << 1) | (1u << 2) | (1u << 5), PSP_GLOW_ENEMY_FIRE)  // Fireflea
-GLOW_ENEMY_SPRITE(fnLavaquakeRocks_Init,           0, 0x3E00u, PSP_GLOW_ENEMY_FIRE)  // polyp ($D1FF): colours 9..D
+GLOW_ENEMY_SPRITE(fnFireflea_Init, 0, (1u << 1) | (1u << 2) | (1u << 5), PSP_GLOW_ENEMY_FLAME)  // Fireflea
+GLOW_ENEMY_SPRITE(fnLavaquakeRocks_Init,           0, 0x3E00u, PSP_GLOW_ENEMY_FIRE_SOFT)  // polyp ($D1FF): colours 9..D
 GLOW_ENEMY_SPRITE(fnRinka_Init,                    0, 0x3E00u, PSP_GLOW_EPROJ_BEAM)  // rinka ($D23F): colours 9..D
 GLOW_ENEMY_SPRITE(fnNorfairLavaMan_Init,           0, 0x1E1Eu, PSP_GLOW_ENEMY_FIRE_SOFT)  // magdollite ($E83F): colours 1..4 and 9..C
-GLOW_ENEMY_SPRITE(fnFastMovingSlowSinkingPlatform_Init, 0, 0x1E00u, PSP_GLOW_ENEMY_FIRE_SOFT)  // tripper ($D7FF): its jet flame, colours 9..C
+GLOW_ENEMY_SPRITE(fnFastMovingSlowSinkingPlatform_Init, 0, 0x1E00u, PSP_GLOW_ENEMY_FIRE)  // tripper ($D7FF): its jet flame, colours 9..C
 // Squeept rocket flame only: parameter_1 bit 15 identifies the flame instance.
 // Its spritemaps use relative tiles $0D, $0E and $1C..$1E. Ordinary Squeept is excluded.
 GLOW_ENEMY_SPRITE_TILES(fnNorfairLavajumpingEnemy_Init, 0x8000u, 0x8000u, 0x0D, 0x0E, 0x1E00u, PSP_GLOW_SQUEEPT_FLAME)
@@ -323,15 +323,15 @@ GLOW_ENEMY_SPRITE_TILES(fnNorfairLavajumpingEnemy_Init, 0x8000u, 0x8000u, 0x1C, 
 GLOW_ENEMY_OAM(0xD2FF, 0x8000u, 0x8000u, 0xE000u, PSP_GLOW_ENEMY_FLAME)
 // The three rippers and the tripper share the jet flame of one tile sheet ($AE:C520, colours 9..C; only the palettes differ: gripper and tripper blue, ripper II and ripper yellow to red). A flame is tiny and already as bright as its own hue, so its glow is the class that lifts every colour of it
 // (PSP_GLOW_ENEMY_FLAME), the dim steps of the flame included. Each species has its own init routine, so each needs its own line.
-GLOW_ENEMY_SPRITE(fnGripper_Init,                  0, 0x1E00u, PSP_GLOW_ENEMY_FLAME)  // gripper ($D3FF)
-GLOW_ENEMY_SPRITE(fnJetPowerRipper_Init,           0, 0x1E00u, PSP_GLOW_ENEMY_FLAME)  // ripper II ($D43F)
-GLOW_ENEMY_SPRITE(fnRipper_Init,                   0, 0x1E00u, PSP_GLOW_ENEMY_FLAME)  // ripper ($D47F)
+GLOW_ENEMY_SPRITE(fnGripper_Init,                  0, 0x1E00u, PSP_GLOW_ENEMY_FIRE)  // gripper ($D3FF)
+GLOW_ENEMY_SPRITE(fnJetPowerRipper_Init,           0, 0x1E00u, PSP_GLOW_ENEMY_FIRE)  // ripper II ($D43F)
+GLOW_ENEMY_SPRITE(fnRipper_Init,                   0, 0x1E00u, PSP_GLOW_ENEMY_FIRE)  // ripper ($D47F)
 GLOW_ENEMY_SPRITE(fnKago_Init,                     0, 0x1E00u, PSP_GLOW_ENEMY_FIRE_SOFT)  // kago ($E7FF): colours 9..C, orange to red (01DF 001F 0018 000A), hue kept
 GLOW_ENEMY_SPRITE(fnMaridiaFloater_Init,           0, 0xFE00u, PSP_GLOW_SPR_EYE)  // powamp ($E8BF): colours 9..F
 GLOW_ENEMY_SPRITE(fnSporeSpawn_Init,               0, 0xE000u, PSP_GLOW_SPR_EYE)  // Spore Spawn ($DF3F $DF7F): colours D..F
-GLOW_ENEMY_SPRITE(fnLavaSeahorse_Init,             0, 0xE000u, PSP_GLOW_ENEMY_FIRE)  // dragon ($D4BF): colours D..F
+GLOW_ENEMY_SPRITE(fnLavaSeahorse_Init,             0, 0xE000u, PSP_GLOW_SPR_EYE)  // dragon ($D4BF): colours D..F
 GLOW_ENEMY_SPRITE(fnShaktool_Init,                 0, 0xE000u, PSP_GLOW_SPR_EYE)  // Shaktool ($F07F): colours D..F
-GLOW_ENEMY_SPRITE(fnWalkingLavaSeahorse_Init,      0, 0xE000u, PSP_GLOW_ENEMY_FIRE)  // alcoon ($E9BF, "falcoon"): colours D..F
+GLOW_ENEMY_SPRITE(fnWalkingLavaSeahorse_Init,      0, 0xE000u, PSP_GLOW_SPR_EYE)  // alcoon ($E9BF, "falcoon"): colours D..F
 
 // Bomb Torizo ($EEFF) and Golden Torizo ($EF7F; both init $AA:C87F, so by ID): the eyes (OBJ palette 1 colours C..E: orange for Bomb Torizo, cyan to blue for
 // Golden) and the belly (colours 9..B, which the belly palette FX objects $8D:F759 / $F75D pulse, CGRAM $99..$9B). Only while that FX object is alive: it starts

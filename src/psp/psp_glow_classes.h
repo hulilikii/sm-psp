@@ -78,20 +78,20 @@ GLOW_CLASS(DOOR_LIGHT, GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN
 GLOW_CLASS(DOOR_RED,   GLOW_K_RED,    0, 100)  // red caps: gain sets how much red light they cast
 GLOW_CLASS(STATION,    GLOW_K_LIGHTS, 120, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(MAP_STATION,GLOW_K_LIGHTS, 120, 180) // Map station: subdued glow
-GLOW_CLASS(GATE,       GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
+GLOW_CLASS(GATE,       GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, 250)
 GLOW_CLASS(SPR_FLASH,  GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(ITEM,       GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(SHIP_GREEN, GLOW_K_ALL,    100, 175)  // the cockpit glass: green
 GLOW_CLASS(SHIP_RED,   GLOW_K_BOOST,  112, 150)  // the bands: the flashing palette entry ($8D:CA4E, red up to about 115) scaled to full, so it dims in and out with the graphics; the most gain
 GLOW_CLASS(SPR_ENERGY, GLOW_K_TINT,   0, 100)    // the energy drops: purple (a quarter less than the beam shots' 300)
-GLOW_CLASS(ELEVATOR,   GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, 200)
-GLOW_CLASS(ELEVATOR_TUBES, GLOW_K_ALL, 72, 200)  // the arcs; 72 is above every unlit colour of the six elevator tilesets
-GLOW_CLASS(EPROJ_BEAM, GLOW_K_ALL,    0, 125)    // the enemies' beams: the same as Samus's beam shots (SPR_BEAM)
-GLOW_CLASS(SPR_BOOM,   GLOW_K_ALL,    0, 175)    // explosions and fireballs: the same as the beam shots (SPR_BEAM)
+GLOW_CLASS(ELEVATOR,   GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, 75)
+GLOW_CLASS(ELEVATOR_TUBES, GLOW_K_ALL, 72, 150)  // the arcs; 72 is above every unlit colour of the six elevator tilesets
+GLOW_CLASS(EPROJ_BEAM, GLOW_K_ALL,    0, 100)    // the enemies' beams: the same as Samus's beam shots (SPR_BEAM)
+GLOW_CLASS(SPR_BOOM,   GLOW_K_ALL,    0, 100)    // explosions and fireballs: the same as the beam shots (SPR_BEAM)
 GLOW_CLASS(SPR_BOMB,   GLOW_K_LIGHTS,    0, 350)
 GLOW_CLASS(SPR_EYE,    GLOW_K_LIGHTS, 0, 150)    // eyes and small lights, like an indicator LED: the light's own hue at full strength (GLOW_K_HOT lifted it toward white), a low gain so it stays a gentle cast near the eye (psp_glow_list.h picks the colours)
-GLOW_CLASS(SAVE_FLASH, GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
-GLOW_CLASS(SAMUS_LOADING, GLOW_K_ALL, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)  // like SPR_ABILITY: Samus herself, from the picture's sprite colours
+GLOW_CLASS(SAVE_FLASH, GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, 150)
+GLOW_CLASS(SAMUS_LOADING, GLOW_K_ALL, SM_PSP_GE_GLOW_THRESH, 150)  // like SPR_ABILITY: Samus herself, from the picture's sprite colours
 GLOW_CLASS(CERES_BEACON, GLOW_K_ALL, 64, 250)  // the yellow / orange pulse of the beacon: a low threshold, so the dim steps of the pulse still light
 GLOW_CLASS(CERES_PAD, GLOW_K_LIGHTS, 64, 250)
 GLOW_CLASS(CERES_PAD_REST, GLOW_K_ALL, 64, 250)
@@ -103,15 +103,15 @@ GLOW_CLASS(BEACON_BG, GLOW_K_ALL, 64, 350)  // the beacon lights: the Ceres beac
 GLOW_CLASS(TOURIAN_BG, GLOW_K_ALL, 0, 250)  // Tourian red background lights: low gain, follows the original palette animation
 GLOW_CLASS(KRAID_EYE_BG, GLOW_K_ALL, 0, 200)  // Kraid's eye: BG palette 7 colours 1..3 while he is shot ($A7:B6D7 raises them to yellow, $A7:B73D lets them fall back); follows the palette. Must stay below class 32 (a BG light class), so it sits before KOMA
 GLOW_CLASS(CERES_DOOR_HOT, GLOW_K_ALL, 64, 300)  // BG palette 5 colours 2..4; follows the melted door's eight-step palette pulse
-GLOW_CLASS(SPR_ABILITY, GLOW_K_ALL, SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
-GLOW_CLASS(SPR_BEAM,   GLOW_K_ALL,    0, 175)
+GLOW_CLASS(SPR_ABILITY, GLOW_K_ALL, SM_PSP_GE_GLOW_THRESH, 150)
+GLOW_CLASS(SPR_BEAM,   GLOW_K_ALL,    0, 150)
 GLOW_CLASS(KOMA, GLOW_K_BOOST, 248, 200)  // Koma face-block / Morph Ball Eye inner glow: animated OBJ palette colours 9..12, 
 GLOW_CLASS(ENEMY_BODY, GLOW_K_ALL, 0, 100)  // enemy bodies / large parts: the same as the beam shots (SPR_BEAM); lower the gain here if they are too strong
-GLOW_CLASS(ENEMY_FIRE, GLOW_K_ALL, 64, 200)  // fire of enemies: the hot colours at the most gain, the dark reds and browns below the threshold (the lava has its own, softer class)
-GLOW_CLASS(ENEMY_FIRE_SOFT, GLOW_K_ALL, 32, 150)  // Kago: hue kept (no lift toward white: not GLOW_K_HOT), well under the lava's gain
+GLOW_CLASS(ENEMY_FIRE, GLOW_K_ALL, 64, 175)  // fire of enemies: the hot colours at the most gain, the dark reds and browns below the threshold (the lava has its own, softer class)
+GLOW_CLASS(ENEMY_FIRE_SOFT, GLOW_K_ALL, 32, 125)  // Kago: hue kept (no lift toward white: not GLOW_K_HOT), well under the lava's gain
 GLOW_CLASS(TORIZO_FX, GLOW_K_ALL, 0, 250)  // no threshold: the belly's pulse (bright, dim, bright) shows as it is drawn
-GLOW_CLASS(ENEMY_FLAME, GLOW_K_FLAME, 0, 100)  // Geruta jet and Ripper flames: all selected colours glow, including their dim animation steps
-GLOW_CLASS(SQUEEPT_FLAME, GLOW_K_FLAME, 0, 325)  // Squeept rocket flame: stronger halo without changing other small flames
+GLOW_CLASS(ENEMY_FLAME, GLOW_K_FLAME, 0, 150)  // Geruta jet and Ripper flames: all selected colours glow, including their dim animation steps
+GLOW_CLASS(SQUEEPT_FLAME, GLOW_K_FLAME, 0, 300)  // Squeept rocket flame: stronger halo without changing other small flames
 GLOW_CLASS(ELEVATOR_LAMPS, GLOW_K_ALL, 72, 200)  // 1 and 2 pixel lamps: the most gain. Kept last (classes drawn from a CLUT must be < 32)
 GLOW_CLASS(BLAST, GLOW_K_ALL, 80, 200)  // blast circles: the yellow (fixed colour 14,14,10 rising to 26,26,0) and white (26,26,26) stages are all above 80; the hue of each pixel is kept
 GLOW_CLASS(BLAST_MB, GLOW_K_ALL, 80, 200)  // Mother Brain's rainbow beam: two thirds of BLAST's gain
