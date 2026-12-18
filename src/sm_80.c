@@ -1702,7 +1702,7 @@ void DrawTimer(void) {  // 0x809F6C
   DrawTwoTimerDigits(*(unaligned_uint16 *)&timer_minutes, 0xFFE4);
   DrawTwoTimerDigits(*(unaligned_uint16 *)&timer_seconds, 0xFFFC);
   DrawTwoTimerDigits(*(unaligned_uint16 *)&timer_centiseconds, 0x14);
-  PspRenderer_DoorSnapTimerOam(oam_first >> 2, ((uint16)(oam_next_ptr - oam_first) & 0x1FF) >> 2);  // which OAM entries the timer just wrote (presentation only)
+  PspRenderer_TimerOam(oam_first >> 2, ((uint16)(oam_next_ptr - oam_first) & 0x1FF) >> 2, HIBYTE(timer_x_pos), HIBYTE(timer_y_pos));  // which OAM entries the timer just wrote, and where (presentation only)
 }
 
 
