@@ -4,6 +4,7 @@
 #include "funcs.h"
 #include "config.h"
 #include "sm_rtl.h"
+#include "src/psp/psp_log.h"
 #include "src/psp/psp_renderer.h"
 
 
@@ -1026,13 +1027,11 @@ static void Xray_CopyBgToXrayTilemap(uint16 src_base, uint16 scroll_x, uint16 sc
 // Outside the beam the x-ray shows BG1 only (BG2 holds the x-ray tilemap and is masked to the beam), and a fireflea room's
 // BG1 is nearly empty: its level is BG2. So that the room shows around the beam as in any other room, BG1's tilemap is
 // replaced while the scope is out by BG2's tiles with BG1's tiles over them (same blank tile rule as the x-ray tilemap),
-// and put back when it goes. Only with a BG2 that has BG1's size and scroll; anything else keeps the plain x-ray.
+// and put back when it goes. Needs BG1 and BG2 to be 64x32 tilemaps. BG2's scroll may differ from BG1's (BG2HOFS =
+// bg2_x_scroll + layer2_x_pos), so BG2's tile for a BG1 tile is taken at the scroll difference, rounded to whole tiles.
 static bool Xray_FirefleaBg1Merge(void) {
   uint8 k = (uint8)hdma_object_index;
-  return Xray_FirefleaBg2Copy() &&
-         GET_WORD((uint8 *)hdma_object_A + k) == (uint16)(layer1_x_pos + bg1_x_offset) &&
-         GET_WORD((uint8 *)hdma_object_B + k) == (uint16)(layer1_y_pos + bg1_y_offset) &&
-         ((reg_BG1SC ^ *((uint8 *)hdma_object_C + k)) & 3) == 0;
+  return Xray_FirefleaBg2Copy() && (reg_BG1SC & 3) == 1 && (*((uint8 *)hdma_object_C + k) & 3) == 1;
 }
 
 static void Xray_QueueVramWrite(uint16 src_addr, uint16 vram_dst) {
@@ -1050,12 +1049,32 @@ static void Xray_QueueVramWrite(uint16 src_addr, uint16 vram_dst) {
 // there and sent to BG1's own place (BG1's tilemap was backed up at $7E:6000.. in stages 2 and 3 and BG2's at $7E:5000..).
 static void Xray_FirefleaSendBg1Merge(void) {
 #if SM_XRAY_FIREFLEA
-  if (!Xray_FirefleaBg1Merge() || (int16)(vram_write_queue_tail - 226) >= 0)
+  if (!Xray_FirefleaBg1Merge() || (int16)(vram_write_queue_tail - 226) >= 0) {
+    if (fx_type == 0x24)
+      PspLog("xray fireflea: bg1 NOT merged copy=%d bg1sc=%02x bg2sc=%02x queue=%04x", Xray_FirefleaBg2Copy(), reg_BG1SC,
+             *((uint8 *)hdma_object_C + (uint8)hdma_object_index), vram_write_queue_tail);
     return;
-  for (int i = 0; i < 2048; i++) {
-    uint16 t = ram4000.xray_tilemaps[4096 + i];
-    ram4000.xray_tilemaps[i] = (t != 0x338) ? t : ram4000.xray_tilemaps[2048 + i];
   }
+  uint8 k = (uint8)hdma_object_index;
+  int sx = (int)(int16)(GET_WORD((uint8 *)hdma_object_A + k) - reg_BG1HOFS);
+  int sy = (int)(int16)(GET_WORD((uint8 *)hdma_object_B + k) - reg_BG1VOFS);
+  sx = (sx + (sx < 0 ? -4 : 4)) / 8;  // to whole tiles, rounded
+  sy = (sy + (sy < 0 ? -4 : 4)) / 8;
+  int bg1_tiles = 0, bg2_tiles = 0;
+  for (int ty = 0; ty < 32; ty++) {
+    for (int tx = 0; tx < 64; tx++) {
+      int i = (tx >> 5) * 1024 + ty * 32 + (tx & 31);
+      int x2 = (tx + sx) & 63, y2 = (ty + sy) & 31;
+      uint16 t = ram4000.xray_tilemaps[4096 + i];
+      uint16 u = ram4000.xray_tilemaps[2048 + (x2 >> 5) * 1024 + y2 * 32 + (x2 & 31)];
+      bg1_tiles += (t != 0x338);
+      bg2_tiles += (u != 0x338);
+      ram4000.xray_tilemaps[i] = (t != 0x338) ? t : u;
+    }
+  }
+  PspLog("xray fireflea: bg1 merged scroll bg1=%04x,%04x bg2=%04x,%04x shift=%d,%d tiles bg1=%d bg2=%d",
+         reg_BG1HOFS, reg_BG1VOFS, GET_WORD((uint8 *)hdma_object_A + k), GET_WORD((uint8 *)hdma_object_B + k), sx, sy,
+         bg1_tiles, bg2_tiles);
   Xray_QueueVramWrite(ADDR16_OF_RAM(ram4000), (reg_BG1SC & 0xFC) << 8);
   Xray_QueueVramWrite(ADDR16_OF_RAM(ram4000) + 0x800, ((reg_BG1SC & 0xFC) << 8) + 1024);
 #endif
