@@ -6514,10 +6514,10 @@ enum { kGlowMaxBoxes = 32, kGlowDoorMax = 8, kGlowMargin = 24, kGlowCalls = 344,
 #define SM_PSP_GE_GLOW_MAXPASS 1 /* 1: the half-resolution pass keeps the brightest of each 2x2 emitter pixels, not their average (a 1-2 px beam kept 25-50% of its level) */
 #endif
 #ifndef SM_PSP_GE_GLOW_FAR
-#define SM_PSP_GE_GLOW_FAR 50 /* percent weight of the normalized far-skirt average; 0: off */
+#define SM_PSP_GE_GLOW_FAR 100 /* percent weight of the normalized far-skirt average; 0: off */
 #endif
 #ifndef SM_PSP_GE_GLOW_FAR_TAP
-#define SM_PSP_GE_GLOW_FAR_TAP 0x80 /* each of four taps; 0x40 makes their additive sum a normalized average */
+#define SM_PSP_GE_GLOW_FAR_TAP 0x40 /* each of four taps; 0x40 makes their additive sum a normalized average; 0x80 twice the four-tap average */
 #endif
 #if SM_PSP_GE_GLOW_FAR < 0 || SM_PSP_GE_GLOW_FAR > 100 || SM_PSP_GE_GLOW_FAR_TAP < 1 || SM_PSP_GE_GLOW_FAR_TAP > 255
 #error "SM_PSP_GE_GLOW_FAR must be 0..100, SM_PSP_GE_GLOW_FAR_TAP 1..255"
