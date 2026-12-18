@@ -747,6 +747,7 @@ static bool g_band_ok = true;  /* cleared if the first verified multi-band frame
 static uint32_t g_bnd_vn, g_bnd_vbad;
 
 static bool g_ge_ok;
+static bool g_msg_blur_ok;  /* the reserved half-resolution scratch target fits in eDRAM */
 static bool g_ge_active;
 static int g_ge_level;  /* 0 software, 1 GE, 2 GE without tint (tint frames go back to software) */
 #ifndef SM_PSP_GE_DEFAULT
@@ -5836,10 +5837,64 @@ static float MsgStrWidth(const char *s, float sc) {
   return MsgWidth(s, s + strlen(s), sc);
 }
 
+// Softens the gameplay image behind the difficulty prompt. Glow1 is no longer needed after ComposeGlowAdd, so its reserved eDRAM region is a safe scratch target. The two RGB565 passes stay entirely on the GE; text remains sharp.
+static void DrawDifficultyBlur(void) {
+  if (!g_msg_blur_ok)
+    return;
+
+  enum { kMsgBlurH = kGlowW1 * kCompH / kCompW };  /* 128 x 96: same 4:3 aspect as the gameplay viewport */
+  TileVert *v = sceGuGetMemory(4 * (int)sizeof(TileVert));
+
+  /* Any earlier use of the scratch target (the glow chain) must finish first. */
+  sceGuTexSync();
+  sceGuDisable(GU_BLEND);
+  sceGuDisable(GU_ALPHA_TEST);
+  sceGuDisable(GU_DEPTH_TEST);
+  sceGuDisable(GU_STENCIL_TEST);
+  sceGuDisable(GU_DITHER);
+  sceGuDisable(GU_CULL_FACE);
+  sceGuEnable(GU_TEXTURE_2D);
+  sceGuEnable(GU_SCISSOR_TEST);
+  sceGuColor(0xffffffffu);
+  sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
+  sceGuTexMode(GU_PSM_5650, 0, 0, GU_FALSE);
+  sceGuTexFilter(GU_LINEAR, GU_LINEAR);
+  sceGuTexWrap(GU_CLAMP, GU_CLAMP);
+  sceGuTexScale(1.0f, 1.0f);
+  sceGuTexOffset(0.0f, 0.0f);
+
+  /* Pass A: downsample the completed composition into the 128 x 96 scratch image. */
+  sceGuDrawBufferList(GU_PSM_5650, (void *)(uintptr_t)kVramGlow1, kGlowW1);
+  sceGuTexImage(0, 512, 512, 512, g_vram_u + g_draw_off);
+  sceGuTexFlush();
+  sceGuScissor(0, 0, kGlowW1, kMsgBlurH);
+  ComposeQuad(&v[0], (float)kCompX + 0.5f, (float)kCompY + 0.5f,
+              (float)(kCompX + kCompW) - 0.5f, (float)(kCompY + kCompH) - 0.5f,
+              0, 0, kGlowW1, kMsgBlurH);
+  GeDraw(kVtTile, 2, &v[0]);
+
+  /* Pass B: linearly upsample over the gameplay rectangle. */
+  sceGuDrawBufferList(GU_PSM_5650, (void *)(uintptr_t)g_draw_off, 512);
+  sceGuTexImage(0, kGlowW1, kGlowW1, kGlowW1, g_vram_u + kVramGlow1);
+  sceGuTexFlush();
+  sceGuTexSync();  /* Pass A has finished before its target is sampled. */
+  sceGuScissor(kCompX, kCompY, kCompX + kCompW, kCompY + kCompH);
+  ComposeQuad(&v[2], 0.5f, 0.5f, (float)kGlowW1 - 0.5f, (float)kMsgBlurH - 0.5f,
+              kCompX, kCompY, kCompW, kCompH);
+  GeDraw(kVtTile, 2, &v[2]);
+  sceGuScissor(0, 0, kPspWidth, kPspHeight);
+}
+
 static void DrawNativeMessage(void) {
   if ((!g_msg_id || !g_msg_fade) && !g_msg_dim_hold)
     return;
   const unsigned a = g_msg_fade;
+
+  if (g_msg_id && g_msg_fade) {
+    const PspMessageText *m = &g_psp_message_text[g_msg_id - 1];
+    if (m->n && (m->flags & PSP_MSG_DIFFICULTY))
+      DrawDifficultyBlur();
+  }
 
   /* dim: gameplay rectangle only */
   sceGuDisable(GU_TEXTURE_2D);
@@ -9909,6 +9964,10 @@ static uint32_t ComposeBytesBound(uint32_t *mem_out, uint32_t *calls_out) {
   if (g_msg_id && g_msg_fade) {
     const PspMessageText *m = &g_psp_message_text[g_msg_id - 1];
     if (m->n) {
+      if (g_msg_blur_ok && (m->flags & PSP_MSG_DIFFICULTY)) {
+        mem += GuMem(4 * sizeof(TileVert));
+        calls += 28u;  /* DrawDifficultyBlur: state, two target switches, texture syncs and two draws */
+      }
       MsgLine ln[kMsgMaxLines];
       const int nl = MsgLayout(m, ln);
       for (int i = 0; i < nl; i++)
@@ -12935,8 +12994,12 @@ static bool PspRenderer_Initialize(void) {
   g_vram_u = (uint8_t *)vram;
   g_texture = (uint16_t *)(vram + kVramTexture);
   g_ge_ok = (unsigned)sceGeEdramGetSize() >= (unsigned)kVramNeeded;
+  g_msg_blur_ok = g_ge_ok &&
+                  (unsigned)sceGeEdramGetSize() >= (unsigned)(kVramGlow1 + kGlowW1 * kGlowW1 * 2);
   PspLog("edram size=%u needed=%u ge_ok=%d", (unsigned)sceGeEdramGetSize(),
          (unsigned)kVramNeeded, (int)g_ge_ok);
+  PspLog("message blur: %d (scratch %u..%u)", (int)g_msg_blur_ok, (unsigned)kVramGlow1,
+         (unsigned)(kVramGlow1 + kGlowW1 * kGlowW1 * 2));
   g_glow_ok = SM_PSP_GE_GLOW && g_ge_ok && (unsigned)sceGeEdramGetSize() >= (unsigned)kVramGlowEnd;
 #if SM_PSP_GE_FOG
   FogInit();
