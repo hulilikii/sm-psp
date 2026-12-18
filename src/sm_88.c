@@ -811,6 +811,7 @@ void HdmaobjPreInstr_XrayFunc3_DeactivateBeam(uint16 k) {  // 0x888934
     *(unaligned_uint16 *)&v4->src.bank = 126;
     v4->vram_dst = (reg_BG2SC & 0xFC) << 8;
     vram_write_queue_tail = v3 + 7;
+    Xray_FirefleaRestoreBg1(0);
     ++demo_input_pre_instr;
   }
 }
@@ -834,6 +835,7 @@ void HdmaobjPreInstr_XrayFunc4_DeactivateBeam(uint16 k) {  // 0x8889BA
     *(unaligned_uint16 *)&v3->src.bank = 126;
     v3->vram_dst = ((reg_BG2SC & 0xFC) << 8) + 1024;
     vram_write_queue_tail = v2 + 7;
+    Xray_FirefleaRestoreBg1(1);
     ++demo_input_pre_instr;
   }
 }
@@ -899,6 +901,13 @@ void HdmaobjPreInstr_Xray(uint16 k) {
       *(unaligned_uint16 *)&reg_COLDATA[2] = 0x87;
     }
   }
+#if SM_XRAY_FIREFLEA
+  else if (CanXrayShowBlocks()) {  // fireflea room that shows blocks: the same fixed colour as in any other room
+    *(unaligned_uint16 *)&reg_COLDATA[0] = 0x27;
+    *(unaligned_uint16 *)&reg_COLDATA[1] = 0x47;
+    *(unaligned_uint16 *)&reg_COLDATA[2] = 0x87;
+  }
+#endif
   fx_layer_blending_config_c |= v1;
   kHdmaobjPreInstr_XrayFuncs[demo_input_pre_instr](2 * demo_input_pre_instr);
 }

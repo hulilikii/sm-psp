@@ -1446,6 +1446,7 @@ uint16 DemoInstr_Goto(uint16 k, uint16 j);
 uint16 DemoInstr_SetPreInstr(uint16 k, uint16 j);
 uint16 DemoInstr_SetTimer(uint16 k, uint16 j);
 bool CanXrayShowBlocks(void);
+void Xray_FirefleaRestoreBg1(uint16 screen);
 uint8 HandleBeamChargePalettes(void);
 uint8 HandleCollDueToChangedPose_Block_CollAbove(void);
 uint8 HandleCollDueToChangedPose_Block_CollBelow(void);

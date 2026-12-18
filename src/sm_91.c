@@ -1022,7 +1022,53 @@ static void Xray_CopyBgToXrayTilemap(uint16 src_base, uint16 scroll_x, uint16 sc
     dst += 32;
   }
 }
+
+// Outside the beam the x-ray shows BG1 only (BG2 holds the x-ray tilemap and is masked to the beam), and a fireflea room's
+// BG1 is nearly empty: its level is BG2. So that the room shows around the beam as in any other room, BG1's tilemap is
+// replaced while the scope is out by BG2's tiles with BG1's tiles over them (same blank tile rule as the x-ray tilemap),
+// and put back when it goes. Only with a BG2 that has BG1's size and scroll; anything else keeps the plain x-ray.
+static bool Xray_FirefleaBg1Merge(void) {
+  uint8 k = (uint8)hdma_object_index;
+  return Xray_FirefleaBg2Copy() &&
+         GET_WORD((uint8 *)hdma_object_A + k) == (uint16)(layer1_x_pos + bg1_x_offset) &&
+         GET_WORD((uint8 *)hdma_object_B + k) == (uint16)(layer1_y_pos + bg1_y_offset) &&
+         ((reg_BG1SC ^ *((uint8 *)hdma_object_C + k)) & 3) == 0;
+}
+
+static void Xray_QueueVramWrite(uint16 src_addr, uint16 vram_dst) {
+  uint16 v0 = vram_write_queue_tail;
+  VramWriteEntry *v1 = gVramWriteEntry(v0);
+  v1->size = 2048;
+  v1->src.addr = src_addr;
+  *(unaligned_uint16 *)&v1->src.bank = 126;
+  v1->vram_dst = vram_dst;
+  vram_write_queue_tail = v0 + 7;
+}
 #endif
+
+// Called once the x-ray tilemap has been transferred (stage 8): its WRAM copy is free, so the merged BG1 tilemap is built
+// there and sent to BG1's own place (BG1's tilemap was backed up at $7E:6000.. in stages 2 and 3 and BG2's at $7E:5000..).
+static void Xray_FirefleaSendBg1Merge(void) {
+#if SM_XRAY_FIREFLEA
+  if (!Xray_FirefleaBg1Merge() || (int16)(vram_write_queue_tail - 226) >= 0)
+    return;
+  for (int i = 0; i < 2048; i++) {
+    uint16 t = ram4000.xray_tilemaps[4096 + i];
+    ram4000.xray_tilemaps[i] = (t != 0x338) ? t : ram4000.xray_tilemaps[2048 + i];
+  }
+  Xray_QueueVramWrite(ADDR16_OF_RAM(ram4000), (reg_BG1SC & 0xFC) << 8);
+  Xray_QueueVramWrite(ADDR16_OF_RAM(ram4000) + 0x800, ((reg_BG1SC & 0xFC) << 8) + 1024);
+#endif
+}
+
+// X-ray exit (from $88:8934 / $88:89BA): BG1's tilemap back from its backup, one screen per call. Writing back what the merge
+// did not change is harmless, so the exit does not need to know whether the merge was made.
+void Xray_FirefleaRestoreBg1(uint16 screen) {
+#if SM_XRAY_FIREFLEA
+  if (Xray_FirefleaBg2Copy())
+    Xray_QueueVramWrite(ADDR16_OF_RAM(ram4000) + 0x2000 + 0x800 * screen, ((reg_BG1SC & 0xFC) << 8) + 1024 * screen);
+#endif
+}
 
 void Xray_SetupStage1_FreezeTimeBackup(uint16 k) {  // 0x91CAF9
   LOBYTE(time_is_frozen_flag) = 1;
@@ -1444,6 +1490,10 @@ void HdmaobjPreInstr_XraySetup(uint16 k) {  // 0x91D27F
 
   v1 = 4096;
   if (fx_type == 36) {
+#if SM_XRAY_FIREFLEA
+    if (CanXrayShowBlocks())
+      goto LABEL_4;  // as in any other room: the x-ray's own fixed colour, not the room's darkness
+#endif
     if (!sign16((reg_COLDATA[0] & 0x1F) - 7))
       goto LABEL_5;
     goto LABEL_4;
@@ -1462,6 +1512,7 @@ LABEL_5:
 
 void Xray_SetupStage8_SetBackdropColor(void) {  // 0x91D2BC
   palette_buffer[0] = 3171;
+  Xray_FirefleaSendBg1Merge();
 }
 
 void GameState_28_Unused_(void) {  // 0x91D4DA
