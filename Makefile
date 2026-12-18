@@ -45,7 +45,7 @@ PSP_GE_SMOOTH_TINT ?= 0
 # Frames drawn by the software PPU show no haze with it. PSP_GE_HAZE_LIGHT_GAIN: percent of the default strength.
 PSP_GE_GLOW ?= 1
 PSP_GE_GLOW_THRESH ?= 144
-PSP_GE_GLOW_GAIN ?= 100
+PSP_GE_GLOW_GAIN ?= 150
 PSP_GE_GLOW_SRC ?= 15
 PSP_GE_HAZE_LIGHT ?= 1
 PSP_GE_HAZE_LIGHT_GAIN ?= 100
