@@ -965,7 +965,6 @@ static void SramSetPaths(const char *dir) {
 }
 
 static uint32_t SramCrc32Update(uint32_t c, const uint8 *p, size_t n) {  /* CRC-32/ISO-HDLC, check("123456789") = 0xCBF43926 */
-  uint32_t c = 0xFFFFFFFFu;
   while (n--) {
     c ^= *p++;
     for (int k = 0; k < 8; k++)

@@ -6277,6 +6277,8 @@ void Samus_HandlePeriodicDamage(void) {  // 0x90E9CE
     t = (t >> 2) & 0xffff00;
   else if ((equipped_items & 1) != 0)
     t = (t >> 1) & 0xffff00;
+  if (RtlSramGetDifficulty(selected_save_slot) == kSramDifficultyHard)
+    t *= 2;
   AddToHiLo(&samus_health, &samus_subunit_health, -t);
   if ((int16)samus_health < 0)
     samus_health = samus_subunit_health = 0;
