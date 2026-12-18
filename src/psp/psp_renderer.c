@@ -3548,34 +3548,31 @@ static void ObjLimitRows(int r0, int r1, const uint8_t *cs, const uint16_t *ct) 
   }
 }
 
-/* ---- Escape timer overlay: native size, above the picture ------------------------------------------------------------------
+/* ---- Escape timer overlay: the original size and place, above the picture --------------------------------------------------
  * The timer is OAM sprites (sm_80.c DrawTimer): 17 sprites of 8x8, a 64x24 box about the position (timer_x_pos, timer_y_pos high bytes;
- * spritemaps $80:9FE8-A078). Drawn with the scene it would be scaled with the picture (and, during a door slide, slide with the room), so
- * on every GE frame it is left out of the scene and drawn by DrawTimerOverlay at its native size, one texel per PSP pixel.
+ * spritemaps $80:9FE8-A078). Drawn with the scene it would be part of the scaled picture (and, during a door slide, slide with the room),
+ * so on every GE frame it is left out of the scene and drawn by DrawTimerOverlay over the picture at the place and scale the picture
+ * would have given it: each tile at its own scene position, mapped to the screen like the rest of the picture.
  * DrawTimer reports the OAM entries it has just written and the position (PspRenderer_TimerOam). A note lives from there to the next
  * rebuild of the OAM (ClearOamExt -> PspRenderer_DoorSnapOamRebuilt): a frame that rebuilds the OAM without drawing the timer ends
  * them, and several DrawTimer calls of one rebuild (the Ceres elevator states draw it twice) all keep theirs. PrepareObj also compares
  * the index and both OAM words with the note.
  * The timer sprites stay in g_spr, so the SNES limits (32 sprites, 34 slivers a row), the precedence and the glow indices are exactly
  * what they were; they are only flagged (g_spr_tmr) and BuildObjGeom / ObjCountQuads emit no geometry for them. The flagging is all or
- * nothing (TmrFinish): unless the whole timer can be drawn separately with the same result, it stays in the scene as before (scaled
- * with it, logged once per reason). Its tiles are listed instead (g_tmr_q): the atlas tile, the flip, the place in the box.
- * Position (TmrPlace): the box keeps its size and an anchor on it lands where the scaled picture put the timer. The anchor moves with
- * the timer from the centre of the box (start, $80,$80: ClearTimerRam $80:9E93) to its top right corner (rest, $DC,$30:
- * ProcessTimer_MovingIntoPlace $80:9E58), so the native box is where the scaled one was at both ends. It uses the layout the frame is
- * composed in (srow0), so it follows a change of layout.
+ * nothing (TmrFinish): unless the whole timer can be drawn separately with the same result, it stays in the scene as before. Its tiles
+ * are listed instead (g_tmr_q): the atlas tile, the flip, the scene position. The sprites must be the timer's own: 8x8, one position,
+ * inside the 64x24 box about it.
  * Order: ComposeDraw draws it once, after the picture, its glow, haze and door slide effects and before the HUD. The sprites were
  * priority 3 (above every BG layer except BG3 with BGMODE bit 3 and every sprite of a later OAM index); the overlay is above all of
- * them. That differs from the original only where a sprite of an earlier OAM index, or BG3 with priority, overlaps the timer's box; the
+ * them. That differs from the original only where a sprite of an earlier OAM index, or BG3 with priority, overlaps the timer; the
  * conditions TmrFinish checks (OBJ plain on every row) are the ones under which the timer was drawn unclipped and unblended. */
 enum {
   kTmrMaxQuads = 48,  /* two copies of the timer: 34 tiles */
-  kTmrCalls = 27, kTmrClutBytes = 16 * 4 + 12,  /* DrawTimerOverlay makes 25 libgu calls; 12: CLUT alignment */
-  kTmrStartX = 0x80, kTmrStartY = 0x80, kTmrRestX = 0xDC, kTmrRestY = 0x30,  /* $80:9E93, $80:9E58 (high bytes of timer_x_pos, timer_y_pos) */
+  kTmrCalls = 26, kTmrClutBytes = 16 * 4 + 12,  /* DrawTimerOverlay makes 24 libgu calls; 12: CLUT alignment */
   kTmrBoxX = -32, kTmrBoxY = -16, kTmrBoxW = 64, kTmrBoxH = 24  /* the sprites' extent about the position */
 };
 typedef struct TmrOam { uint16_t w0, w1; uint8_t on, x, y; } TmrOam;  /* x, y: the timer position DrawTimer drew it at */
-typedef struct TmrQuad { int16_t x, y; uint16_t pt; uint8_t flip, bx, by; } TmrQuad;  /* x, y: scene pixels of the 8x8 tile; flip: 1 horizontal, 2 vertical; bx, by: its place in the box */
+typedef struct TmrQuad { int16_t x, y; uint16_t pt; uint8_t flip; } TmrQuad;  /* x, y: scene pixels of the 8x8 tile; flip: 1 horizontal, 2 vertical */
 static TmrOam g_tmr_oam[128];
 static uint8_t g_spr_tmr[128];  /* g_spr[k] is a timer sprite drawn by the overlay */
 static uint8_t g_tmr_cand[128];  /* g_spr indices of the timer sprites found this frame */
@@ -3583,7 +3580,6 @@ static uint16_t g_tmr_cxy[128];  /* the position (x | y << 8) of each */
 static int g_tmr_ncand;
 static TmrQuad g_tmr_q[kTmrMaxQuads];
 static int g_tmr_nq;      /* tiles held out of this frame's scene (0 unless the timer was separated) */
-static uint8_t g_tmr_ox, g_tmr_oy;  /* the timer position of those tiles */
 static uint8_t g_tmr_pal;  /* their OBJ palette: one for all */
 static uint8_t g_tmr_bright;  /* the brightness (1..15) of every row they cover */
 static bool g_tmr_hold;    /* this frame's scene is built without the timer, if it can be */
@@ -3592,7 +3588,7 @@ static bool g_tmr_held;    /* a door slide's held frame: its OAM is hidden, the 
 static bool g_tmr_keep;    /* g_tmr_c* hold the tiles of this slide's last fresh frame */
 static TmrQuad g_tmr_cq[kTmrMaxQuads];
 static int g_tmr_cn;
-static uint8_t g_tmr_cpal, g_tmr_cbright, g_tmr_cox, g_tmr_coy;
+static uint8_t g_tmr_cpal, g_tmr_cbright;
 
 static inline bool TmrTagged(int i, uint16_t w0, uint16_t w1) {
   const TmrOam *t = &g_tmr_oam[i & 127];
@@ -3627,23 +3623,6 @@ static void TmrHeldRestore(void) {
       g_tmr_q[g_tmr_nq++] = g_tmr_cq[i];
   g_tmr_pal = g_tmr_cpal;
   g_tmr_bright = g_tmr_cbright;
-  g_tmr_ox = g_tmr_cox;
-  g_tmr_oy = g_tmr_coy;
-}
-
-/* Where the box of the timer at (ox, oy) (the timer position, scene pixels) goes on the PSP screen, for a picture composed from scene
- * row srow0 (32 with the HUD layout, else 0) to the bottom into the gameplay rectangle. A point of the box, the anchor, lands where
- * that point of the scaled picture is; the box itself is not scaled (see the block comment). */
-static void TmrPlace(int ox, int oy, int srow0, int *sx, int *sy) {
-  float tx = (float)(ox - kTmrStartX) / (float)(kTmrRestX - kTmrStartX);
-  float ty = (float)(kTmrStartY - oy) / (float)(kTmrStartY - kTmrRestY);
-  tx = tx < 0.0f ? 0.0f : tx > 1.0f ? 1.0f : tx;
-  ty = ty < 0.0f ? 0.0f : ty > 1.0f ? 1.0f : ty;
-  const float ax = tx * (float)(kTmrBoxX + kTmrBoxW);                                      /* anchor, from the position: centre column .. right edge */
-  const float ay = (float)(kTmrBoxY + kTmrBoxH / 2) - ty * (float)(kTmrBoxH / 2);          /* centre row .. top edge */
-  const float kx = (float)kCompW / (float)kGameWidth, ky = (float)kCompH / (float)(kSrcRows - srow0);
-  *sx = kCompX + kTmrBoxX + (int)(((float)ox + ax) * kx - ax + 0.5f);
-  *sy = kCompY + kTmrBoxY + (int)(((float)(oy - srow0) + ay) * ky - ay + 0.5f);
 }
 
 static void TmrFallback(int why) {
@@ -3713,23 +3692,18 @@ static void TmrFinish(int o0, int o1, const uint8_t *cs, const uint16_t *ct) {
         const int pt = ((adr + used * 16) & 0x7fff) >> 4;
         if (EnsureTile(true, pt))  /* empty tile */
           continue;
-        g_tmr_q[g_tmr_nq++] = (TmrQuad){(int16_t)(sp->x + tc * 8), (int16_t)(sp->y + tr * 8), (uint16_t)pt, (uint8_t)((hf ? 1 : 0) | (vf ? 2 : 0)),
-                                        (uint8_t)(sp->x + tc * 8 - (ox + kTmrBoxX)), (uint8_t)((sp->y + tr * 8 - (oy + kTmrBoxY)) & 255)};
+        g_tmr_q[g_tmr_nq++] = (TmrQuad){(int16_t)(sp->x + tc * 8), (int16_t)(sp->y + tr * 8), (uint16_t)pt, (uint8_t)((hf ? 1 : 0) | (vf ? 2 : 0))};
       }
     }
     g_spr_tmr[k] = 1;
   }
   g_tmr_pal = (uint8_t)pal;
   g_tmr_bright = (uint8_t)bright;
-  g_tmr_ox = (uint8_t)ox;
-  g_tmr_oy = (uint8_t)oy;
   if (g_tmr_fresh) {  /* the held frames of this slide draw these */
     memcpy(g_tmr_cq, g_tmr_q, (size_t)g_tmr_nq * sizeof(g_tmr_q[0]));
     g_tmr_cn = g_tmr_nq;
     g_tmr_cpal = g_tmr_pal;
     g_tmr_cbright = g_tmr_bright;
-    g_tmr_cox = g_tmr_ox;
-    g_tmr_coy = g_tmr_oy;
     g_tmr_keep = true;
   }
 }
@@ -9109,33 +9083,47 @@ static void DsEffects(const ComposeSrc *s, int srow0) {
 
 #endif
 
-/* The escape timer at native size (see the block comment above TmrFinish): its tiles, held out of the scene on this frame, drawn once.
- * Each 8x8 tile is a quad of 8x8 PSP pixels at its place in the box (TmrPlace puts the box on the screen), sampled point by point from the
- * atlas tile's own texels (centres 0.5..7.5: ComposeQuad then steps exactly one texel per pixel, and no neighbouring atlas tile is ever
- * read). The shared OBJ CLUT keeps CGRAM's RGB in colour 0 (alpha 0 only), so this draw loads a private copy with colour 0 = (0, 0, 0,
- * alpha 0). With opaque colours at alpha 255 the blend dst = src + dst * (1 - src alpha) keeps what is behind a transparent texel and
- * replaces it behind an opaque one. Brightness is the scene's own (the same on every covered row, checked by TmrFinish), applied as a
+/* The escape timer over the picture (see the block comment above TmrFinish): its tiles, held out of the scene on this frame, drawn once
+ * at their own screen place. Each 8x8 tile is a quad of the composition's scale (the position rounding of the button overlays: both edges
+ * of a tile are rounded alike, so neighbouring tiles meet) sampled with the same bilinear filter as the picture, from the tile's own
+ * texels only (centres 0.5..7.5: no neighbouring atlas tile is ever read). The shared OBJ CLUT keeps CGRAM's RGB in colour 0 (alpha 0
+ * only), so this draw loads a private copy with colour 0 = (0, 0, 0, alpha 0). With opaque colours at alpha 255 the filtered texel is
+ * then premultiplied: the blend dst = src + dst * (1 - src alpha) gives a correct coverage at the edges (a close match of the picture's
+ * own scaling, not bit-identical). Brightness is the scene's own (the same on every covered row, checked by TmrFinish), applied as a
  * colour modulation. Clipped to the gameplay rectangle by the scissor. One CLUT load, one texture bind and one draw: kTmrCalls,
- * GuMem(nq * 2 TileVert) and GuMem(kTmrClutBytes) in ComposeBytesBound. One call per composition (g_tmr_nq is reset by every scene build
- * and by software frames, never by this). All state it touches is restored for what follows (the filter and the composition source are
- * set again). */
+ * GuMem(nq * 2 TileVert) and GuMem(kTmrClutBytes) in ComposeBytesBound. One call per composition (g_tmr_nq is reset by every scene
+ * build and by software frames, never by this). All state it touches is restored for what follows (the composition source is bound
+ * again; the filter is the picture's own and is not changed). */
+static inline int TmrFloorDiv(int a, int b) {
+  return a >= 0 ? a / b : -((-a + b - 1) / b);
+}
+
 static void DrawTimerOverlay(const ComposeSrc *s, int srow0) {
   const int nq = g_tmr_nq;
   if (nq <= 0)
     return;
   const int br = g_tmr_bright;  /* one value on every row the tiles cover (TmrFinish) */
-  int sx, sy;
-  TmrPlace(g_tmr_ox, g_tmr_oy, srow0, &sx, &sy);
+  const int rows = kSrcRows - srow0;
   TileVert *v = sceGuGetMemory(nq * 2 * (int)sizeof(TileVert));
   int nv = 0;
   for (int i = 0; i < nq; i++) {
     const TmrQuad *q = &g_tmr_q[i];
+    if (q->x <= -8 || q->x >= kGameWidth || q->y + 8 <= srow0 || q->y >= kSrcRows)
+      continue;
+    const int dx0 = kCompX + TmrFloorDiv(q->x * kCompW + kGameWidth / 2, kGameWidth);
+    const int dx1 = kCompX + TmrFloorDiv((q->x + 8) * kCompW + kGameWidth / 2, kGameWidth);
+    const int dy0 = kCompY + TmrFloorDiv((q->y - srow0) * kCompH + rows / 2, rows);
+    const int dy1 = kCompY + TmrFloorDiv((q->y + 8 - srow0) * kCompH + rows / 2, rows);
+    if (dx1 <= dx0 || dy1 <= dy0)
+      continue;
     const float u = (float)((q->pt & 31) * 8), t = (float)((q->pt >> 5) * 8);
     const float su0 = u + ((q->flip & 1) ? 7.5f : 0.5f), su1 = u + ((q->flip & 1) ? 0.5f : 7.5f);
     const float sv0 = t + ((q->flip & 2) ? 7.5f : 0.5f), sv1 = t + ((q->flip & 2) ? 0.5f : 7.5f);
-    ComposeQuad(&v[nv], su0, sv0, su1, sv1, sx + q->bx, sy + q->by, 8, 8);
+    ComposeQuad(&v[nv], su0, sv0, su1, sv1, dx0, dy0, dx1 - dx0, dy1 - dy0);
     nv += 2;
   }
+  if (nv == 0)
+    return;
   /* in the display list: lives as long as the GE may read it, and is mapped uncached (no writeback). CLUT loads need 16 bytes. */
   uint32_t *clut = (uint32_t *)(((uintptr_t)sceGuGetMemory(kTmrClutBytes) + 15u) & ~(uintptr_t)15u);
   clut[0] = 0;
@@ -9152,17 +9140,16 @@ static void DrawTimerOverlay(const ComposeSrc *s, int srow0) {
   sceGuBlendFunc(GU_ADD, GU_FIX, GU_ONE_MINUS_SRC_ALPHA, 0x00ffffffu, 0);
   sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA);
   sceGuColor(0xff000000u | (uint32_t)(br * 17) * 0x010101u);
-  sceGuTexFilter(GU_NEAREST, GU_NEAREST);
+  sceGuTexFilter(GU_LINEAR, GU_LINEAR);
   sceGuClutMode(GU_PSM_8888, 0, 0x0f, 0);
   sceGuClutLoad(2, clut);
   sceGuTexMode(GU_PSM_T4, 0, 0, SWZ_FLAG(SM_PSP_SWZ_BG));
   sceGuTexImage(0, 256, 512, 256, g_atlas4);
   sceGuTexFlush();
   GeDraw(kVtTile, nv, v);
-  /* back to what the composition expects: the source image, replace, no blend, the picture's filter */
+  /* back to what the composition expects: the source image, replace, no blend */
   sceGuDisable(GU_BLEND);
   sceGuColor(0xffffffffu);
-  sceGuTexFilter(GU_LINEAR, GU_LINEAR);
   sceGuScissor(0, 0, kPspWidth, kPspHeight);
   sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
   sceGuTexMode(s->psm, 0, 0, GU_FALSE);
