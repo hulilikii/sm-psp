@@ -224,10 +224,10 @@ void HandleLayerBlendingXrayCantShowBlocks(void) {  // 0x8881A4
 
 void HandleLayerBlendingXrayFirefleaRoom(void) {  // 0x8881DB
 #if SM_XRAY_FIREFLEA
-  // Fireflea_Xray.asm: x-ray shows blocks, so blend as in any other room (the room's own colour math is dropped while
-  // the scope is out).
+  // Fireflea_Xray.asm: x-ray shows blocks, so blend as in any other room, but keep the room's subtract (LayerBlendFunc_C
+  // already set it) and its frozen fixed colour: outside the scope the room stays as dark as when the scope was opened.
   if (CanXrayShowBlocks()) {
-    InitializeLayerBlending();
+    next_gameplay_CGADSUB |= 0x80;
     HandleLayerBlendingXrayCanShowBlocks();
     return;
   }
@@ -901,13 +901,6 @@ void HdmaobjPreInstr_Xray(uint16 k) {
       *(unaligned_uint16 *)&reg_COLDATA[2] = 0x87;
     }
   }
-#if SM_XRAY_FIREFLEA
-  else if (CanXrayShowBlocks()) {  // fireflea room that shows blocks: the same fixed colour as in any other room
-    *(unaligned_uint16 *)&reg_COLDATA[0] = 0x27;
-    *(unaligned_uint16 *)&reg_COLDATA[1] = 0x47;
-    *(unaligned_uint16 *)&reg_COLDATA[2] = 0x87;
-  }
-#endif
   fx_layer_blending_config_c |= v1;
   kHdmaobjPreInstr_XrayFuncs[demo_input_pre_instr](2 * demo_input_pre_instr);
 }

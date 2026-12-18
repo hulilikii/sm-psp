@@ -1511,7 +1511,7 @@ void HdmaobjPreInstr_XraySetup(uint16 k) {  // 0x91D27F
   if (fx_type == 36) {
 #if SM_XRAY_FIREFLEA
     if (CanXrayShowBlocks())
-      goto LABEL_4;  // as in any other room: the x-ray's own fixed colour, not the room's darkness
+      goto LABEL_5;  // keep the room's fixed colour (frozen darkness) so the room outside the scope stays as dark
 #endif
     if (!sign16((reg_COLDATA[0] & 0x1F) - 7))
       goto LABEL_5;

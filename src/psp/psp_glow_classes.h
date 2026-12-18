@@ -102,7 +102,7 @@ GLOW_CLASS(BRINSTAR_SPORES_BG, GLOW_K_ALL, 64, 150)  // BG palette 7 colours 1..
 GLOW_CLASS(BEACON_BG, GLOW_K_ALL, 64, 250)  // the beacon lights: the Ceres beacon's strength (CERES_BEACON); its dim steps (red 80..128) still light, and fade with the pulse. Must stay below class 32 (a BG light class)
 GLOW_CLASS(TOURIAN_BG, GLOW_K_ALL, 0, 150)  // Tourian red background lights: low gain, follows the original palette animation
 GLOW_CLASS(KRAID_EYE_BG, GLOW_K_ALL, 0, 50)  // Kraid's eye: BG palette 7 colours 1..3 while he is shot ($A7:B6D7 raises them to yellow, $A7:B73D lets them fall back); follows the palette. Must stay below class 32 (a BG light class), so it sits before KOMA
-//GLOW_CLASS(CERES_DOOR_HOT, GLOW_K_ALL, 64, 250)  // BG palette 5 colours 2..4; follows the melted door's eight-step palette pulse
+GLOW_CLASS(CERES_DOOR_HOT, GLOW_K_ALL, 64, 250)  // BG palette 5 colours 2..4; follows the melted door's eight-step palette pulse
 GLOW_CLASS(SPR_ABILITY, GLOW_K_ALL, SM_PSP_GE_GLOW_THRESH, 100)
 GLOW_CLASS(SPR_BEAM,   GLOW_K_ALL,    0, 100)
 GLOW_CLASS(KOMA, GLOW_K_BOOST, 248, 125)  // Koma face-block / Morph Ball Eye inner glow: animated OBJ palette colours 9..12, 
