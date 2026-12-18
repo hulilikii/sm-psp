@@ -5870,6 +5870,9 @@ static void DrawNativeMessage(void) {
   MsgLine ln[kMsgMaxLines];
   const int nl = MsgLayout(m, ln);
   const bool save = (m->flags & PSP_MSG_SAVE) != 0;
+  const bool difficulty = (m->flags & PSP_MSG_DIFFICULTY) != 0;
+  const char *choice0 = difficulty ? "NORMAL" : "YES";
+  const char *choice1 = difficulty ? "HARD" : "NO";
   const bool gold = (g_msg_id >= 20 && g_msg_id <= 24) || g_msg_id == 28;
   const uint32_t text_rgb = gold ? 0x0002b0f8u : 0x00ffffffu;
   const float lh_opt = (float)PSP_MSG_FONT_LINE_HEIGHT * kMsgOptionScale;
@@ -5894,14 +5897,17 @@ static void DrawNativeMessage(void) {
     if (ln[i].gap)
       y += kMsgTitleGap;
   }
-  if (save) {  /* current game-owned selection: 0 = YES, 2 = NO */
+  if (save) {
     y += kMsgOptGap;
-    const float wy = MsgStrWidth("YES", kMsgOptionScale), wn = MsgStrWidth("NO", kMsgOptionScale), gap = 64.0f;
-    const float yes_x = cx - (wy + gap + wn) * 0.5f, no_x = yes_x + wy + gap;
-    const bool yes = g_msg_sel == 0;
-    MsgDrawStr(">", (yes ? yes_x : no_x) - 20.0f, y, kMsgOptionScale, text_rgb, a);
-    MsgDrawStr("YES", yes_x, y, kMsgOptionScale, yes ? text_rgb : 0x00909090u, a);
-    MsgDrawStr("NO", no_x, y, kMsgOptionScale, yes ? 0x00909090u : text_rgb, a);
+    const float w0 = MsgStrWidth(choice0, kMsgOptionScale);
+    const float w1 = MsgStrWidth(choice1, kMsgOptionScale);
+    const float gap = 64.0f;
+    const float x0 = cx - (w0 + gap + w1) * 0.5f;
+    const float x1 = x0 + w0 + gap;
+    const bool first = g_msg_sel == 0;
+    MsgDrawStr(">", (first ? x0 : x1) - 20.0f, y, kMsgOptionScale, text_rgb, a);
+    MsgDrawStr(choice0, x0, y, kMsgOptionScale, first ? text_rgb : 0x00909090u, a);
+    MsgDrawStr(choice1, x1, y, kMsgOptionScale, first ? 0x00909090u : text_rgb, a);
   }
 }
 
@@ -9908,9 +9914,12 @@ static uint32_t ComposeBytesBound(uint32_t *mem_out, uint32_t *calls_out) {
       for (int i = 0; i < nl; i++)
         MsgRunBound(ln[i].s, ln[i].e, &mem, &calls);
       if (m->flags & PSP_MSG_SAVE) {
+        const bool difficulty = (m->flags & PSP_MSG_DIFFICULTY) != 0;
+        const char *choice0 = difficulty ? "NORMAL" : "YES";
+        const char *choice1 = difficulty ? "HARD" : "NO";
         MsgRunBound(">", ">" + 1, &mem, &calls);
-        MsgRunBound("YES", "YES" + 3, &mem, &calls);
-        MsgRunBound("NO", "NO" + 2, &mem, &calls);
+        MsgRunBound(choice0, choice0 + strlen(choice0), &mem, &calls);
+        MsgRunBound(choice1, choice1 + strlen(choice1), &mem, &calls);
       }
     }
   }

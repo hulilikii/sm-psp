@@ -34,22 +34,40 @@ static bool g_psp_title_skip_intro, g_psp_title_fade;
 
 // PSP: holding Circle for five seconds skips the new-game intro when starting in an empty slot and another valid save exists.
 static uint16 g_psp_intro_skip_hold_frames;
+static bool g_psp_intro_skip_wait_release;
+
+void PspIntroSkipRequireRelease(void) {
+  g_psp_intro_skip_hold_frames = 0;
+  g_psp_intro_skip_wait_release = true;
+}
 
 static bool PspIntroSkipHoldComplete(void) {
   uint16 slot_bit;
 
   if (game_state != kGameState_30_IntroCinematic ||
       loading_game_state != kLoadingGameState_0_Intro ||
-      selected_save_slot >= 3 ||
-      (joypad1_lastkeys & kButton_A) == 0) {
+      selected_save_slot >= 3) {
+    g_psp_intro_skip_hold_frames = 0;
+    return false;
+  }
+
+  if (g_psp_intro_skip_wait_release) {
+    if (joypad1_lastkeys & kButton_A)
+      return false;
+    g_psp_intro_skip_wait_release = false;
+    g_psp_intro_skip_hold_frames = 0;
+    return false;
+  }
+
+  if ((joypad1_lastkeys & kButton_A) == 0) {
     g_psp_intro_skip_hold_frames = 0;
     return false;
   }
 
   slot_bit = (uint16)(1u << selected_save_slot);
-  // Do not skip from an occupied slot, and require another valid slot.
+// The selected slot must be empty, and at least one other slot must be occupied.
   if ((nonempty_save_slots & slot_bit) != 0 ||
-      (nonempty_save_slots & (uint16)~slot_bit) == 0) {
+      !PspSaveSlotHasOtherSave(selected_save_slot)) {
     g_psp_intro_skip_hold_frames = 0;
     return false;
   }

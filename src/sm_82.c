@@ -742,8 +742,20 @@ CoroutineRet GameState_26_GameOverMenu(void) {  // 0x8289E0
 }
 
 CoroutineRet GameState_4_FileSelectMenus(void) {  // 0x8289E5
+  COROUTINE_BEGIN(coroutine_state_1, 0);
   FileSelectMenu();
-  return kCoroutineNone;
+  if (PspFileSelectTakeNewSaveSelected()) {
+    if (PspSaveSlotHasOtherSave(selected_save_slot)) {
+      COROUTINE_AWAIT(1, DisplayMessageBox_Async(29));
+      RtlSramSetDifficulty(selected_save_slot,
+          save_confirmation_selection == 2 ? kSramDifficultyHard : kSramDifficultyNormal);
+      PspIntroSkipRequireRelease();
+    } else {
+      RtlSramSetDifficulty(selected_save_slot, kSramDifficultyNormal);
+    }
+    RtlWriteSram();
+  }
+  COROUTINE_END(0);
 }
 
 CoroutineRet GameState_5_FileSelectMap(void) {  // 0x8289EA

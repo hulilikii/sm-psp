@@ -8,6 +8,20 @@
 #include "src/psp/psp_renderer.h"
 #include "src/psp/psp_mosaic_fade.h"
 
+static bool g_psp_new_save_selected;
+
+bool PspFileSelectTakeNewSaveSelected(void) {
+  bool pending = g_psp_new_save_selected;
+  g_psp_new_save_selected = false;
+  return pending;
+}
+
+bool PspSaveSlotHasOtherSave(uint16 slot) {
+  if (slot >= 3)
+    return false;
+  uint16 other_slots = (uint16)(7u & ~(1u << slot));
+  return (nonempty_save_slots & other_slots) != 0;
+}
 
 #define kOffsetToSaveSlot ((unaligned_uint16*)RomFixedPtr(0x81812b))
 #define kPackedBytesPerArea_Count ((uint8*)RomFixedPtr(0x818131))
@@ -1104,6 +1118,7 @@ void FileSelectMenu_13_FileCopyDoIt(void) {  // 0x819A2C
   uint16 src_addr = kOffsetToSaveSlot[eproj_id[16]];
   uint16 dst_addr = kOffsetToSaveSlot[eproj_id[17]];
   memcpy(&g_sram[dst_addr], &g_sram[src_addr], 1628);
+  RtlSramSetDifficulty(eproj_id[17], RtlSramGetDifficulty(eproj_id[16]));
   int v2 = eproj_id[16];
   int v10 = *(unaligned_uint16 *)(&g_sram[2 * v2 + 0x1FF0]);
   int v9 = *(unaligned_uint16 *)(&g_sram[2 * v2 + 0x1FF8]);
@@ -1286,6 +1301,7 @@ void FileSelectMenu_25_FileClearDoClear(void) {  // 0x819C9E
     ++v3;
   } while ((int16)(v3 * 2 - 1856) < 0);
   nonempty_save_slots &= kBitShl_Not[eproj_id[16]];
+  RtlSramSetDifficulty(eproj_id[16], kSramDifficultyNormal);
   enemy_data[0].palette_index = 0;
   LoadMenuTilemap(0x500, addr_kMenuTilemap_DataCleared);
   DrawFileCopyConfirmationSaveFileInfo();
@@ -1573,6 +1589,8 @@ void FileSelectMenu_4_Main(void) {  // 0x81A1C2
   uint16 v1, v2;
   int v3;
 
+  g_psp_new_save_selected = false;
+
   reg_MOSAIC &= 0x0F;  /* PSP: the transition mosaic is a final-frame pass, not an emulated-PPU effect */
   PspMenuMosaicReset();
 
@@ -1639,6 +1657,8 @@ LABEL_28:
     if (LoadFromSram(selected_save_slot)) {
       NewSaveFile();
       has_area_map = 0;
+      RtlSramSetDifficulty(selected_save_slot, kSramDifficultyNormal);
+      g_psp_new_save_selected = true;
     } else {
       LoadMirrorOfExploredMapTiles();
     }

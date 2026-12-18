@@ -124,7 +124,7 @@ static CoroutineRet OpenMessageBox_Async(void) {  // 0x85844C
 static CoroutineRet HandleMessageBoxInteraction_Async(void) {  // 0x85846D
   COROUTINE_BEGIN(coroutine_state_4, 0);
 
-  if (message_box_index == 23 || message_box_index == 28) {
+  if (message_box_index == 23 || message_box_index == 28 || message_box_index == 29) {
     save_confirmation_selection = 0;
     PspRenderer_SetMessageBoxSelection(save_confirmation_selection);
     while (1) {
@@ -137,7 +137,7 @@ static CoroutineRet HandleMessageBoxInteraction_Async(void) {  // 0x85846D
       if ((joypad1_newkeys & kButton_A) != 0)
         break;
       if ((joypad1_newkeys & kButton_B) != 0) {
-        save_confirmation_selection = 2;
+        save_confirmation_selection = message_box_index == 29 ? 0 : 2;
         PspRenderer_SetMessageBoxSelection(save_confirmation_selection);
         goto GETOUT;
       }
@@ -211,7 +211,8 @@ CoroutineRet DisplayMessageBox_Async(uint16 a) {  // 0x858080
   PspRenderer_SetMessageDimHold(false);
   ClearMessageBoxBg3Tilemap();
   RestorePpuForMessageBox();
-  QueueSamusMovementSfx();
+  if (message_box_index != 29)
+    QueueSamusMovementSfx();
 
   if (message_box_index == 20) {
     game_state = kGameState_12_Pausing;

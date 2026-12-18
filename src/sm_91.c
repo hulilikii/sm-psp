@@ -2045,6 +2045,10 @@ void Samus_RestoreHealth(uint16 a) {  // 0x91DF12
 void Samus_DealDamage(uint16 a) {  // 0x91DF51
   if ((a & 0x8000) == 0) {
     if (a != 300 && !time_is_frozen_flag) {
+      if (RtlSramGetDifficulty(selected_save_slot) == kSramDifficultyHard) {
+        uint32 damage = (uint32)a * 2u;
+        a = (uint16)(damage > 0x7FFFu ? 0x7FFFu : damage);
+      }
       samus_health -= a;
       if ((samus_health & 0x8000) != 0)
         samus_health = 0;

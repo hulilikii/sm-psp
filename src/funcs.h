@@ -178,6 +178,8 @@ uint16 HandleRoomSelectMapExpandingSquareTrans(void);
 uint16 WraparoundFrom6to0(uint16 a);
 uint8 LoadFromSram(uint16 a);
 uint8 LoadFromSram_(uint16 a);
+bool PspFileSelectTakeNewSaveSelected(void);
+bool PspSaveSlotHasOtherSave(uint16 slot);
 void AddExpandingSqTransLeftIndirHDMA(uint16 a, uint16 k, uint16 j);
 uint16 AddExpandingSqTransRightIndirHDMA(uint16 a, uint16 k, uint16 j);
 void ClearMenuTilemap(void);
@@ -899,6 +901,7 @@ void LoadFxEntry(uint16 a);
 void RoomCode_CeresElevatorShaft(void);
 
 // Bank 8B
+void PspIntroSkipRequireRelease(void);
 uint16 CalcItemPercentageCount(uint16 k, uint16 j);
 uint16 CalcSinMult(uint16 k, uint16 r24);
 uint16 CinematicGetTilemapOffsetForTile(uint16 r18);

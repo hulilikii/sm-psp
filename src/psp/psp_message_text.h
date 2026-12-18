@@ -4,7 +4,7 @@
 // ROM message ids 1-29, index = id - 1.
 // Tokens: {item:...}, {button:shoot|run}. The renderer wraps lines; "" is a blank line. */
 // TITLE: line 0 is a title, the rest is body; SAVE: YES/NO prompt 
-enum { PSP_MSG_TITLE = 1, PSP_MSG_SAVE = 2 };  
+enum { PSP_MSG_TITLE = 1, PSP_MSG_SAVE = 2, PSP_MSG_DIFFICULTY = 4 };  
 typedef struct PspMessageText { const char *line[3]; uint8_t n, flags; } PspMessageText;
 
 static const PspMessageText g_psp_message_text[29] = {
@@ -36,5 +36,5 @@ static const PspMessageText g_psp_message_text[29] = {
   [26 - 1] = {{"GRAVITY SUIT"}, 1, PSP_MSG_TITLE},
   [27 - 1] = {{0}, 0, 0},
   [28 - 1] = {{"WOULD YOU LIKE", "TO SAVE?"}, 2, PSP_MSG_SAVE},
-  [29 - 1] = {{0}, 0, 0},
+  [29 - 1] = {{"SELECT DIFFICULTY"}, 1, PSP_MSG_TITLE | PSP_MSG_SAVE | PSP_MSG_DIFFICULTY},
 };

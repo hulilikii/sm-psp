@@ -913,8 +913,14 @@ void RtlCheat(char c) {
  * and stdio would resolve "saves/" through newlib's cwd instead of the explicit path used here.
  * Durability: sceIoSync is documented only as "Synchronise the file data on the device"; its result and its effect
  * on a Memory Stick are not documented, so it is best effort and a power cut can still lose the newest snapshot. */
-enum { kSramBytes = 8192, kSramFileBytes = kSramBytes + 8, kSramThreadPrio = 0x30, kSramThreadStack = 0x4000 };
-enum { kSramMagic = 0x32534D53 };  /* "SMS2" */
+enum {
+  kSramBytes = 8192,
+  kSramV2FileBytes = kSramBytes + 8,
+  kSramFileBytes = kSramBytes + 12,
+  kSramThreadPrio = 0x30,
+  kSramThreadStack = 0x4000
+};
+enum { kSramMagicV2 = 0x32534D53, kSramMagicV3 = 0x33534D53 };
 enum { kSramBackoffMinUs = 250000, kSramBackoffMaxUs = 2000000, kSramJoinUs = 3000000, kSramShutdownUs = 3000000 };
 enum { kPathMain, kPathBak, kPathNew, kPathTmp, kPathCount };
 enum { kStepNone, kStepOpenTmp, kStepWriteTmp, kStepCloseTmp, kStepVerify, kStepPublish, kStepRotate, kStepPromote };
@@ -924,6 +930,9 @@ static char g_sram_dev[16];  /* "ms0:" / "ef0:" from the application path; empty
 static uint8 g_sram_pending[kSramBytes] __attribute__((aligned(64)));  /* newest snapshot; g_sram_lock */
 static uint8 g_sram_local[kSramBytes] __attribute__((aligned(64)));    /* committer's copy */
 static uint8 g_sram_verify[kSramFileBytes] __attribute__((aligned(64)));  /* read-back buffer */
+static uint8 g_sram_difficulty[3];
+static uint8 g_sram_pending_difficulty[3];
+static uint8 g_sram_local_difficulty[3];
 static SceUID g_sram_lock = -1, g_sram_wake = -1, g_sram_thread = -1;
 static uint32_t g_sram_req, g_sram_done;  /* g_sram_lock: newest queued / newest committed; equal = persisted */
 static bool g_sram_alive, g_sram_quit;    /* g_sram_lock: worker running / asked to stop once nothing is pending */
@@ -955,32 +964,46 @@ static void SramSetPaths(const char *dir) {
   }
 }
 
-static uint32_t SramCrc32(const uint8 *p, size_t n) {  /* CRC-32/ISO-HDLC, check("123456789") = 0xCBF43926 */
+static uint32_t SramCrc32Update(uint32_t c, const uint8 *p, size_t n) {  /* CRC-32/ISO-HDLC, check("123456789") = 0xCBF43926 */
   uint32_t c = 0xFFFFFFFFu;
   while (n--) {
     c ^= *p++;
     for (int k = 0; k < 8; k++)
       c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u)));
   }
+  return c;
+}
+
+static uint32_t SramCrc32(const uint8 *p, size_t n) {
+  return ~SramCrc32Update(0xFFFFFFFFu, p, n);
+}
+
+static uint32_t SramCrc32WithDifficulty(const uint8 *p, const uint8 *difficulty) {
+  uint32_t c = SramCrc32Update(0xFFFFFFFFu, p, kSramBytes);
+  c = SramCrc32Update(c, difficulty, 3);
   return ~c;
 }
 /* byte-wise: the buffers are not necessarily word aligned at these offsets */
 static void SramPut32(uint8 *p, uint32_t v) { p[0] = (uint8)v; p[1] = (uint8)(v >> 8); p[2] = (uint8)(v >> 16); p[3] = (uint8)(v >> 24); }
 static uint32_t SramGet32(const uint8 *p) { return p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 
-/* Read and validate a save file into buf (kSramFileBytes); the SRAM bytes are buf[0..kSramBytes). A file of exactly
- * kSramFileBytes is a checksummed file and must carry the magic and a matching CRC. A file of exactly kSramBytes or
- * of more than kSramFileBytes is a legacy file (no CRC to check, as the previous loader accepted it) unless need_v2.
- * Sizes in between are a trailer cut short by an interrupted write and are rejected. A cut at exactly kSramBytes
- * (trailer entirely missing) looks like a legacy file and cannot be told apart. */
-static bool SramReadFile(const char *path, uint8 *buf, bool need_v2) {
+/* Read and validate a save file into buf (kSramFileBytes).
+ * V2: 8192-byte SRAM + SMS2 + CRC32.
+ * V3: 8192-byte SRAM + SMS3 + CRC32 + three difficulty bytes + reserved byte.
+ * Legacy: exactly 8192 bytes or more than kSramFileBytes, without a checksum.
+ * A .new file must be checksummed. Truncated trailers are rejected so that
+ * the loader can recover from .srm or .bak instead. */
+static bool SramReadFile(const char *path, uint8 *buf, bool need_checksum, uint8 *difficulty) {
   SceIoStat st;
   if (sceIoGetstat(path, &st) < 0 || FIO_S_ISDIR(st.st_mode) || st.st_size < kSramBytes)
     return false;
-  const int want = st.st_size >= kSramFileBytes ? kSramFileBytes : kSramBytes;
+
+  const int want = st.st_size >= kSramFileBytes ? kSramFileBytes :
+                   st.st_size >= kSramV2FileBytes ? kSramV2FileBytes : kSramBytes;
   SceUID fd = sceIoOpen(path, PSP_O_RDONLY, 0);
   if (fd < 0)
     return false;
+
   int got = 0;
   while (got < want) {
     int n = sceIoRead(fd, buf + got, want - got);
@@ -991,11 +1014,35 @@ static bool SramReadFile(const char *path, uint8 *buf, bool need_v2) {
   sceIoClose(fd);
   if (got != want)
     return false;
-  if (st.st_size == kSramFileBytes)
-    return SramGet32(buf + kSramBytes) == (uint32_t)kSramMagic && SramGet32(buf + kSramBytes + 4) == SramCrc32(buf, kSramBytes);
-  if (st.st_size == kSramBytes || st.st_size > kSramFileBytes)
-    return !need_v2;
-  return false;  /* 8193..8199 bytes: a checksummed file whose trailer was cut short, never a legacy save */
+
+  if (st.st_size == kSramFileBytes) {
+    if (SramGet32(buf + kSramBytes) != (uint32_t)kSramMagicV3 ||
+        SramGet32(buf + kSramBytes + 4) != SramCrc32WithDifficulty(buf, buf + kSramBytes + 8) ||
+        buf[kSramBytes + 11] != 0)
+      return false;
+    if (difficulty) {
+      for (int i = 0; i < 3; i++)
+        difficulty[i] = buf[kSramBytes + 8 + i] != 0;
+    }
+    return true;
+  }
+
+  if (st.st_size == kSramV2FileBytes) {
+    if (SramGet32(buf + kSramBytes) != (uint32_t)kSramMagicV2 ||
+        SramGet32(buf + kSramBytes + 4) != SramCrc32(buf, kSramBytes))
+      return false;
+    if (difficulty)
+      memset(difficulty, kSramDifficultyNormal, 3);
+    return true;
+  }
+
+  if (st.st_size == kSramBytes || st.st_size > kSramFileBytes) {
+    if (difficulty)
+      memset(difficulty, kSramDifficultyNormal, 3);
+    return !need_checksum;
+  }
+
+  return false;
 }
 
 static int SramWriteAll(SceUID fd, const uint8 *p, int n) {  /* 0 or the failing sceIoWrite result */
@@ -1010,17 +1057,20 @@ static int SramWriteAll(SceUID fd, const uint8 *p, int n) {  /* 0 or the failing
 
 /* Replace the save with `data` (kSramBytes). true only when it is the current saves/sm.srm. On false the previous
  * valid save is still on the card (as .srm, or as .bak/.new while a promote is pending). */
-static bool SramCommit(const uint8 *data) {
+static bool SramCommit(const uint8 *data, const uint8 *difficulty) {
   const uint32_t t0 = sceKernelGetSystemTimeLow();
   const int plock = scePowerLock(0);  /* a power-switch press during the lock fires after scePowerUnlock */
   int step = kStepNone, err = 0;
   bool sync_err = false;
+  uint8 verify_difficulty[3];
   do {
     SceUID fd = sceIoOpen(g_sram_path[kPathTmp], PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777);
     if (fd < 0) { step = kStepOpenTmp; err = fd; break; }
-    uint8 trailer[8] __attribute__((aligned(16)));
-    SramPut32(trailer, (uint32_t)kSramMagic);
-    SramPut32(trailer + 4, SramCrc32(data, kSramBytes));
+    uint8 trailer[12] __attribute__((aligned(16)));
+    SramPut32(trailer, (uint32_t)kSramMagicV3);
+    SramPut32(trailer + 4, SramCrc32WithDifficulty(data, difficulty));
+    memcpy(trailer + 8, difficulty, 3);
+    trailer[11] = 0;
     err = SramWriteAll(fd, data, kSramBytes);
     if (err == 0)
       err = SramWriteAll(fd, trailer, sizeof(trailer));
@@ -1029,7 +1079,9 @@ static bool SramCommit(const uint8 *data) {
     if (cr < 0) { step = kStepCloseTmp; err = cr; break; }
     if (g_sram_dev[0] && sceIoSync(g_sram_dev, 0) < 0)
       sync_err = true;  /* best effort only, see above */
-    if (!SramReadFile(g_sram_path[kPathTmp], g_sram_verify, true) || memcmp(g_sram_verify, data, kSramBytes) != 0) {
+    if (!SramReadFile(g_sram_path[kPathTmp], g_sram_verify, true, verify_difficulty) ||
+        memcmp(g_sram_verify, data, kSramBytes) != 0 ||
+        memcmp(verify_difficulty, difficulty, 3) != 0) {
       step = kStepVerify; break;
     }
     sceIoRemove(g_sram_path[kPathNew]);  /* stale, older than the verified .tmp; failure shows up in the rename */
@@ -1037,7 +1089,7 @@ static bool SramCommit(const uint8 *data) {
     if (err < 0) { step = kStepPublish; break; }
     SceIoStat pst;
     if (sceIoGetstat(g_sram_path[kPathMain], &pst) >= 0) {
-      if (SramReadFile(g_sram_path[kPathMain], g_sram_verify, false)) {
+      if (SramReadFile(g_sram_path[kPathMain], g_sram_verify, false, NULL)) {
         sceIoRemove(g_sram_path[kPathBak]);  /* old backup; if it stays, the rename below fails and .srm is untouched */
         err = sceIoRename(g_sram_path[kPathMain], g_sram_path[kPathBak]);
       } else {
@@ -1080,8 +1132,9 @@ static bool SramDrain(void) {
       ok = true;
     } else {
       memcpy(g_sram_local, g_sram_pending, kSramBytes);
+      memcpy(g_sram_local_difficulty, g_sram_pending_difficulty, sizeof(g_sram_local_difficulty));
       SramUnlock();
-      if (SramCommit(g_sram_local) && SramLock()) {
+      if (SramCommit(g_sram_local, g_sram_local_difficulty) && SramLock()) {
         g_sram_done = seq;
         SramUnlock();
         ok = true;
@@ -1154,6 +1207,16 @@ void RtlSramInit(const char *app_dir) {
   }
 }
 
+uint8 RtlSramGetDifficulty(uint16 slot) {
+  return slot < 3 ? g_sram_difficulty[slot] : kSramDifficultyNormal;
+}
+
+void RtlSramSetDifficulty(uint16 slot, uint8 difficulty) {
+  if (slot < 3)
+    g_sram_difficulty[slot] = difficulty == kSramDifficultyHard
+        ? kSramDifficultyHard : kSramDifficultyNormal;
+}
+
 /* 1: queued for the worker; 0: queued, no worker, the caller drains synchronously; -1: not queued. A snapshot that
  * could not be queued is lost (it was never copied) and cannot be recovered by writing g_sram directly: that write
  * would race the worker and an older pending snapshot could later overwrite it. It is recorded in
@@ -1165,6 +1228,7 @@ static int SramQueueSnapshot(void) {
     return -1;
   }
   memcpy(g_sram_pending, g_sram, kSramBytes);
+  memcpy(g_sram_pending_difficulty, g_sram_difficulty, sizeof(g_sram_difficulty));
   ++g_sram_req;
   __sync_lock_release(&g_sram_queue_error);
   const bool worker = g_sram_alive && !g_sram_quit;
@@ -1246,10 +1310,10 @@ bool RtlSramShutdown(void) {
 }
 
 /* Copy the best saved file into dst. Returns the kPath* it came from, or -1. */
-static int SramLoadBest(uint8 *dst) {  /* dst: kSramFileBytes */
+static int SramLoadBest(uint8 *dst, uint8 *difficulty) {  /* dst: kSramFileBytes */
   static const int kOrder[3] = {kPathNew, kPathMain, kPathBak};
   for (int i = 0; i < 3; i++)
-    if (SramReadFile(g_sram_path[kOrder[i]], dst, kOrder[i] == kPathNew))  /* .new only exists as a checksummed file */
+    if (SramReadFile(g_sram_path[kOrder[i]], dst, kOrder[i] == kPathNew, difficulty))  /* .new only exists as a checksummed file */
       return kOrder[i];
   return -1;
 }
@@ -1259,7 +1323,8 @@ void RtlReadSram(void) {
   static uint8 data[kSramFileBytes] __attribute__((aligned(64)));
   if (!g_sram_inited)
     RtlSramInit(NULL);
-  const int src = SramLoadBest(data);
+  memset(g_sram_difficulty, kSramDifficultyNormal, sizeof(g_sram_difficulty));
+  const int src = SramLoadBest(data, g_sram_difficulty);
   if (src >= 0) {
     PspLog("sram: loaded %s", src == kPathMain ? "sm.srm" : src == kPathNew ? "sm.srm.new (interrupted save)" : "sm.srm.bak (recovery)");
     memcpy(g_sram, data, kSramBytes);

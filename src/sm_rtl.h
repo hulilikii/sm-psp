@@ -131,6 +131,12 @@ bool RtlRunFrame(int inputs);
 void RtlReadSram();
 void RtlWriteSram();
 void RtlSramInit(const char *app_dir);   // before RtlReadSram; saves go to <app_dir>/saves (NULL or ".": relative)
+enum {
+  kSramDifficultyNormal = 0,
+  kSramDifficultyHard = 1,
+};
+uint8 RtlSramGetDifficulty(uint16 slot);
+void RtlSramSetDifficulty(uint16 slot, uint8 difficulty);
 bool RtlSramFlush(uint32_t timeout_us);  // true: newest RtlWriteSram snapshot is on the card; false: still pending
 void RtlSramKick(void);                  // retry a pending save now (e.g. after resume)
 bool RtlSramShutdown(void);              // exit: persist, stop the writer; false: a snapshot is still pending
