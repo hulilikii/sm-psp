@@ -5,6 +5,7 @@
 #include "funcs.h"
 #include "config.h"
 #include "src/psp/psp_renderer.h"
+#include "src/psp/psp_log.h"
 
 
 #define g_byte_88A206 ((uint8*)RomFixedPtr(0x88a206))
@@ -229,6 +230,13 @@ void HandleLayerBlendingXrayFirefleaRoom(void) {  // 0x8881DB
   if (CanXrayShowBlocks()) {
     next_gameplay_CGADSUB |= 0x80;
     HandleLayerBlendingXrayCanShowBlocks();
+    {  // diagnostic: what the PPU is given outside the scope (every 30th frame)
+      static uint16 xf_n;
+      if (xf_n++ % 30 == 0)
+        PspLog("xray fireflea blend: cgwsel=%02x cgadsub=%02x coldata=%02x,%02x,%02x tm=%02x ts=%02x frozen=%d dark=%d flash=%d cfgc=%04x",
+               next_gameplay_CGWSEL, next_gameplay_CGADSUB, reg_COLDATA[0], reg_COLDATA[1], reg_COLDATA[2], reg_TM, reg_TS,
+               time_is_frozen_flag, fireflea_darkness_level, fireflea_flashing_index, fx_layer_blending_config_c);
+    }
     return;
   }
 #endif
