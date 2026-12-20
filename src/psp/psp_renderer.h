@@ -47,7 +47,6 @@ int PspGlow_ListBoxes(PspGlowBox *out, uint8_t *classes, int max);
 // sm_84.c: a crystal flash (the power bomb's HDMA objects are up, no power bomb placed): its inside glows less than a power bomb's (PSP_GLOW_BLAST_CRYSTAL).
 bool PspGlow_CrystalFlashOn(void);
 bool PspGlow_CeresDoorMeltOn(void);  // sm_a6.c: true while the escape's Ceres door runs CeresDoor_Func_7 (melted: its beacon palette pulse runs again)
-bool PspGlow_CeresDoorHotOn(void);  // sm_a6.c: true only while CeresDoor's hot-colour palette animation is active
 void PspGlow_CeresDoorLog(void);  // sm_a6.c: logs each Ceres door enemy (parameter, function, properties); diagnostics only (SM_PSP_LOG)
 bool PspGlow_BlastLightDone(void);    // the power bomb's after-glow has faded to black (its window is still up)
 bool PspGlow_BlastRoutineOn(void);  // the power bomb / crystal flash routine is running: only the blast glows (the rest returns after it)

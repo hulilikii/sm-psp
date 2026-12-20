@@ -6601,7 +6601,6 @@ static GlowBox g_glow_lt[kGlowLtMax];
 CASSERT(PSP_GLOW_BEACON_BG < 32);  /* a light class is a bit of GlowBuildClasses' 32-bit mask */
 CASSERT(PSP_GLOW_TOURIAN_BG < 32);
 CASSERT(PSP_GLOW_KRAID_EYE_BG < 32);
-CASSERT(PSP_GLOW_CERES_DOOR_HOT < 32);
 static int g_glow_nlt;
 /* The sprite whitelist (psp_glow_list.h, GLOW_SPRITE / GLOW_ENEMY_SPRITE): a sprite (an OAM entry) glows when its palette and its first
  * tile match a rule, and then only the palette colours of the rule's mask. The first matching rule wins. */
@@ -7219,15 +7218,6 @@ static void GlowBuildClasses(unsigned mask, int gmax) {
         for (int j = 0; j < 16; j++) {
           g_clutobjv[k][pal][j] = 0;
           if (pal != 7 || j < 1 || j > 3)
-            g_clut4v[k][pal][j] = 0;
-        }
-        for (int j = 0; j < 8; j++)
-          g_clut2v[k][pal][j] = 0;
-      }
-      else if (k == PSP_GLOW_CERES_DOOR_HOT) {  /* only BG palette 5 colours 2..4: the melted door's live heat pulse; never OBJ or 2bpp */
-        for (int j = 0; j < 16; j++) {
-          g_clutobjv[k][pal][j] = 0;
-          if (pal != 5 || j < 2 || j > 4)
             g_clut4v[k][pal][j] = 0;
         }
         for (int j = 0; j < 8; j++)
@@ -7859,11 +7849,6 @@ static bool GlowCollect(int srow0, bool ge_scene) {
           if (lm[i] == PSP_GLOW_CERES_PAD_REST)
             GlowAddBox(lb[i].x0, lb[i].y0, lb[i].x1, lb[i].y1, srow0, lm[i]);
       }
-#if SM_PSP_GE_GLOW_SRC & 4
-      /* The melted door's palette pulse is a scene light, not a picture-space box. */
-      if (ge_scene && PspGlow_CeresDoorHotOn())
-        GlowAddLight(0, srow0, kGameWidth, kSrcRows, srow0, PSP_GLOW_CERES_DOOR_HOT);
-#endif
       GlowClipUnion();
       if (g_glow_ux1 > g_glow_ux0 && g_glow_uy1 > g_glow_uy0) {
 #if SM_PSP_LOG
@@ -7993,8 +7978,6 @@ static bool GlowCollect(int srow0, bool ge_scene) {
       GlowAddLight(0, srow0, kGameWidth, kSrcRows, srow0, PSP_GLOW_TOURIAN_BG);
     if (ge_scene && GlowKraidEyeOn())
       GlowAddLight(0, srow0, kGameWidth, kSrcRows, srow0, PSP_GLOW_KRAID_EYE_BG);
-    if (ge_scene && PspGlow_CeresDoorHotOn())
-      GlowAddLight(0, srow0, kGameWidth, kSrcRows, srow0, PSP_GLOW_CERES_DOOR_HOT);
     const unsigned fx = GameRam16(0x196E), surf = GameRam16(0x1962);  /* fx_type, lava_acid_y_pos */
     if (fx == 0x0A) {  /* rain: only the lightning's own pixels, only while it strikes (redrawn from the GE scene, like the lights) */
       if (ge_scene && GlowLightningOn()) {
@@ -8505,8 +8488,7 @@ static bool GlowPrep(const ComposeSrc *s, int srow0) {
             bx->cls != PSP_GLOW_BRINSTAR_SPORES_BG &&
             bx->cls != PSP_GLOW_BEACON_BG &&
             bx->cls != PSP_GLOW_TOURIAN_BG &&
-            bx->cls != PSP_GLOW_KRAID_EYE_BG &&
-            bx->cls != PSP_GLOW_CERES_DOOR_HOT)  /* these classes emit BG only */
+            bx->cls != PSP_GLOW_KRAID_EYE_BG)  /* these classes emit BG only */
           DrawObjSegs(g_objseg, g_nobjseg, g_objbase, kClutBright, false, 0);
       }
       g_clut_var = 0;
@@ -9869,7 +9851,6 @@ static uint32_t GlowLightsBound(void) {
   n += GlowBeaconOn();
   n += GlowTourianBackgroundOn();
   n += GlowKraidEyeOn();
-  n += PspGlow_CeresDoorHotOn();
   n += GameRam16(0x196E) == 0x0A;
 #endif
   return n < (uint32_t)kGlowLtMax ? n : (uint32_t)kGlowLtMax;

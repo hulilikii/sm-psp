@@ -57,7 +57,6 @@
 //               1..3 and Dh while the "beacon flashing" palette FX ($8D:F781) runs. The glow follows the palette's pulse: dim, bright, dim.
 //   TOURIAN_BG  Tourian's animated red background lights (BG palette 7 colours 4 and 8..E), while palette FX $8D:F7A1 runs.
 //   KRAID_EYE_BG Kraid's eye (BG palette 7 colours 1..3), while the game lights it after a shot: the glow follows the palette's rise to yellow and its fall back.
-//   CERES_DOOR_HOT Ceres's melted door heat: BG palette 5 colours 2..4, only while CeresDoor_Func_5 / _7 runs; the live palette pulse drives it.
 //   ENEMY_BODY  enemy bodies and large coloured parts (psp_glow_list.h): every pixel of the listed colours glows, as for the beam shots.
 //   ENEMY_FIRE  fire of Norfair's enemies (their orange / red parts, trails, fireballs): glows like the lava (LAVA): hue kept, dark shades dropped.
 //   ENEMY_FIRE_SOFT  the same for a large fire-coloured body (Kago): a lower gain, so it does not outshine its surroundings.
@@ -102,7 +101,6 @@ GLOW_CLASS(BRINSTAR_SPORES_BG, GLOW_K_ALL, 64, 150)  // BG palette 7 colours 1..
 GLOW_CLASS(BEACON_BG, GLOW_K_ALL, 64, 250)  // the beacon lights: the Ceres beacon's strength (CERES_BEACON); its dim steps (red 80..128) still light, and fade with the pulse. Must stay below class 32 (a BG light class)
 GLOW_CLASS(TOURIAN_BG, GLOW_K_ALL, 0, 150)  // Tourian red background lights: low gain, follows the original palette animation
 GLOW_CLASS(KRAID_EYE_BG, GLOW_K_ALL, 0, 75)  // Kraid's eye: BG palette 7 colours 1..3 while he is shot ($A7:B6D7 raises them to yellow, $A7:B73D lets them fall back); follows the palette. Must stay below class 32 (a BG light class), so it sits before KOMA
-GLOW_CLASS(CERES_DOOR_HOT, GLOW_K_ALL, 64, 250)  // BG palette 5 colours 2..4; follows the melted door's eight-step palette pulse
 GLOW_CLASS(SPR_ABILITY, GLOW_K_ALL, SM_PSP_GE_GLOW_THRESH, 100)
 GLOW_CLASS(SPR_BEAM,   GLOW_K_ALL,    0, 75)
 GLOW_CLASS(KOMA, GLOW_K_BOOST, 248, 125)  // Koma face-block / Morph Ball Eye inner glow: animated OBJ palette colours 9..12, 

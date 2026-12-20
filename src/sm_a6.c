@@ -4913,23 +4913,6 @@ bool PspGlow_CeresDoorMeltOn(void) {
   return false;
 }
 
-// CeresDoor_Func_7 writes the melted-door heat pulse to BG palette 5 colours 2..4. Func_5 calls it directly, Func_6 is the visible melting countdown, and Func_7 is the continuing state after the door melts.
-bool PspGlow_CeresDoorHotOn(void) {
-  if (area_index != 6)
-    return false;
-  const int n = num_enemies_in_room < 32 ? num_enemies_in_room : 32;
-  for (int i = 0; i < n; i++) {
-    const Enemy_CeresDoor *E = Get_CeresDoor((uint16)(i * 0x40));
-    if (E->base.enemy_ptr == 0xE23F && E->cdr_parameter_1 == 3 &&
-        !(E->base.properties & (kEnemyProps_Deleted | kEnemyProps_Invisible)) &&
-        (E->cdr_var_A == FUNC16(CeresDoor_Func_5) ||
-         E->cdr_var_A == FUNC16(CeresDoor_Func_6) ||
-         E->cdr_var_A == FUNC16(CeresDoor_Func_7)))
-      return true;
-  }
-  return false;
-}
-
 #if SM_PSP_LOG
 void PspGlow_CeresDoorLog(void) {
   const int n = num_enemies_in_room < 32 ? num_enemies_in_room : 32;
