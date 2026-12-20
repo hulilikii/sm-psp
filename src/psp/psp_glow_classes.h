@@ -84,7 +84,7 @@ GLOW_CLASS(SHIP_GREEN, GLOW_K_ALL,    100, 150)  // the cockpit glass: green
 GLOW_CLASS(SHIP_RED,   GLOW_K_BOOST,  112, 100)  // the bands: the flashing palette entry ($8D:CA4E, red up to about 115) scaled to full, so it dims in and out with the graphics; the most gain
 GLOW_CLASS(SPR_ENERGY, GLOW_K_TINT,   0, 100)    // the energy drops: purple (a quarter less than the beam shots' 300)
 GLOW_CLASS(ELEVATOR,   GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, 1)
-GLOW_CLASS(ELEVATOR_TUBES, GLOW_K_ALL, 72, 100)  // the arcs; 72 is above every unlit colour of the six elevator tilesets
+GLOW_CLASS(ELEVATOR_TUBES, GLOW_K_ALL, 72, 125)  // the arcs; 72 is above every unlit colour of the six elevator tilesets
 GLOW_CLASS(EPROJ_BEAM, GLOW_K_ALL,    0, 75)    // the enemies' beams: the same as Samus's beam shots (SPR_BEAM)
 GLOW_CLASS(SPR_BOOM,   GLOW_K_ALL,    0, 75)    // explosions and fireballs: the same as the beam shots (SPR_BEAM)
 GLOW_CLASS(SPR_BOMB,   GLOW_K_LIGHTS,    0, 325)
@@ -104,7 +104,7 @@ GLOW_CLASS(KRAID_EYE_BG, GLOW_K_ALL, 0, 75)  // Kraid's eye: BG palette 7 colour
 GLOW_CLASS(SPR_ABILITY, GLOW_K_ALL, SM_PSP_GE_GLOW_THRESH, 100)
 GLOW_CLASS(SPR_BEAM,   GLOW_K_ALL,    0, 100)
 GLOW_CLASS(KOMA, GLOW_K_BOOST, 248, 125)  // Koma face-block / Morph Ball Eye inner glow: animated OBJ palette colours 9..12, 
-GLOW_CLASS(ENEMY_BODY, GLOW_K_ALL, 0, 100)  // enemy bodies / large parts: the same as the beam shots (SPR_BEAM); lower the gain here if they are too strong
+GLOW_CLASS(ENEMY_BODY, GLOW_K_ALL, 0, 50)  // enemy bodies / large parts: the same as the beam shots (SPR_BEAM); lower the gain here if they are too strong
 GLOW_CLASS(ENEMY_FIRE, GLOW_K_ALL, 64, 175)  // fire of enemies: the hot colours at the most gain, the dark reds and browns below the threshold (the lava has its own, softer class)
 GLOW_CLASS(ENEMY_FIRE_SOFT, GLOW_K_ALL, 32, 100)  // Kago: hue kept (no lift toward white: not GLOW_K_HOT), well under the lava's gain
 GLOW_CLASS(TORIZO_FX, GLOW_K_ALL, 0, 175)  // no threshold: the belly's pulse (bright, dim, bright) shows as it is drawn
