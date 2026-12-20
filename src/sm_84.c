@@ -3191,7 +3191,7 @@ uint8 PlmSetup_D08C_SuperMissileBlockRespawning(uint16 j) {  // 0x84CF67
   int16 v1;
 
   v1 = projectile_type[projectile_index >> 1] & 0xF00;
-  if (v1 == 1280) {
+  if (v1 == 1280 || v1 == 768) {
     plm_instr_list_ptrs[j >> 1] = addr_kPlmInstrList_C922;
   } else if (v1 == 512) {
     int v2 = j >> 1;
@@ -3206,7 +3206,8 @@ uint8 PlmSetup_D08C_SuperMissileBlockRespawning(uint16 j) {  // 0x84CF67
 }
 
 uint8 PlmSetup_D08C_CrumbleBlock(uint16 j) {  // 0x84CFA0
-  if ((projectile_type[projectile_index >> 1] & 0xF00) != 1280)
+  int16 v1 = projectile_type[projectile_index >> 1] & 0xF00;
+  if (v1 != 1280 && v1 != 768)
     plm_header_ptr[j >> 1] = 0;
   return 0;
 }
