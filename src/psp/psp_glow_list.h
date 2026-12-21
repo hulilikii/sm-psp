@@ -278,10 +278,10 @@ GLOW_SAMUS_LOADING(0x31B0u, PSP_GLOW_SAMUS_LOADING)
 // Ceres Station's descending elevator pad: projectile $86:A387, spritemaps $8D:B1BA / B1D0.
 // Tag only the OAM entries drawn by this projectile; do not match unrelated sprites sharing tiles $6C..$6E.
 GLOW_EPROJ(addr_kEproj_CeresElevatorPad, 0xFFFEu, PSP_GLOW_CERES_PAD_MOVING)
-// The same pad once it has arrived (Samus Y = $48): the pad sprite and the black concealer sprites ($A395, spritemap $8D:846D: tile $20, colour Fh,
-// which is 0 at the Ceres start, $82:8130) delete themselves ($86:A34A..A35C) and the Mode 7 platform shows: the 4 tile map cells at VRAM word $060E =
+// The stationary Mode 7 platform, exposed after the moving pad ($A387) and black concealer ($A395) delete themselves
+// ($86:A34A..A35C): the 4 tile map cells at VRAM word $060E =
 // (14..17, 12), plane pixels 112..143 x 96..103, which $A6:F8F1 flips between light (68 69 69 78) and dark (8D 8E 8E 79) every other 2 frames. While the
-// pad rides down the concealer is drawn over it (black), so the picture has nothing bright there and nothing glows.
+// pad rides down the concealer is drawn over it (black); the renderer suppresses this mask while the moving pad's tagged OAM is present.
 // Mask the actual non-transparent pixels in this plane rectangle, rather than glowing the rotated screen-space bounding box.
 GLOW_M7_RECT_COLOURS(0xDF45, 112, 96, 144, 104, 1, 0xFF, PSP_GLOW_CERES_PAD_REST)
 

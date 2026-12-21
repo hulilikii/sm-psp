@@ -6769,7 +6769,8 @@ static inline bool GlowStateOk(void) {
   return false;
 }
 static inline bool GlowCeresElevatorOn(void) {
-  return g_glow_ok && GameRam16(0x998) == 1u &&
+  const unsigned gs = GameRam16(0x998);
+  return g_glow_ok && (gs == 1u || gs == 7u || gs == 8u) &&
          GameRam16(0x79B) == 0xDF45u;
 }
 /* The gunship's landing on Zebes ($7E:D914 = 0x22, from the Ceres escape until the entrance closes; $A2:A80C descends it in states 7 and 8): its red bands
@@ -7735,6 +7736,52 @@ static inline void GlowClipUnion(void) {
   g_glow_uy1 = g_glow_uy1 > g_glow_clip_add_y ? g_glow_clip_add_y : g_glow_uy1;
 }
 
+/* Ceres elevator: the moving pad's tagged OAM and the stationary Mode 7 platform
+ * are mutually exclusive emitters. The platform exists underneath the concealer
+ * throughout the descent, so only enable its mask after the moving pad stops
+ * producing tagged OAM. */
+static bool GlowCollectCeresElevator(int srow0, bool ge_scene) {
+  bool moving_pad = false;
+#if SM_PSP_GE_GLOW_SRC & 1
+  g_glow_nrule = g_glow_nhit = 0;
+  g_glow_tag_first = 0;
+  g_glow_obj = false;
+  if (ge_scene && g_nobjseg > 0 && g_nobjrec > 0) {
+    for (int i = 0; i < g_glow_obj_n && i < 128; i++) {
+      const Sprite *sp = &g_spr[i];
+      const int ru = GlowTaggedOamRule(i);
+      g_glow_sprr[i] = (int8_t)ru;
+      if (ru < 0)
+        continue;
+      if (g_glow_rule[ru].cls == PSP_GLOW_CERES_PAD_MOVING)
+        moving_pad = true;
+      g_glow_nhit++;
+      GlowBBox(sp->x, sp->y, sp->x + sp->size, sp->y + sp->size, srow0);
+      if (sp->y + sp->size > 256)
+        GlowBBox(sp->x, sp->y - 256, sp->x + sp->size, sp->y - 256 + sp->size, srow0);
+    }
+    g_glow_obj = g_glow_nhit > 0;
+  }
+#endif
+  {
+    PspGlowM7Mask mk[kGlowMaskMax];
+    const int nm = PspGlow_ListM7Masks(mk, kGlowMaskMax);
+    for (int i = 0; i < nm; i++) {
+      if (mk[i].cls == PSP_GLOW_CERES_BEACON ||
+          (mk[i].cls == PSP_GLOW_CERES_PAD_REST && !moving_pad))
+        GlowAddM7Masks(&mk[i], 1, srow0, 64);
+    }
+  }
+  GlowClipUnion();
+  if (g_glow_ux1 > g_glow_ux0 && g_glow_uy1 > g_glow_uy0) {
+#if SM_PSP_LOG
+    GlowLog(2, srow0);
+#endif
+    return true;
+  }
+  return false;
+}
+
 static bool GlowCollect(int srow0, bool ge_scene) {
   g_glow_nbox = 0;
 #if SM_PSP_GE_GLOW_SRC & 8
@@ -7819,46 +7866,8 @@ static bool GlowCollect(int srow0, bool ge_scene) {
 #endif
       return g_glow_ux1 > g_glow_ux0 && g_glow_uy1 > g_glow_uy0;
     }
-    if (GlowCeresElevatorOn()) {
-// The descending pad is identified by projectile $86:A387's OAM tags. Do not use a palette/tile fallback: other sprites can share its graphics.
-#if SM_PSP_GE_GLOW_SRC & 1
-      g_glow_nrule = g_glow_nhit = 0;
-      g_glow_tag_first = 0;
-      g_glow_obj = false;
-      if (ge_scene && g_nobjseg > 0 && g_nobjrec > 0) {
-        for (int i = 0; i < g_glow_obj_n && i < 128; i++) {
-          const Sprite *sp = &g_spr[i];
-          const int ru = GlowTaggedOamRule(i);
-          g_glow_sprr[i] = (int8_t)ru;
-          if (g_glow_sprr[i] < 0)
-            continue;
-          g_glow_nhit++;
-          GlowBBox(sp->x, sp->y, sp->x + sp->size, sp->y + sp->size, srow0);
-          if (sp->y + sp->size > 256)
-            GlowBBox(sp->x, sp->y - 256, sp->x + sp->size, sp->y - 256 + sp->size, srow0);
-        }
-        g_glow_obj = g_glow_nhit > 0;
-      }
-#endif
-// The Mode 7 plane contains the platform underneath the black concealer during descent. Enable its exact pixel mask only after the pad arrives.
-       {
-        PspGlowM7Mask mk[kGlowMaskMax];
-        const int nm = PspGlow_ListM7Masks(mk, kGlowMaskMax);
-        for (int i = 0; i < nm; i++) {
-          if (mk[i].cls == PSP_GLOW_CERES_BEACON ||
-              (mk[i].cls == PSP_GLOW_CERES_PAD_REST &&
-               GameRam16(0xAFA) == 0x48u))
-            GlowAddM7Masks(&mk[i], 1, srow0, 64);
-        }
-      }
-      GlowClipUnion();
-      if (g_glow_ux1 > g_glow_ux0 && g_glow_uy1 > g_glow_uy0) {
-#if SM_PSP_LOG
-        GlowLog(2, srow0);
-#endif
-        return true;
-      }
-    }
+    if (GlowCeresElevatorOn())
+      return GlowCollectCeresElevator(srow0, ge_scene);
     {  /* the title screen: the tube light's Mode 7 pixels (no sprites, lights or boxes of the scene copy) */
       PspGlowM7Mask tk[kGlowMaskMax];
       GlowAddM7Masks(tk, g_glow_ok ? PspGlow_ListTitleM7Masks(tk, kGlowMaskMax) : 0, srow0, kGlowMaskDim);
@@ -7872,6 +7881,9 @@ static bool GlowCollect(int srow0, bool ge_scene) {
 #endif
     return false;
   }
+  if (GlowCeresElevatorOn())
+    return GlowCollectCeresElevator(srow0, ge_scene);
+
   const int cx = (int)GameRam16(0x911), cy = (int)GameRam16(0x915);  /* layer 1 position: level pixel of picture column / row 0 */
   (void)cx;
   bool blast_hold;

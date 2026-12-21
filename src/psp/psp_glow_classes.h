@@ -83,12 +83,12 @@ GLOW_CLASS(ITEM,       GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN
 GLOW_CLASS(SHIP_GREEN, GLOW_K_ALL,    100, 150)  // the cockpit glass: green
 GLOW_CLASS(SHIP_RED,   GLOW_K_BOOST,  112, 125)  // the bands: the flashing palette entry ($8D:CA4E, red up to about 115) scaled to full, so it dims in and out with the graphics; the most gain
 GLOW_CLASS(SPR_ENERGY, GLOW_K_TINT,   0, 100)    // the energy drops: purple (a quarter less than the beam shots' 300)
-GLOW_CLASS(ELEVATOR_MOVING, GLOW_K_LIGHTS, 64, 200)  // enemy $D73F: coloured pixels of the moving platform's own sprites
+GLOW_CLASS(ELEVATOR_MOVING, GLOW_K_LIGHTS, 64, 150)  // enemy $D73F: coloured pixels of the moving platform's own sprites
 GLOW_CLASS(ELEVATOR_TUBES, GLOW_K_ALL, 72, 150)  // the arcs; 72 is above every unlit colour of the six elevator tilesets
 GLOW_CLASS(EPROJ_BEAM, GLOW_K_ALL,    0, 100)    // the enemies' beams: the same as Samus's beam shots (SPR_BEAM)
 GLOW_CLASS(SPR_BOOM,   GLOW_K_ALL,    0, 100)    // explosions and fireballs: the same as the beam shots (SPR_BEAM)
 GLOW_CLASS(SPR_BOMB,   GLOW_K_LIGHTS,    0, 325)
-GLOW_CLASS(SPR_EYE,    GLOW_K_LIGHTS, 0, 175)    // eyes and small lights, like an indicator LED: the light's own hue at full strength 
+GLOW_CLASS(SPR_EYE,    GLOW_K_LIGHTS, 0, 150)    // eyes and small lights, like an indicator LED: the light's own hue at full strength 
 GLOW_CLASS(SAVE_FLASH, GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, 125)
 GLOW_CLASS(SAMUS_LOADING, GLOW_K_ALL, SM_PSP_GE_GLOW_THRESH, 125)  // like SPR_ABILITY: Samus herself, from the picture's sprite colours
 GLOW_CLASS(CERES_BEACON, GLOW_K_ALL, 64, 250)  // the yellow / orange pulse of the beacon: a low threshold, so the dim steps of the pulse still light
