@@ -2135,8 +2135,7 @@ void HandleEprojCollWithProj(uint16 k, uint16 j) {  // 0xA099F9
   if ((projectile_type[i] & 8) == 0)
     projectile_dir[i] |= 0x10;
   if (eproj_flags[k >> 1] == 1) {
-    int v4 = k >> 1;
-    CreateSpriteAtPos(projectile_x_pos[v4], projectile_y_pos[v4], 6, 0);
+    CreateSpriteAtPos(projectile_x_pos[i], projectile_y_pos[i], 6, 0);
     QueueSfx1_Max6(0x3D);
   } else {
     int j = k >> 1;
