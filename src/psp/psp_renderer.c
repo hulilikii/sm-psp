@@ -7820,16 +7820,16 @@ static bool GlowCollect(int srow0, bool ge_scene) {
       return g_glow_ux1 > g_glow_ux0 && g_glow_uy1 > g_glow_uy0;
     }
     if (GlowCeresElevatorOn()) {
-      /* The descending pad is an OBJ sprite. Do not enable the general
-       * cinematic sprite whitelist: only the Ceres pad's tiles and palette. */
+// The descending pad is identified by projectile $86:A387's OAM tags. Do not use a palette/tile fallback: other sprites can share its graphics.
 #if SM_PSP_GE_GLOW_SRC & 1
+      g_glow_nrule = g_glow_nhit = 0;
+      g_glow_tag_first = 0;
+      g_glow_obj = false;
       if (ge_scene && g_nobjseg > 0 && g_nobjrec > 0) {
-        g_glow_nrule = 1;
-        g_glow_nhit = 0;
-        g_glow_rule[0] = (PspGlowSprRule){0x06C, 0x06E, 0xFFFEu, 5, PSP_GLOW_CERES_PAD};
         for (int i = 0; i < g_glow_obj_n && i < 128; i++) {
           const Sprite *sp = &g_spr[i];
-          g_glow_sprr[i] = (int8_t)GlowSprRule(sp);
+          const int ru = GlowTaggedOamRule(i);
+          g_glow_sprr[i] = (int8_t)ru;
           if (g_glow_sprr[i] < 0)
             continue;
           g_glow_nhit++;
@@ -7840,14 +7840,13 @@ static bool GlowCollect(int srow0, bool ge_scene) {
         g_glow_obj = g_glow_nhit > 0;
       }
 #endif
-      /* The platform at rest is a picture-space Mode 7 rectangle. */
-      {
-        PspGlowBox lb[kGlowListMax];
-        uint8_t lm[kGlowListMax];
-        const int n = PspGlow_ListBoxes(lb, lm, kGlowListMax);
-        for (int i = 0; i < n; i++)
-          if (lm[i] == PSP_GLOW_CERES_PAD_REST)
-            GlowAddBox(lb[i].x0, lb[i].y0, lb[i].x1, lb[i].y1, srow0, lm[i]);
+// The Mode 7 plane contains the platform underneath the black concealer during descent. Enable its exact pixel mask only after the pad arrives.
+      if (GameRam16(0xAFA) == 0x48u) {
+        PspGlowM7Mask mk[kGlowMaskMax];
+        const int nm = PspGlow_ListM7Masks(mk, kGlowMaskMax);
+        for (int i = 0; i < nm; i++)
+          if (mk[i].cls == PSP_GLOW_CERES_PAD_REST)
+            GlowAddM7Masks(&mk[i], 1, srow0, 64);
       }
       GlowClipUnion();
       if (g_glow_ux1 > g_glow_ux0 && g_glow_uy1 > g_glow_uy0) {

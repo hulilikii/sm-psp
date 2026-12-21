@@ -36,11 +36,11 @@
 //   ITEM        item orbs and chozo balls: the flashing white (their PLMs)
 //   SHIP_GREEN  the Crateria gunship's cockpit glass (green)
 //   SHIP_RED    the gunship's flashing red bands
-//   ELEVATOR    the moving elevator itself (enemy)
+//   ELEVATOR_MOVING    the moving elevator itself (enemy)
 //   ELEVATOR_TUBES the elevator platform's two electric tubes (ELEVATOR_LAMPS: its blinking yellow lamps); rectangles: kGlowElevator
 //   SAVE_FLASH  the save station's red and yellow lights while it saves
 //   SAMUS_LOADING Samus's green energy as she returns from a save (starting or loading a game)
-//   CERES_PAD   the Ceres Station elevator pad, the orange one Samus rides down at the start (sprites; a small one, so a low threshold)
+//   CERES_PAD_MOVING   the Ceres Station elevator pad, the orange one Samus rides down at the start (sprites; a small one, so a low threshold)
 //   CERES_PAD_REST the Ceres Station platform once the pad has arrived (its Mode 7 tiles, from the picture: GLOW_K_ALL)
 //   CERES_BEACON   the Ceres Station elevator beacon, the yellow light below the platform (Mode 7, from the picture: GLOW_K_ALL)
 //   LAVA        the layer-3 pixels of lava and acid rooms
@@ -83,7 +83,7 @@ GLOW_CLASS(ITEM,       GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN
 GLOW_CLASS(SHIP_GREEN, GLOW_K_ALL,    100, 150)  // the cockpit glass: green
 GLOW_CLASS(SHIP_RED,   GLOW_K_BOOST,  112, 100)  // the bands: the flashing palette entry ($8D:CA4E, red up to about 115) scaled to full, so it dims in and out with the graphics; the most gain
 GLOW_CLASS(SPR_ENERGY, GLOW_K_TINT,   0, 100)    // the energy drops: purple (a quarter less than the beam shots' 300)
-GLOW_CLASS(ELEVATOR,   GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, 1)
+GLOW_CLASS(ELEVATOR_MOVING, GLOW_K_LIGHTS, 64, 125)  // enemy $D73F: coloured pixels of the moving platform's own sprites
 GLOW_CLASS(ELEVATOR_TUBES, GLOW_K_ALL, 72, 125)  // the arcs; 72 is above every unlit colour of the six elevator tilesets
 GLOW_CLASS(EPROJ_BEAM, GLOW_K_ALL,    0, 75)    // the enemies' beams: the same as Samus's beam shots (SPR_BEAM)
 GLOW_CLASS(SPR_BOOM,   GLOW_K_ALL,    0, 75)    // explosions and fireballs: the same as the beam shots (SPR_BEAM)
@@ -92,8 +92,8 @@ GLOW_CLASS(SPR_EYE,    GLOW_K_LIGHTS, 0, 125)    // eyes and small lights, like 
 GLOW_CLASS(SAVE_FLASH, GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, 100)
 GLOW_CLASS(SAMUS_LOADING, GLOW_K_ALL, SM_PSP_GE_GLOW_THRESH, 100)  // like SPR_ABILITY: Samus herself, from the picture's sprite colours
 GLOW_CLASS(CERES_BEACON, GLOW_K_ALL, 64, 200)  // the yellow / orange pulse of the beacon: a low threshold, so the dim steps of the pulse still light
-GLOW_CLASS(CERES_PAD, GLOW_K_LIGHTS, 64, 1)
-GLOW_CLASS(CERES_PAD_REST, GLOW_K_ALL, 64, 1)
+GLOW_CLASS(CERES_PAD_MOVING, GLOW_K_LIGHTS, 64, 125)  // projectile $86:A387 only; palette 5's coloured pad pixels
+GLOW_CLASS(CERES_PAD_REST, GLOW_K_ALL, 64, 125)       // exact Mode 7 platform pixels after arrival
 
 GLOW_CLASS(WRECKED_SHIP_BG, GLOW_K_ALL, 0, 150)  // BG palette 4 colours C/D while the Wrecked Ship power FX is active
 GLOW_CLASS(WRECKED_SPARK,  GLOW_K_ALL, 0, 175)  // Wrecked Ship sparks, falling projectiles and their trail

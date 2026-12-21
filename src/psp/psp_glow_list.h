@@ -199,9 +199,14 @@ GLOW_PLM(fnsub_84EE81, PSP_GLOW_ITEM)
 GLOW_PLM(fnsub_84EE86, PSP_GLOW_ITEM)
 GLOW_PLM(fnsub_84EE8E, PSP_GLOW_ITEM)
 
-// Elevator platforms (PLM $B70B, instruction list $AFB6, three frames; its setup, $B3C1, is the generic one). Only the rectangles of
-// psp_renderer.c kGlowElevator glow, not the PLM's box. The moving pad (enemy $D73F) does not glow.
+// Stationary elevator platform: PLM $B70B, instruction list $AFB6.
+// Only the tube and lamp rectangles in psp_renderer.c kGlowElevator glow.
 GLOW_PLM_LIST(0xAFB6, PSP_GLOW_ELEVATOR_TUBES)
+
+// Moving and idle elevator platform: enemy $D73F, init $A3:94E6.
+// Its two spritemaps ($A3:962F / $9645) use the platform's own graphics.
+// Match only this enemy's allocated tiles, not other sprites sharing its palette.
++GLOW_ENEMY_SPRITE(fnElevator_Init, 0, 0xFFFEu, PSP_GLOW_ELEVATOR_MOVING)
 
 // Map station, energy and missile recharge machines (the *Access PLMs are the invisible doorway blocks beside them)
 GLOW_PLM(fnPlmSetup_B6D3_MapStation, PSP_GLOW_MAP_STATION)
@@ -270,15 +275,15 @@ GLOW_PLM_DRAW(fnPlmSetup_B76F_SaveStation, 0x9A9F, PSP_GLOW_SAVE_FLASH)
 // Only those colours glow, only while the FX is alive. Which sprite pixels use them is in Samus's graphics, not the disassembly: edit the colours here.
 GLOW_SAMUS_LOADING(0x31B0u, PSP_GLOW_SAMUS_LOADING)
 
-// Ceres Station elevator pad (the orange one Samus rides down at the start of the game): enemy projectile $A387, spritemaps $8D:B1BA / B1D0,
-// 4 sprites each, tiles $6C..$6E, palette bits 5 (common sprites), glows through its own class (PSP_GLOW_CERES_PAD: lights, low threshold: its colours are the dark orange / yellow of OBJ palette 5 colours 2..4). The platform tiles of the
-// shaft room (Mode 7, $A6:F8F1) are the rule below.
-GLOW_SPRITE(5, 0x06C, 0x06E, 0xFFFEu, PSP_GLOW_CERES_PAD)
+// Ceres Station's descending elevator pad: projectile $86:A387, spritemaps $8D:B1BA / B1D0.
+// Tag only the OAM entries drawn by this projectile; do not match unrelated sprites sharing tiles $6C..$6E.
+GLOW_EPROJ(addr_kEproj_CeresElevatorPad, 0xFFFEu, PSP_GLOW_CERES_PAD_MOVING)
 // The same pad once it has arrived (Samus Y = $48): the pad sprite and the black concealer sprites ($A395, spritemap $8D:846D: tile $20, colour Fh,
 // which is 0 at the Ceres start, $82:8130) delete themselves ($86:A34A..A35C) and the Mode 7 platform shows: the 4 tile map cells at VRAM word $060E =
 // (14..17, 12), plane pixels 112..143 x 96..103, which $A6:F8F1 flips between light (68 69 69 78) and dark (8D 8E 8E 79) every other 2 frames. While the
 // pad rides down the concealer is drawn over it (black), so the picture has nothing bright there and nothing glows.
-GLOW_M7_RECT(0xDF45, 112, 96, 144, 104, PSP_GLOW_CERES_PAD_REST)
+// Mask the actual non-transparent pixels in this plane rectangle, rather than glowing the rotated screen-space bounding box.
+GLOW_M7_RECT_COLOURS(0xDF45, 112, 96, 144, 104, 1, 0xFF, PSP_GLOW_CERES_PAD_REST)
 
 // Ceres Station, the rotating elevator shaft (room $DF45, Mode 7: the plane is 1024 x 1024 pixels, 128 x 128 tiles).
 // The yellow beacon below it: the "elevator beacon" palette animation ($A6:F871, every 8 frames) rewrites BG palette 2 colours 9..Eh = CGRAM $29..$2E.
