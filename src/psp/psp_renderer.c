@@ -7841,12 +7841,15 @@ static bool GlowCollect(int srow0, bool ge_scene) {
       }
 #endif
 // The Mode 7 plane contains the platform underneath the black concealer during descent. Enable its exact pixel mask only after the pad arrives.
-      if (GameRam16(0xAFA) == 0x48u) {
+       {
         PspGlowM7Mask mk[kGlowMaskMax];
         const int nm = PspGlow_ListM7Masks(mk, kGlowMaskMax);
-        for (int i = 0; i < nm; i++)
-          if (mk[i].cls == PSP_GLOW_CERES_PAD_REST)
+        for (int i = 0; i < nm; i++) {
+          if (mk[i].cls == PSP_GLOW_CERES_BEACON ||
+              (mk[i].cls == PSP_GLOW_CERES_PAD_REST &&
+               GameRam16(0xAFA) == 0x48u))
             GlowAddM7Masks(&mk[i], 1, srow0, 64);
+        }
       }
       GlowClipUnion();
       if (g_glow_ux1 > g_glow_ux0 && g_glow_uy1 > g_glow_uy0) {
