@@ -206,7 +206,7 @@ GLOW_PLM_LIST(0xAFB6, PSP_GLOW_ELEVATOR_TUBES)
 // Moving and idle elevator platform: enemy $D73F, init $A3:94E6.
 // Its two spritemaps ($A3:962F / $9645) use the platform's own graphics.
 // Match only this enemy's allocated tiles, not other sprites sharing its palette.
-+GLOW_ENEMY_SPRITE(fnElevator_Init, 0, 0xFFFEu, PSP_GLOW_ELEVATOR_MOVING)
+GLOW_ENEMY_SPRITE(fnElevator_Init, 0, 0xFFFEu, PSP_GLOW_ELEVATOR_MOVING)
 
 // Map station, energy and missile recharge machines (the *Access PLMs are the invisible doorway blocks beside them)
 GLOW_PLM(fnPlmSetup_B6D3_MapStation, PSP_GLOW_MAP_STATION)
