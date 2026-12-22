@@ -70,11 +70,11 @@
 //   ENDING_BOOM the whole picture of the ending's Zebes destruction scenes ($8B:D6F2..DA1A): bright parts only
 //   TORIZO_FX   Bomb / Golden Torizo's eyes and belly (OBJ palette 1 colours 9..E while the fight's belly palette FX runs): the pulse is kept.
 GLOW_CLASS(SPRITES,    GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
-GLOW_CLASS(LAVA,       GLOW_K_ALL,    80, 150)  // the lava's own hue: a gain that keeps orange orange (400 clipped every channel: yellow); only its top rows emit (kGlowLavaBand)
+GLOW_CLASS(LAVA,       GLOW_K_ALL,    80, 125)  // the lava's own hue: a gain that keeps orange orange (400 clipped every channel: yellow); only its top rows emit (kGlowLavaBand)
 GLOW_CLASS(RAIN,       GLOW_K_ALL,    160, 400)  // lightning: only its near-white pixels, at the most gain, so the flash blooms white
 GLOW_CLASS(DOOR_BLUE,  GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(DOOR_LIGHT, GLOW_K_ALL,    SM_PSP_GE_GLOW_THRESH, SM_PSP_GE_GLOW_GAIN)  // green / yellow caps
-GLOW_CLASS(DOOR_RED,   GLOW_K_RED,    0, 110)  // red caps: gain sets how much red light they cast
+GLOW_CLASS(DOOR_RED,   GLOW_K_RED,    0, 100)  // red caps: gain sets how much red light they cast
 GLOW_CLASS(STATION,    GLOW_K_LIGHTS, 120, SM_PSP_GE_GLOW_GAIN)
 GLOW_CLASS(MAP_STATION,GLOW_K_LIGHTS, 120, 180) // Map station: subdued glow
 GLOW_CLASS(GATE,       GLOW_K_LIGHTS, SM_PSP_GE_GLOW_THRESH, 250)
@@ -85,7 +85,7 @@ GLOW_CLASS(SHIP_RED,   GLOW_K_BOOST,  112, 125)  // the bands: the flashing pale
 GLOW_CLASS(SPR_ENERGY, GLOW_K_TINT,   0, 100)    // the energy drops: purple (a quarter less than the beam shots' 300)
 GLOW_CLASS(ELEVATOR_MOVING, GLOW_K_LIGHTS, 64, 150)  // enemy $D73F: coloured pixels of the moving platform's own sprites
 GLOW_CLASS(ELEVATOR_TUBES, GLOW_K_ALL, 72, 150)  // the arcs; 72 is above every unlit colour of the six elevator tilesets
-GLOW_CLASS(EPROJ_BEAM, GLOW_K_ALL,    0, 100)    // the enemies' beams: the same as Samus's beam shots (SPR_BEAM)
+GLOW_CLASS(EPROJ_BEAM, GLOW_K_ALL,    0, 75)    // the enemies' beams: the same as Samus's beam shots (SPR_BEAM)
 GLOW_CLASS(SPR_BOOM,   GLOW_K_ALL,    0, 100)    // explosions and fireballs: the same as the beam shots (SPR_BEAM)
 GLOW_CLASS(SPR_BOMB,   GLOW_K_LIGHTS,    0, 325)
 GLOW_CLASS(SPR_EYE,    GLOW_K_LIGHTS, 0, 150)    // eyes and small lights, like an indicator LED: the light's own hue at full strength 
@@ -103,7 +103,7 @@ GLOW_CLASS(TOURIAN_BG, GLOW_K_ALL, 0, 250)  // Tourian red background lights: lo
 GLOW_CLASS(KRAID_EYE_BG, GLOW_K_ALL, 0, 75)  // Kraid's eye: BG palette 7 colours 1..3 while he is shot ($A7:B6D7 raises them to yellow, $A7:B73D lets them fall back); follows the palette. Must stay below class 32 (a BG light class), so it sits before KOMA
 GLOW_CLASS(SPR_ABILITY, GLOW_K_ALL, SM_PSP_GE_GLOW_THRESH, 125)
 GLOW_CLASS(SPR_BEAM,   GLOW_K_ALL,    0, 150)
-GLOW_CLASS(KOMA, GLOW_K_BOOST, 248, 150)  // Koma face-block / Morph Ball Eye inner glow: animated OBJ palette colours 9..12, 
+GLOW_CLASS(KOMA, GLOW_K_BOOST, 248, 125)  // Koma face-block / Morph Ball Eye inner glow: animated OBJ palette colours 9..12, 
 GLOW_CLASS(ENEMY_BODY, GLOW_K_ALL, 0, 75)  // enemy bodies / large parts: the same as the beam shots (SPR_BEAM); lower the gain here if they are too strong
 GLOW_CLASS(ENEMY_FIRE, GLOW_K_ALL, 64, 175)  // fire of enemies: the hot colours at the most gain, the dark reds and browns below the threshold (the lava has its own, softer class)
 GLOW_CLASS(ENEMY_FIRE_SOFT, GLOW_K_ALL, 32, 100)  // Kago: hue kept (no lift toward white: not GLOW_K_HOT), well under the lava's gain

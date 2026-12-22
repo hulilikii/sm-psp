@@ -7881,9 +7881,6 @@ static bool GlowCollect(int srow0, bool ge_scene) {
 #endif
     return false;
   }
-  if (GlowCeresElevatorOn())
-    return GlowCollectCeresElevator(srow0, ge_scene);
-
   const int cx = (int)GameRam16(0x911), cy = (int)GameRam16(0x915);  /* layer 1 position: level pixel of picture column / row 0 */
   (void)cx;
   bool blast_hold;
@@ -7968,8 +7965,6 @@ static bool GlowCollect(int srow0, bool ge_scene) {
       else if (ge_scene)  /* the lights are redrawn from the GE scene's geometry: not from a software frame */
         GlowAddLight(lb[i].x0, lb[i].y0, lb[i].x1, lb[i].y1, srow0, lm[i]);
     }
-    PspGlowM7Mask mk[kGlowMaskMax];  /* the Mode 7 emitters: a box each, its pixels filled in GlowPrep */
-    GlowAddM7Masks(mk, PspGlow_ListM7Masks(mk, kGlowMaskMax), srow0, 64 /* the whitelist's boxes: as before */);
 #if SM_PSP_LOG
     static int last_n = -1;
     static unsigned nlog;
@@ -8026,6 +8021,10 @@ static bool GlowCollect(int srow0, bool ge_scene) {
 #endif
   }
 #endif
+
+  const bool ceres_elevator = GlowCeresElevatorOn();
+  bool ceres_moving_pad = false;
+
 #if SM_PSP_GE_GLOW_SRC & 1
   g_glow_nrule = g_glow_nhit = 0;
   if (ge_scene && ((g_nobjseg > 0 && g_nobjrec > 0) || (g_nsobjseg > 0 && g_nsobjrec > 0))) {  /* only the whitelisted sprites (psp_glow_list.h) emit */
@@ -8054,6 +8053,8 @@ static bool GlowCollect(int srow0, bool ge_scene) {
       g_glow_sprr[i] = (int8_t)ru;
       if (g_glow_sprr[i] < 0)
         continue;
+      if (ceres_elevator && g_glow_rule[ru].cls == PSP_GLOW_CERES_PAD_MOVING)
+        ceres_moving_pad = true;
       g_glow_nhit++;
       GlowBBox(sp->x, sp->y, sp->x + sp->size, sp->y + sp->size, srow0);
       if (sp->y + sp->size > 256)  /* rows wrap modulo 256 */
@@ -8131,6 +8132,15 @@ static bool GlowCollect(int srow0, bool ge_scene) {
 #endif
   }
 #endif
+  {
+    PspGlowM7Mask mk[kGlowMaskMax];
+    const int nm = PspGlow_ListM7Masks(mk, kGlowMaskMax);
+    for (int i = 0; i < nm; i++) {
+      if (!(ceres_elevator && ceres_moving_pad &&
+            mk[i].cls == PSP_GLOW_CERES_PAD_REST))
+        GlowAddM7Masks(&mk[i], 1, srow0, 64);
+    }
+  }
 #if SM_PSP_GE_HAZE_LIGHT && SM_PSP_GE_HAZE_GLOW > 0
   g_haze_via_glow = HazeLightOn();
   if (g_haze_via_glow)
